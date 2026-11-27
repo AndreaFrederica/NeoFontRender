@@ -8,6 +8,7 @@ import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.util.ResourceLocation;
 import neofontrender.core.font.support.FontRenderPipeline;
 import neofontrender.core.font.support.FontRenderPerfStats;
+import neofontrender.core.font.support.CleanroomFontProfiler;
 import neofontrender.core.font.support.OptionalGlProgramBinding;
 import neofontrender.core.font.support.FontRenderTuning;
 
@@ -130,7 +131,8 @@ public class BakedGlyph {
         // Do not use premultiplied blending here: GL_ONE blending makes
         // low-coverage white edge texels contribute at full strength and produces a bright halo.
         final long started = FontRenderPerfStats.enabled() ? System.nanoTime() : 0L;
-        try (FontRenderPipeline.State state = FontRenderPipeline.begin(rasterScale, false);
+        try (CleanroomFontProfiler.Scope profile = CleanroomFontProfiler.section("nfr.font.glyph.draw");
+             FontRenderPipeline.State state = FontRenderPipeline.begin(rasterScale, false);
              OptionalGlProgramBinding.ExternalProgramScope ignored = state.preserveExternalProgram()) {
             Tessellator tessellator = Tessellator.getInstance();
             BufferBuilder buffer = tessellator.getBuffer();

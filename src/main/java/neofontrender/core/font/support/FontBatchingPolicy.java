@@ -14,19 +14,47 @@ public final class FontBatchingPolicy {
             "com.dhj.actinium.render.BufferBuilderStreamingDrawer";
     private static final String ANGELICA_STREAMING_DRAWER =
             "com.gtnewhorizons.angelica.glsm.streaming.TessellatorStreamingDrawer";
+    /** Short draws are dominated by Actinium's fixed VAO/upload/state cost. */
+    private static final int AUTO_MIN_GLYPHS = Math.max(1,
+            Integer.getInteger("nfr.glyphBatchingMinGlyphs", 64));
 
     private static volatile Boolean actiniumStreamingAvailable;
     private static final ThreadLocal<String> BENCHMARK_OVERRIDE = new ThreadLocal<>();
+    private static final ThreadLocal<String> STORAGE_OVERRIDE = new ThreadLocal<>();
 
     private FontBatchingPolicy() {
     }
 
     /** Returns whether the AWT renderer may use NFR's ordered quad batcher. */
     public static boolean useAwtBatching() {
+        return useAwtBatching(Integer.MAX_VALUE, true);
+    }
+
+    /**
+     * Selects batching for one prepared result. Auto mode is deliberately conservative: the
+     * Actinium streaming drawer has a substantial per-draw setup cost, and transformed/clipped
+     * animation layers must retain the old per-glyph ordering and state boundaries.
+     */
+    public static boolean useAwtBatching(int glyphCount, boolean batchSafe) {
         String mode = selectedMode();
         if ("off".equals(mode)) return false;
         if ("force".equals(mode)) return true;
-        return actiniumStreamingAvailable();
+        return batchSafe && glyphCount >= AUTO_MIN_GLYPHS && actiniumStreamingAvailable();
+    }
+
+    public static int autoMinGlyphs() { return AUTO_MIN_GLYPHS; }
+
+    public static String batchBufferMode() {
+        String override = STORAGE_OVERRIDE.get();
+        return override == null ? NeofontrenderConfig.glyphBatchBufferMode() : override;
+    }
+
+    public static Scope overrideBatchBufferForBenchmark(String mode) {
+        String normalized = "exact".equals(mode) || "fixed".equals(mode)
+                ? mode : "adaptive";
+        String previous = STORAGE_OVERRIDE.get();
+        STORAGE_OVERRIDE.set(normalized);
+        return new Scope(previous, true);
     }
 
     /** True when Actinium's generic streaming renderer is available without a hard dependency. */
@@ -74,7 +102,7 @@ public final class FontBatchingPolicy {
                 ? mode : "auto";
         String previous = BENCHMARK_OVERRIDE.get();
         BENCHMARK_OVERRIDE.set(normalized);
-        return new Scope(previous);
+        return new Scope(previous, false);
     }
 
     private static String selectedMode() {
@@ -84,16 +112,21 @@ public final class FontBatchingPolicy {
 
     public static final class Scope implements AutoCloseable {
         private final String previous;
+        private final boolean storage;
         private boolean closed;
 
-        private Scope(String previous) { this.previous = previous; }
+        private Scope(String previous, boolean storage) {
+            this.previous = previous;
+            this.storage = storage;
+        }
 
         @Override
         public void close() {
             if (closed) return;
             closed = true;
-            if (previous == null) BENCHMARK_OVERRIDE.remove();
-            else BENCHMARK_OVERRIDE.set(previous);
+            ThreadLocal<String> target = storage ? STORAGE_OVERRIDE : BENCHMARK_OVERRIDE;
+            if (previous == null) target.remove();
+            else target.set(previous);
         }
     }
 }

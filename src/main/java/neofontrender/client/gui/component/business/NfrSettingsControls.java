@@ -168,6 +168,15 @@ public final class NfrSettingsControls {
                 "neofontrender.tooltip.glyph_batching");
     }
 
+    public IWidget glyphBatchBuffer() {
+        return tooltip(dropdown("glyph_batch_buffer", "neofontrender.gui.option.glyph_batch_buffer",
+                () -> draft.glyphBatchBufferMode,
+                value -> draft.glyphBatchBufferMode = value,
+                Arrays.asList("adaptive", "exact", "fixed"),
+                value -> tr("neofontrender.gui.glyph_batch_buffer." + value)).size(260, 24),
+                "neofontrender.tooltip.glyph_batch_buffer");
+    }
+
     public IWidget debugOverlayEngine(int route) {
         List<String> modes = Arrays.asList("inherit", "vanilla", "cosmic", "compat");
         return tooltip(dropdown("overlay_engine", "neofontrender.gui.option.overlay_engine",

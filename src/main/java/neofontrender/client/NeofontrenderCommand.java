@@ -8,6 +8,7 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.text.TextComponentString;
 import net.minecraft.util.text.TextFormatting;
 import neofontrender.client.gui.NeofontrenderEmojiTestScreen;
+import neofontrender.NeoFontRender;
 import neofontrender.build.BuildFeatures;
 import neofontrender.core.config.NeofontrenderConfig;
 import neofontrender.core.font.FontManager;
@@ -19,6 +20,7 @@ import neofontrender.core.font.cosmic.CosmicTextRenderer;
 import neofontrender.core.font.pipeline.StructuredTextRuntime;
 import neofontrender.core.font.support.FontBatchingPolicy;
 import neofontrender.core.font.support.FontRenderPerfStats;
+import neofontrender.core.font.support.CleanroomFontProfiler;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -254,27 +256,56 @@ public final class NeofontrenderCommand extends CommandBase {
             return;
         }
         TextRenderResult result = backend.render("NFR Actinium benchmark 0123456789", 0xFFFFFFFF, false, false);
-        String[] modes = {"off", "auto"};
+        String[] modes = {"off", "force", "auto"};
+        String configuredStorage = FontBatchingPolicy.batchBufferMode();
         message(sender, TextFormatting.GOLD, "NFR draw benchmark (" + iterations + " iterations)");
         message(sender, TextFormatting.GRAY, "Actinium detected: " + FontBatchingPolicy.actiniumStreamingAvailable());
+        message(sender, TextFormatting.GRAY, "Auto minimum glyphs: " + FontBatchingPolicy.autoMinGlyphs());
+        message(sender, TextFormatting.GRAY, "Configured batch storage: " + configuredStorage);
         for (String mode : modes) {
-            try (FontBatchingPolicy.Scope ignored = FontBatchingPolicy.overrideForBenchmark(mode)) {
+            String[] storageModes = "force".equals(mode)
+                    ? new String[] {"adaptive", "exact", "fixed"}
+                    : new String[] {configuredStorage};
+            for (String storageMode : storageModes) {
+            try (FontBatchingPolicy.Scope ignored = FontBatchingPolicy.overrideForBenchmark(mode);
+                 FontBatchingPolicy.Scope storage = FontBatchingPolicy
+                         .overrideBatchBufferForBenchmark(storageMode)) {
                 for (int warmup = 0; warmup < 20; warmup++) result.draw(-10000.0F, -10000.0F, 1.0F);
+                boolean profile = CleanroomFontProfiler.requested();
+                CleanroomFontProfiler.begin();
+                if (profile) Minecraft.getMinecraft().profiler.startSection("nfr.font.draw");
                 FontRenderPerfStats.reset();
                 long started = System.nanoTime();
                 for (int index = 0; index < iterations; index++) {
                     result.draw(-10000.0F, -10000.0F, 1.0F);
                 }
+                if (profile) Minecraft.getMinecraft().profiler.endSection();
                 double millis = (System.nanoTime() - started) / 1_000_000.0;
                 FontRenderPerfStats.Snapshot stats = FontRenderPerfStats.snapshot();
+                String path = stats.glyphDraws() > 0 ? "legacy" : FontBatchingPolicy.activePath();
                 message(sender, TextFormatting.WHITE, String.format(java.util.Locale.ROOT,
-                        "  %s (%s): %.2f ms, %.2f us/draw, batches=%d, glyphs=%d, sdf=%d",
-                        mode, FontBatchingPolicy.activePath(), millis,
-                        millis * 1000.0 / iterations, stats.batchFlushes(),
-                        stats.glyphDraws(), stats.sdfDraws()));
+                        "  %s/%s (%s): %.2f ms, %.2f us/draw, batches=%d (%.2f ms CPU), glyphs=%d (%.2f ms CPU), sdf=%d",
+                        mode, storageMode, path, millis,
+                        millis * 1000.0 / iterations, stats.batchFlushes(), stats.batchMillis(),
+                        stats.glyphDraws(), stats.glyphMillis(), stats.sdfDraws()));
+                if (profile) {
+                    for (net.minecraft.profiler.Profiler.Result entry
+                            : CleanroomFontProfiler.snapshot("nfr.font.draw")) {
+                        message(sender, TextFormatting.GRAY, String.format(java.util.Locale.ROOT,
+                                "    profiler %s: %.2f%% self, %.2f%% root",
+                                entry.profilerName, entry.usePercentage, entry.totalUsePercentage));
+                    }
+                }
+                CleanroomFontProfiler.end();
+            }
             }
         }
         result = null;
+    }
+
+    /** Runs the draw benchmark without a chat sender for headless/dev performance captures. */
+    public static void runDrawBenchmarkToLog(int iterations) {
+        runDrawBenchmark(null, iterations);
     }
 
     private static void runAsyncBenchmark(CosmicTextRenderer cosmic, ICommandSender sender, int iterations) {
@@ -308,7 +339,11 @@ public final class NeofontrenderCommand extends CommandBase {
     }
 
     private static void message(ICommandSender sender, TextFormatting color, String text) {
-        sender.sendMessage(new TextComponentString(color + text));
+        if (sender == null) {
+            NeoFontRender.LOGGER.info("[Benchmark] {}{}", color, text);
+        } else {
+            sender.sendMessage(new TextComponentString(color + text));
+        }
     }
 
     @Override

@@ -467,6 +467,7 @@ public final class AwtModernTextRenderer implements TextRenderBackend {
         private final float visualRight;
         private final float visualTop;
         private final float visualBottom;
+        private final boolean batchSafe;
 
         private AwtRenderedText(List<GlyphDraw> glyphs, List<EffectDraw> effects, float advance,
                                 float visualLeft, float visualRight,
@@ -478,6 +479,7 @@ public final class AwtModernTextRenderer implements TextRenderBackend {
             this.visualRight = visualRight;
             this.visualTop = visualTop;
             this.visualBottom = visualBottom;
+            this.batchSafe = isBatchSafe(glyphs, effects);
         }
 
         @Override public float advance() { return advance; }
@@ -490,8 +492,8 @@ public final class AwtModernTextRenderer implements TextRenderBackend {
         public void draw(float x, float y, float alpha) {
             Minecraft mc = Minecraft.getMinecraft();
             GlStateManager.enableTexture2D();
-            TextRunBatcher batcher = FontBatchingPolicy.useAwtBatching()
-                    ? new TextRunBatcher() : null;
+            TextRunBatcher batcher = FontBatchingPolicy.useAwtBatching(glyphs.size(), batchSafe)
+                    ? new TextRunBatcher(glyphs.size()) : null;
             try (StraightAlphaBlendState ignored = new StraightAlphaBlendState()) {
                 for (GlyphDraw draw : glyphs) {
                     BakedGlyph glyph = draw.glyph;
@@ -546,6 +548,19 @@ public final class AwtModernTextRenderer implements TextRenderBackend {
                             y + effect.bottom, effect.argb, alpha * effect.alpha);
                 }
             }
+        }
+
+        private static boolean isBatchSafe(List<GlyphDraw> glyphs, List<EffectDraw> effects) {
+            for (GlyphDraw draw : glyphs) {
+                TextAnimationSampler.Sample animation = draw.animation;
+                if (animation.glows().size() > 0 || animation.layers().size() > 1) return false;
+                for (TextAnimationSampler.Sample layer : animation.layers()) {
+                    if (layer.rotation != 0.0 || layer.pendulumRotation != 0.0
+                            || layer.scale != 1.0F || layer.x != 0.0 || layer.y != 0.0
+                            || layer.maskTop != 0.0F || layer.maskBottom != 0.0F) return false;
+                }
+            }
+            return effects.isEmpty();
         }
 
         private static void appendAnimatedGlyph(TextRunBatcher batcher, BakedGlyph glyph,

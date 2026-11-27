@@ -10,6 +10,7 @@ import neofontrender.core.font.support.FontRenderPipeline;
 import neofontrender.core.font.support.FontRenderPerfStats;
 import neofontrender.core.font.support.FontRenderTuning;
 import neofontrender.core.font.support.OptionalGlProgramBinding;
+import neofontrender.core.font.support.CleanroomFontProfiler;
 
 /**
  * Batches multiple glyph renders into a single draw call when they share the same texture.
@@ -24,12 +25,34 @@ import neofontrender.core.font.support.OptionalGlProgramBinding;
 public class TextRunBatcher {
 
     private static final int MAX_VERTICES = 65536; // ~16384 quads, well under 2MB buffer limit
+    private static final int INITIAL_VERTICES = 256;
 
     // x, y, u, v, r, g, b, a per vertex. Reusing this storage avoids one heap object per glyph.
-    private final float[] vertexData = new float[MAX_VERTICES * 8];
+    // Start small because most text draws contain only a few dozen glyphs. The old fixed-size
+    // allocation made every draw reserve 2 MiB even when only 24 quads were submitted.
+    private float[] vertexData;
     private ResourceLocation currentTexture;
     private float currentRasterScale;
     private int vertexCount;
+
+    public TextRunBatcher() {
+        this(0);
+    }
+
+    /** Creates a batcher with storage sized for the prepared glyph count when configured. */
+    public TextRunBatcher(int expectedGlyphs) {
+        String mode = neofontrender.core.font.support.FontBatchingPolicy.batchBufferMode();
+        int expectedVertices = Math.max(0, expectedGlyphs) * 4;
+        int initialVertices;
+        if ("fixed".equals(mode)) {
+            initialVertices = MAX_VERTICES;
+        } else if ("exact".equals(mode) && expectedVertices > 0) {
+            initialVertices = Math.min(MAX_VERTICES, Math.max(4, expectedVertices));
+        } else {
+            initialVertices = INITIAL_VERTICES;
+        }
+        vertexData = new float[initialVertices * 8];
+    }
 
     /**
      * Add a glyph to the current batch.
@@ -77,6 +100,7 @@ public class TextRunBatcher {
             currentTexture = texture;
             currentRasterScale = rasterScale;
         }
+        ensureCapacity(vertexCount + 4);
         writeVertex(vertexCount, x0, y0, u0, v0, red, green, blue, alpha);
         writeVertex(vertexCount + 1, x1, y1, u1, v1, red, green, blue, alpha);
         writeVertex(vertexCount + 2, x2, y2, u2, v2, red, green, blue, alpha);
@@ -102,7 +126,8 @@ public class TextRunBatcher {
         Minecraft.getMinecraft().getTextureManager().bindTexture(currentTexture);
         FontRenderTuning.applyBoundTextureFilter(currentRasterScale);
 
-        try (FontRenderPipeline.State state = FontRenderPipeline.begin(currentRasterScale, false);
+        try (CleanroomFontProfiler.Scope profile = CleanroomFontProfiler.section("nfr.font.batch.flush");
+             FontRenderPipeline.State state = FontRenderPipeline.begin(currentRasterScale, false);
              OptionalGlProgramBinding.ExternalProgramScope ignored = state.preserveExternalProgram()) {
             Tessellator tessellator = Tessellator.getInstance();
             BufferBuilder buffer = tessellator.getBuffer();
@@ -145,5 +170,18 @@ public class TextRunBatcher {
         vertexData[offset + 5] = green;
         vertexData[offset + 6] = blue;
         vertexData[offset + 7] = alpha;
+    }
+
+    private void ensureCapacity(int requiredVertices) {
+        if (requiredVertices <= vertexData.length / 8) return;
+        int currentVertices = vertexData.length / 8;
+        int nextVertices = Math.min(MAX_VERTICES,
+                Math.max(requiredVertices, Math.max(INITIAL_VERTICES, currentVertices * 2)));
+        if (nextVertices < requiredVertices) {
+            throw new IllegalStateException("Text glyph batch exceeds vertex capacity");
+        }
+        float[] expanded = new float[nextVertices * 8];
+        System.arraycopy(vertexData, 0, expanded, 0, vertexCount * 8);
+        vertexData = expanded;
     }
 }

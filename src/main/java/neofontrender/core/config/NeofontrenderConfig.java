@@ -468,6 +468,11 @@ public final class NeofontrenderConfig {
         return cached.glyphBatchingMode;
     }
 
+    /** CPU storage strategy used by NFR's optional glyph batcher. */
+    public static String glyphBatchBufferMode() {
+        return cached.glyphBatchBufferMode;
+    }
+
     public static boolean vanillaFormattingCompatibility() {
         return cached.vanillaFormattingCompatibility;
     }
@@ -1129,6 +1134,10 @@ public final class NeofontrenderConfig {
         setValue("rendering.glyphBatching", normalizeGlyphBatchingMode(value));
     }
 
+    public static void setGlyphBatchBufferMode(String value) {
+        setValue("rendering.glyphBatchBuffer", normalizeGlyphBatchBufferMode(value));
+    }
+
     public static void setVanillaFormattingCompatibility(boolean value) {
         setValue("rendering.vanillaFormattingCompatibility", value);
     }
@@ -1572,6 +1581,7 @@ public final class NeofontrenderConfig {
             w.write("enhancedTextPipeline = false\n");
             w.write("shaderTextPipeline = false\n");
             w.write("glyphBatching = \"auto\"\n");
+            w.write("glyphBatchBuffer = \"adaptive\"\n");
             w.write("vanillaFormattingCompatibility = true\n");
             w.write("brightness = 0.0\n");
             w.write("brightnessAuto = true\n");
@@ -1768,7 +1778,8 @@ public final class NeofontrenderConfig {
         config.setComment("rendering.smoothShadowThreshold", "Minimum effective font resolution where shadow text is allowed to use smooth filtering.");
         config.setComment("rendering.enhancedTextPipeline", "Use a dedicated text draw pipeline that forces straight-alpha blending and restores previous GL state after rendering. Keep this OFF for color emoji; it can alter emoji colors.");
         config.setComment("rendering.shaderTextPipeline", "Use a tiny fixed-pipeline-compatible shader to compensate thin anti-aliased glyph edges. Automatically falls back if shader compilation fails.");
-        config.setComment("rendering.glyphBatching", "Modern AWT glyph submission: auto uses batching only with Actinium's generic streaming renderer, off keeps the legacy per-glyph path, force enables NFR batching for comparison.");
+        config.setComment("rendering.glyphBatching", "Modern AWT glyph submission: auto uses Actinium batching only for sufficiently long simple runs, while short/effect-heavy runs keep the legacy per-glyph path; off always keeps legacy; force enables NFR batching for comparison.");
+        config.setComment("rendering.glyphBatchBuffer", "NFR batch CPU storage: adaptive starts small and grows, exact sizes the array from the prepared glyph count, fixed restores the old maximum allocation for comparison.");
         config.setComment("rendering.vanillaFormattingCompatibility", "Match Minecraft FontRenderer behavior for unknown section-sign formatting codes, including consuming the code pair and resetting styles.");
         config.setComment("rendering.brightness", "Text edge compensation strength used by the enhanced shader pipeline. 0 disables extra alpha boost; 3 is close to SmoothFont-style defaults.");
         config.setComment("rendering.brightnessAuto", "Automatically detect brightness compensation from sample glyph rasterization. When true, rendering.brightness is ignored.");
@@ -1939,6 +1950,7 @@ public final class NeofontrenderConfig {
         private final boolean enhancedTextPipeline;
         private final boolean shaderTextPipeline;
         private final String glyphBatchingMode;
+        private final String glyphBatchBufferMode;
         private final boolean vanillaFormattingCompatibility;
         private final boolean brilliantTextEnabled;
         private final boolean debugCacheOverlay;
@@ -2072,6 +2084,7 @@ public final class NeofontrenderConfig {
             enhancedTextPipeline = false;
             shaderTextPipeline = false;
             glyphBatchingMode = "auto";
+            glyphBatchBufferMode = "adaptive";
             vanillaFormattingCompatibility = true;
             brilliantTextEnabled = true;
             debugCacheOverlay = false;
@@ -2217,6 +2230,8 @@ public final class NeofontrenderConfig {
             shaderTextPipeline = config.getOrElse("rendering.shaderTextPipeline", false);
             glyphBatchingMode = normalizeGlyphBatchingMode(
                     config.getOrElse("rendering.glyphBatching", "auto"));
+            glyphBatchBufferMode = normalizeGlyphBatchBufferMode(
+                    config.getOrElse("rendering.glyphBatchBuffer", "adaptive"));
             vanillaFormattingCompatibility = config.getOrElse("rendering.vanillaFormattingCompatibility", true);
             brilliantTextEnabled = config.getOrElse("brilliant.enabled", true);
             debugCacheOverlay = config.getOrElse("debug.cacheOverlay", false);
@@ -2481,6 +2496,12 @@ public final class NeofontrenderConfig {
         if (value == null) return "auto";
         String mode = value.trim().toLowerCase(Locale.ROOT);
         return "off".equals(mode) || "force".equals(mode) ? mode : "auto";
+    }
+
+    private static String normalizeGlyphBatchBufferMode(String value) {
+        if (value == null) return "adaptive";
+        String mode = value.trim().toLowerCase(Locale.ROOT);
+        return "exact".equals(mode) || "fixed".equals(mode) ? mode : "adaptive";
     }
 
     private static String normalizeCompatRasterBackend(String value) {

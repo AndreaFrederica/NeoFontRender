@@ -61,6 +61,7 @@ public final class NfrSettingsDraft {
     public final boolean originalEnhancedTextPipeline = NeofontrenderConfig.enhancedTextPipeline();
     public final boolean originalShaderTextPipeline = NeofontrenderConfig.shaderTextPipeline();
     public final String originalGlyphBatchingMode = NeofontrenderConfig.glyphBatchingMode();
+    public final String originalGlyphBatchBufferMode = NeofontrenderConfig.glyphBatchBufferMode();
     public final boolean originalVanillaFormattingCompatibility = NeofontrenderConfig.vanillaFormattingCompatibility();
     public final boolean originalBrilliantTextEnabled = NeofontrenderConfig.brilliantTextEnabled();
     public final boolean originalDebugRenderStats = NeofontrenderConfig.debugRenderStats();
@@ -147,6 +148,7 @@ public final class NfrSettingsDraft {
     public boolean enhancedTextPipeline = originalEnhancedTextPipeline;
     public boolean shaderTextPipeline = originalShaderTextPipeline;
     public String glyphBatchingMode = originalGlyphBatchingMode;
+    public String glyphBatchBufferMode = originalGlyphBatchBufferMode;
     public boolean vanillaFormattingCompatibility = originalVanillaFormattingCompatibility;
     public boolean brilliantTextEnabled = originalBrilliantTextEnabled;
     public boolean debugRenderStats = originalDebugRenderStats;
@@ -338,6 +340,7 @@ public final class NfrSettingsDraft {
         NeofontrenderConfig.setEnhancedTextPipeline(enhancedTextPipeline);
         NeofontrenderConfig.setShaderTextPipeline(shaderTextPipeline);
         NeofontrenderConfig.setGlyphBatchingMode(glyphBatchingMode);
+        NeofontrenderConfig.setGlyphBatchBufferMode(glyphBatchBufferMode);
         NeofontrenderConfig.setVanillaFormattingCompatibility(vanillaFormattingCompatibility);
         NeofontrenderConfig.setBrilliantTextEnabled(brilliantTextEnabled);
         NeofontrenderConfig.setDebugRenderStats(debugRenderStats);
