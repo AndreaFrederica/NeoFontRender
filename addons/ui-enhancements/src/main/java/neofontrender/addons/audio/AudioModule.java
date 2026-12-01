@@ -62,7 +62,7 @@ public final class AudioModule implements UiEnhancementModule, IResourceManagerR
     }
     private static boolean shutdownHookInstalled;
     public void init() {
-        try { SoundSystemConfig.setCodec("nfraudio", LavaStreamingCodec.class); }
+        try { SoundSystemConfig.setCodec("nfraudio", LocalStreamingCodec.class); }
         catch (Exception error) { throw new IllegalStateException("Cannot register local music codec", error); }
         NfrSettingsPageRegistry.register(new AudioSettingsPage(false));
         NfrSettingsPageRegistry.register(new AudioSettingsPage(true));
@@ -185,6 +185,7 @@ public final class AudioModule implements UiEnhancementModule, IResourceManagerR
         play(entries, trackIndex);
     }
     private static Path resolve(String entry) {
+        if (!AudioLibrary.supports(entry)) return null;
         try {
             if (entry.startsWith("res:")) {
                 ResourceLocation location = new ResourceLocation(entry.substring(4));
@@ -215,6 +216,10 @@ public final class AudioModule implements UiEnhancementModule, IResourceManagerR
         for (int i = 0; i < lastMapping.size(); i++) if (lastMapping.get(i) == index) { target = i; break; }
         if (target >= 0) { player.playlist().replace(resolved); player.select(target); return; }
         String entry = entries.get(index);
+        if (!AudioLibrary.supports(entry)) {
+            status = "Unsupported audio file: " + MusicNames.display(entry);
+            return;
+        }
         if (!entry.startsWith("res:") || !allowWarm) { status = "Cannot resolve " + entry; return; }
         status = "Preparing " + MusicNames.display(entry) + "...";
         library.materializeAsync(new ResourceLocation(entry.substring(4)))

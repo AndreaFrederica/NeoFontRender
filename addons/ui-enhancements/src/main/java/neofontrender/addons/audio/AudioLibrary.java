@@ -2,6 +2,7 @@ package neofontrender.addons.audio;
 
 import com.google.gson.*;
 import net.minecraft.client.Minecraft;
+import neofontrender.addons.ui.UiExtras;
 import java.nio.file.*;
 import java.io.*;
 import java.util.*;
@@ -81,6 +82,7 @@ public final class AudioLibrary {
     public CompletableFuture<Path> importFile(Path source) {
         return CompletableFuture.supplyAsync(() -> {
             try {
+                if (!supports(source.toString())) throw new IOException("Unsupported audio file: " + source);
                 Files.createDirectories(root.resolve("tracks"));
                 String name = source.getFileName().toString();
                 Path target = root.resolve("tracks").resolve(UUID.randomUUID() + "-" + name);
@@ -96,12 +98,15 @@ public final class AudioLibrary {
     public CompletableFuture<List<Path>> importPath(Path source) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                if (Files.isRegularFile(source)) return Collections.singletonList(importFileSync(source, musicRoot()));
+                if (Files.isRegularFile(source)) {
+                    if (!supports(source.toString())) throw new IOException("Unsupported audio file: " + source);
+                    return Collections.singletonList(importFileSync(source, musicRoot()));
+                }
                 if (!Files.isDirectory(source)) throw new IOException("Not a file or directory: " + source);
                 Path albumRoot = musicRoot().resolve(source.getFileName().toString());
                 List<Path> imported = new ArrayList<>();
                 try (java.util.stream.Stream<Path> walk = Files.walk(source)) {
-                    walk.filter(Files::isRegularFile).filter(AudioLibrary::isAudioFile).forEach(file -> {
+                    walk.filter(Files::isRegularFile).filter(file -> supports(file.toString())).forEach(file -> {
                         try {
                             Path target = albumRoot.resolve(source.relativize(file));
                             Files.createDirectories(target.getParent());
@@ -139,12 +144,16 @@ public final class AudioLibrary {
                     playlists.put(name, new ArrayList<>(directoryTracks.getOrDefault(name, Collections.emptyList())));
                 });
             } catch (IOException e) { AudioModule.LOG.warn("Cannot index music directories", e); }
+            if (!UiExtras.available()) {
+                save();
+                return 0;
+            }
             Map<String, Album> found = new LinkedHashMap<>();
             try (java.util.stream.Stream<Path> walk = Files.walk(musicRoot())) {
                 walk.filter(Files::isRegularFile).filter(AudioLibrary::isAudioFile).forEach(file -> {
                     try {
-                        com.sedmelluq.discord.lavaplayer.track.AudioTrackInfo info = readInfo(file);
-                        TagMetadata tags = readTags(file);
+                        TrackInfo info = ExtendedMetadata.readInfo(file);
+                        TagMetadata tags = ExtendedMetadata.readTags(file);
                         if (info == null && tags == null) return;
                         String albumName = tags == null ? "" : tags.album;
                         String artist = tags == null ? (info == null ? "" : info.author) : tags.artist;
@@ -167,47 +176,52 @@ public final class AudioLibrary {
             albums.clear(); albums.putAll(found); save(); return found.size();
         }, io);
     }
-    private static com.sedmelluq.discord.lavaplayer.track.AudioTrackInfo readInfo(Path file) throws InterruptedException {
-        com.sedmelluq.discord.lavaplayer.player.DefaultAudioPlayerManager manager = new com.sedmelluq.discord.lavaplayer.player.DefaultAudioPlayerManager();
-        manager.registerSourceManager(new com.sedmelluq.discord.lavaplayer.source.local.LocalAudioSourceManager());
-        CountDownLatch done = new CountDownLatch(1);
-        final com.sedmelluq.discord.lavaplayer.track.AudioTrack[] loaded = new com.sedmelluq.discord.lavaplayer.track.AudioTrack[1];
-        manager.loadItem(file.toString(), new com.sedmelluq.discord.lavaplayer.player.AudioLoadResultHandler() {
-            public void trackLoaded(com.sedmelluq.discord.lavaplayer.track.AudioTrack t) { loaded[0] = t; done.countDown(); }
-            public void playlistLoaded(com.sedmelluq.discord.lavaplayer.track.AudioPlaylist p) { done.countDown(); }
-            public void noMatches() { done.countDown(); }
-            public void loadFailed(com.sedmelluq.discord.lavaplayer.tools.FriendlyException e) { done.countDown(); }
-        });
-        done.await(20, TimeUnit.SECONDS);
-        com.sedmelluq.discord.lavaplayer.track.AudioTrackInfo result = loaded[0] == null ? null : loaded[0].getInfo();
-        manager.shutdown();
-        return result;
-    }
-    private static String stripExtension(String value) { int dot = value.lastIndexOf('.'); return dot > 0 ? value.substring(0, dot) : value; }
+    private record TrackInfo(String title, String author) {}
     private static final class TagMetadata {
         String album = "", artist = "", title = "", genre = ""; int track, year;
     }
-    private static TagMetadata readTags(Path file) {
-        try {
-            org.jaudiotagger.audio.AudioFile audio = org.jaudiotagger.audio.AudioFileIO.read(file.toFile());
-            org.jaudiotagger.tag.Tag tag = audio.getTag();
-            if (tag == null) return null;
-            TagMetadata result = new TagMetadata();
-            result.album = value(tag, org.jaudiotagger.tag.FieldKey.ALBUM);
-            result.artist = value(tag, org.jaudiotagger.tag.FieldKey.ARTIST);
-            result.title = value(tag, org.jaudiotagger.tag.FieldKey.TITLE);
-            result.genre = value(tag, org.jaudiotagger.tag.FieldKey.GENRE);
-            try { result.track = Integer.parseInt(value(tag, org.jaudiotagger.tag.FieldKey.TRACK).replaceAll("/.*", "")); } catch (Exception ignored) { }
-            try { result.year = Integer.parseInt(value(tag, org.jaudiotagger.tag.FieldKey.YEAR)); } catch (Exception ignored) { }
-            return result;
-        } catch (Exception ignored) { return null; }
+    private static final class ExtendedMetadata {
+        private static TrackInfo readInfo(Path file) throws InterruptedException {
+            com.sedmelluq.discord.lavaplayer.player.DefaultAudioPlayerManager manager = new com.sedmelluq.discord.lavaplayer.player.DefaultAudioPlayerManager();
+            manager.registerSourceManager(new com.sedmelluq.discord.lavaplayer.source.local.LocalAudioSourceManager());
+            CountDownLatch done = new CountDownLatch(1);
+            final com.sedmelluq.discord.lavaplayer.track.AudioTrack[] loaded = new com.sedmelluq.discord.lavaplayer.track.AudioTrack[1];
+            manager.loadItem(file.toString(), new com.sedmelluq.discord.lavaplayer.player.AudioLoadResultHandler() {
+                public void trackLoaded(com.sedmelluq.discord.lavaplayer.track.AudioTrack t) { loaded[0] = t; done.countDown(); }
+                public void playlistLoaded(com.sedmelluq.discord.lavaplayer.track.AudioPlaylist p) { done.countDown(); }
+                public void noMatches() { done.countDown(); }
+                public void loadFailed(com.sedmelluq.discord.lavaplayer.tools.FriendlyException e) { done.countDown(); }
+            });
+            try {
+                if (!done.await(20, TimeUnit.SECONDS) || loaded[0] == null) return null;
+                var info = loaded[0].getInfo();
+                return new TrackInfo(info.title, info.author);
+            } finally {
+                manager.shutdown();
+            }
+        }
+        private static TagMetadata readTags(Path file) {
+            try {
+                org.jaudiotagger.audio.AudioFile audio = org.jaudiotagger.audio.AudioFileIO.read(file.toFile());
+                org.jaudiotagger.tag.Tag tag = audio.getTag();
+                if (tag == null) return null;
+                TagMetadata result = new TagMetadata();
+                result.album = value(tag, org.jaudiotagger.tag.FieldKey.ALBUM);
+                result.artist = value(tag, org.jaudiotagger.tag.FieldKey.ARTIST);
+                result.title = value(tag, org.jaudiotagger.tag.FieldKey.TITLE);
+                result.genre = value(tag, org.jaudiotagger.tag.FieldKey.GENRE);
+                try { result.track = Integer.parseInt(value(tag, org.jaudiotagger.tag.FieldKey.TRACK).replaceAll("/.*", "")); } catch (Exception ignored) { }
+                try { result.year = Integer.parseInt(value(tag, org.jaudiotagger.tag.FieldKey.YEAR)); } catch (Exception ignored) { }
+                return result;
+            } catch (Exception ignored) { return null; }
+        }
+        private static String value(org.jaudiotagger.tag.Tag tag, org.jaudiotagger.tag.FieldKey key) {
+            String value = tag.getFirst(key); return value == null ? "" : value.trim();
+        }
     }
-    private static String value(org.jaudiotagger.tag.Tag tag, org.jaudiotagger.tag.FieldKey key) {
-        String value = tag.getFirst(key); return value == null ? "" : value.trim();
-    }
-    private static String metadataField(Object info, String name) {
-        try { java.lang.reflect.Field field = info.getClass().getField(name); Object value = field.get(info); return value == null ? "" : value.toString(); }
-        catch (Exception ignored) { return ""; }
+    private static String stripExtension(String value) {
+        int dot = value.lastIndexOf('.');
+        return dot > 0 ? value.substring(0, dot) : value;
     }
     private Path importFileSync(Path source, Path destinationRoot) throws IOException {
         Path directory = destinationRoot.resolve("Singles");
@@ -223,8 +237,16 @@ public final class AudioLibrary {
         return target;
     }
     private static boolean isAudioFile(Path path) {
-        String name = path.getFileName().toString().toLowerCase(Locale.ROOT);
-        return name.endsWith(".mp3") || name.endsWith(".ogg") || name.endsWith(".flac") || name.endsWith(".wav");
+        return supports(path.toString(), true);
+    }
+    static boolean supports(String name) {
+        return supports(name, UiExtras.available());
+    }
+    static boolean supports(String name, boolean extended) {
+        if (name == null) return false;
+        String lower = name.toLowerCase(Locale.ROOT);
+        return lower.endsWith(".ogg") || extended &&
+                (lower.endsWith(".mp3") || lower.endsWith(".flac") || lower.endsWith(".wav"));
     }
     /** Stable cache for resource-backed entries: same resource always maps to the same file. */
     public Path cachedResource(net.minecraft.util.ResourceLocation location) {

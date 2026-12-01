@@ -3,6 +3,7 @@ package neofontrender.addons.audio;
 import neofontrender.audio.Playlist;
 import paulscode.sound.SoundSystem;
 import neofontrender.addons.build.UiBuildFeatures;
+import neofontrender.addons.ui.UiExtras;
 import java.nio.file.Path;
 import java.net.URL;
 import java.util.*;
@@ -20,7 +21,7 @@ public final class MusicPlayer implements AutoCloseable {
     private final Queue<Event> events = new ConcurrentLinkedQueue<>();
     private SoundSystem system;
     private String source, url;
-    private LavaStreamingCodec.Request request;
+    private LocalStreamingCodec.Request request;
     private State state = State.STOPPED;
     private boolean userPaused, autoAdvance = true;
     private float volume = 1, pitch = 1;
@@ -29,7 +30,7 @@ public final class MusicPlayer implements AutoCloseable {
     private long seekRequestedAt;
     private boolean rebuilding, startPending;
     private long startRequestedAt;
-    private boolean openedEventQueued, eofEventQueued;
+    private boolean openedEventQueued;
     private String error = "";
 
     public State state() { return state; }
@@ -65,7 +66,7 @@ public final class MusicPlayer implements AutoCloseable {
     public void seek(long millis) {
         command(() -> {
             if (request == null || (state != State.PLAYING && state != State.PAUSED && state != State.LOADING)
-                    || millis < 0 || millis > durationMillis()) return;
+                    || !request.extended || durationMillis() <= 0 || millis < 0 || millis > durationMillis()) return;
             if (UiBuildFeatures.DIAGNOSTIC_LOGS)
                 AudioModule.LOG.info("Seek requested: file={}, target={}ms, state={}, source={}", queue.current(), millis, state, source);
             pendingSeek = millis; seekRequestedAt = System.nanoTime(); position = millis;
@@ -80,16 +81,30 @@ public final class MusicPlayer implements AutoCloseable {
     private void beginPlay(long offset) {
         if (state == State.CLOSED) throw new IllegalStateException("Player closed");
         pendingSeek = null; rebuilding = true; generation++;
-        release(); position = offset; error = ""; openedEventQueued = eofEventQueued = false;
+        release(); position = offset; error = ""; openedEventQueued = false;
+        Path file = queue.current();
+        boolean extended = UiExtras.available();
+        if (file == null || !AudioLibrary.supports(file.toString(), extended)) {
+            startPending = false;
+            error = "Unsupported audio file: " + file;
+            state(State.FAILED);
+            return;
+        }
+        if (!extended) position = 0;
         SoundSystem live = GameAudioBackend.readySystem();
-        if (live == null) { startPending = true; startRequestedAt = System.nanoTime(); state(State.LOADING); return; }
+        if (live == null) {
+            if (!startPending) startRequestedAt = System.nanoTime();
+            startPending = true;
+            state(State.LOADING);
+            return;
+        }
         system = live; startPending = false;
         try {
             source = "uie_music_" + UUID.randomUUID();
             URL location = new URL("file", "", "/" + source + ".nfraudio");
             url = location.toExternalForm();
-            request = new LavaStreamingCodec.Request(queue.current(), offset, generation);
-            LavaStreamingCodec.REQUESTS.put(url, request);
+            request = new LocalStreamingCodec.Request(file, position, generation, extended);
+            LocalStreamingCodec.REQUESTS.put(url, request);
             system.newStreamingSource(true, source, location, source + ".nfraudio", false, 0, 0, 0, 0, 0);
             system.setVolume(source, volume); system.setPitch(source, pitch);
             try { system.play(source); } catch (RuntimeException e) { AudioModule.LOG.warn("Initial play queued before source registration: {}", source, e); }
@@ -118,6 +133,10 @@ public final class MusicPlayer implements AutoCloseable {
             if (System.nanoTime() - started > 30_000_000_000L) enqueueFailure(request, "Audio startup timeout");
             return;
         }
+        if (request.eof && !userPaused && !GameAudioBackend.guard(() -> system.playing(source), true)) {
+            finishCurrent();
+            return;
+        }
         if (state == State.LOADING && !userPaused) {
             try { system.play(source); } catch (RuntimeException e) {
                 if (System.nanoTime() - started > 1_000_000_000L) AudioModule.LOG.warn("Retry play still failing for source {}", source, e);
@@ -133,19 +152,15 @@ public final class MusicPlayer implements AutoCloseable {
     }
     private void drainCommands() { Command command; while ((command = commands.poll()) != null) try { command.run(); } catch (RuntimeException e) { AudioModule.LOG.warn("Audio command failed", e); } }
     private void pollAsyncEvents() {
-        LavaStreamingCodec.Request current = request;
+        LocalStreamingCodec.Request current = request;
         if (current == null) return;
         if (!current.error.isEmpty()) enqueueFailure(current, current.error);
         if (current.opened && !openedEventQueued) {
             openedEventQueued = true; long id = current.generation;
             events.add(() -> { if (valid(id)) { rebuilding = false; if (userPaused) applyPause(); else state(State.PLAYING); } });
         }
-        if (current.eof && !eofEventQueued) {
-            eofEventQueued = true; long id = current.generation;
-            events.add(() -> { if (valid(id) && !userPaused && !GameAudioBackend.guard(() -> system.playing(source), true)) finishCurrent(); });
-        }
     }
-    private void enqueueFailure(LavaStreamingCodec.Request failed, String message) {
+    private void enqueueFailure(LocalStreamingCodec.Request failed, String message) {
         if (failed.errorEventQueued) return;
         failed.errorEventQueued = true; long id = failed.generation;
         events.add(() -> { if (valid(id)) { error = message; release(); state(State.FAILED); } });
@@ -155,14 +170,14 @@ public final class MusicPlayer implements AutoCloseable {
     private void finishCurrent() { release(); state(State.FINISHED); if (autoAdvance && queue.next(true) != null) beginPlay(0); }
     private void stopNow() { generation++; startPending = false; events.clear(); release(); userPaused = false; state(State.STOPPED); }
     private void release() {
-        LavaStreamingCodec.Request oldRequest = request;
+        LocalStreamingCodec.Request oldRequest = request;
         if (oldRequest != null) oldRequest.cancelled = true;
         if (system != null && source != null) {
             String closing = source; SoundSystem target = system;
             GameAudioBackend.guard(() -> { target.stop(closing); target.removeSource(closing); });
         }
-        if (url != null) LavaStreamingCodec.REQUESTS.remove(url);
-        source = url = null; request = null; openedEventQueued = eofEventQueued = false;
+        if (url != null) LocalStreamingCodec.REQUESTS.remove(url);
+        source = url = null; request = null; openedEventQueued = false;
     }
     public void stop() { command(this::stopNow); }
     @Override public void close() {

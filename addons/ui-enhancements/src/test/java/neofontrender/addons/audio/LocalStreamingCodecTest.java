@@ -10,7 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import static org.junit.jupiter.api.Assertions.*;
 
-class LavaStreamingCodecTest {
+class LocalStreamingCodecTest {
     @TempDir Path directory;
 
     @Test void openAlReceivesNativePcmThroughEndOfTrack() throws Exception {
@@ -26,9 +26,9 @@ class LavaStreamingCodecTest {
         }
         Path file = Files.write(directory.resolve("tone.wav"), wav.array());
         URL url = new URL("file:/codec-test.nfraudio");
-        LavaStreamingCodec.Request request = new LavaStreamingCodec.Request(file, 0);
-        LavaStreamingCodec.REQUESTS.put(url.toExternalForm(), request);
-        LavaStreamingCodec codec = new LavaStreamingCodec();
+        LocalStreamingCodec.Request request = new LocalStreamingCodec.Request(file, 0, 0, true);
+        LocalStreamingCodec.REQUESTS.put(url.toExternalForm(), request);
+        LocalStreamingCodec codec = new LocalStreamingCodec();
         try {
             codec.reverseByteOrder(true); // exactly what SourceLWJGLOpenAL requests
             assertTrue(codec.initialize(url));
@@ -47,7 +47,7 @@ class LavaStreamingCodecTest {
             assertEquals("", request.error);
         } finally {
             codec.cleanup();
-            LavaStreamingCodec.REQUESTS.remove(url.toExternalForm());
+            LocalStreamingCodec.REQUESTS.remove(url.toExternalForm());
         }
     }
 }

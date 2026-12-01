@@ -32,6 +32,14 @@ Current feature modules:
   indication, heading presentation, and a physics-derived VLS warning line. Nearby player orientation can be
   synchronized through the UIE Server Companion.
 
+## Optional Revo UI Extras
+
+Install the matching `neofontrender-ui-enhancements-extras-<version>.jar` in
+`mods` alongside Revo UI to enable MP3, FLAC and WAV, seeking, local album tags
+and Simplified Chinese spell checking. The base addon plays OGG Vorbis and
+retains English spell checking. Existing playlists keep their entries when
+Extras is removed. Playback skips files that require Extras.
+
 ## Runtime design
 
 - Requires Revo Font 0.6.0 or newer.

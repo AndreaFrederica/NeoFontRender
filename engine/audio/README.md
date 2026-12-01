@@ -14,9 +14,9 @@ The Minecraft adapter lives in `addons/ui-enhancements` under
 `neofontrender.addons.audio`: a dedicated Paulscode streaming codec feeds
 `LavaPcmStream` into the game's SoundSystem, `VanillaMusic` plus
 `MixinMusicTickerControl` extend vanilla scene track pools, and ModularUI/NFR
-settings pages expose both systems. The addon packages the relocated shadow
-artifact (`audio-bundled.jar`) via ContainedDeps; the server addon has no
-dependency on this module.
+settings pages expose both systems. Revo UI Extras packages the relocated
+shadow artifact. The base addon uses Minecraft's Vorbis codec for OGG playback
+and bundles the shared playlist and scene policy classes.
 
 ## Resource-pack albums
 
@@ -81,8 +81,8 @@ verify audible output or a running Minecraft client.
 Done: engine tests decode WAV/MP3/Vorbis/FLAC through the production
 `LavaPcmStream` (including seek and close), playlist and scene policy tests,
 addon compile/test, shadow relocation audit (no unrelocated third-party
-packages), addon jar contains `audio-bundled.jar` and mixin config.
-Client startup verified on Cleanroom 0.6.8 / Java 25: all 22 mods loaded,
+packages).
+Before the Extras split, client startup was verified on Cleanroom 0.6.8 / Java 25: all 22 mods loaded,
 both music mixins applied without errors, SoundSystem started, world joined.
 
 Not yet verified interactively in-game: audible output through the Paulscode
