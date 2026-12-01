@@ -458,6 +458,7 @@ jobs:
           expected=(
             "build/release/modularui/modularui-${MODULARUI_VERSION}.jar"
             "build/release/uie/neofontrender-ui-enhancements-${UIE_VERSION}.jar"
+            "build/release/uie/neofontrender-ui-enhancements-extras-${UIE_VERSION}.jar"
             "build/release/uie-controller/neofontrender-ui-enhancements-controller-$(read_property ui_enhancements_controller_version).jar"
             "build/release/uie-server/neofontrender-ui-enhancements-server-$(read_property ui_enhancements_server_version).jar"
             "build/release/electric-elytra/neofontrender-electric-elytra-$(read_property electric_elytra_version).jar"
@@ -477,6 +478,16 @@ jobs:
           grep -Fxq 'META-INF/LICENSE-Tiqian.txt' <<<"$entries"
           grep -Fxq 'META-INF/NOTICE-Tiqian.md' <<<"$entries"
           grep -q 'nfr-tiqian-jvm' <<<"$entries"
+          grep -Fxq 'neofontrender/audio/Playlist.class' <<<"$entries"
+          if grep -Eq '(^|/)(audio-bundled|jieba-analysis|jaudiotagger).*\.jar$|^(com/sedmelluq|com/huaban|org/jaudiotagger)/|^neofontrender/audio/LavaPcmStream' <<<"$entries"; then
+            echo "Optional libraries must be in Revo UI Extras" >&2
+            exit 1
+          fi
+          extras="$(jar tf "build/release/uie/neofontrender-ui-enhancements-extras-${UIE_VERSION}.jar")"
+          grep -Fxq 'neofontrender/addons/extras/UiEnhancementsExtras.class' <<<"$extras"
+          grep -Fxq 'neofontrender/audio/LavaPcmStream.class' <<<"$extras"
+          grep -Fxq 'org/jaudiotagger/audio/AudioFileIO.class' <<<"$extras"
+          grep -Fxq 'com/huaban/analysis/jieba/JiebaSegmenter.class' <<<"$extras"
 
       - name: Upload Revo UI bundle workflow artifact
         uses: actions/upload-artifact@v4
@@ -498,9 +509,13 @@ jobs:
         with:
           tag_name: ${{ needs.release-meta.outputs.tag }}
           name: Revo UI ${{ needs.release-meta.outputs.version }}
+          body: |
+            Install the Revo UI JAR for OGG Vorbis playback and English spell checking.
+            Add the matching Revo UI Extras JAR for MP3, FLAC, WAV, seeking, local album tags, and Simplified Chinese spell checking.
           files: |
             build/release/modularui/*.jar
-            build/release/uie/*.jar
+            build/release/uie/neofontrender-ui-enhancements-${{ needs.release-meta.outputs.version }}.jar
+            build/release/uie/neofontrender-ui-enhancements-extras-${{ needs.release-meta.outputs.version }}.jar
             build/release/uie-controller/*.jar
             build/release/uie-server/*.jar
             build/release/electric-elytra/*.jar

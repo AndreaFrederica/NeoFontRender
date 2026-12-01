@@ -154,7 +154,7 @@ final class AudioSettingsPage implements NfrSettingsPage {
                         v -> player.playlist().mode(neofontrender.audio.Playlist.Mode.valueOf(v)),
                         Arrays.stream(neofontrender.audio.Playlist.Mode.values()).map(Enum::name).collect(Collectors.toList()), v -> tr(v)).size(260, 24));
                 grid.add(controls.decimalSlider(() -> tr("volume"), player::volume, player::volume, 0, 1, .01f));
-                grid.add(controls.decimalSlider(() -> tr("position") + " " + player.positionMillis()/1000 + "/" + player.durationMillis()/1000 + "s",
+                if (neofontrender.addons.ui.UiExtras.available()) grid.add(controls.decimalSlider(() -> tr("position") + " " + player.positionMillis()/1000 + "/" + player.durationMillis()/1000 + "s",
                         () -> player.durationMillis() == 0 ? 0 : Math.min(1f, (float) player.positionMillis()/player.durationMillis()),
                         v -> { if (player.durationMillis() > 0) player.seek((long) (v * player.durationMillis())); }, 0, 1, .01f));
                 for (int direction : new int[]{-1, 1}) grid.add(controls.action(() -> tr(direction < 0 ? "up" : "down"), 260, 24, () -> {
@@ -194,10 +194,7 @@ final class AudioSettingsPage implements NfrSettingsPage {
             new Thread(() -> {
                 java.awt.FileDialog dialog = new java.awt.FileDialog((java.awt.Frame) null, tr("browse"));
                 try {
-                    dialog.setFilenameFilter((dir, file) -> {
-                        String n = file.toLowerCase(Locale.ROOT);
-                        return n.endsWith(".mp3") || n.endsWith(".ogg") || n.endsWith(".flac") || n.endsWith(".wav");
-                    });
+                    dialog.setFilenameFilter((dir, file) -> AudioLibrary.supports(file));
                     dialog.setVisible(true);
                     String dir = dialog.getDirectory(), file = dialog.getFile();
                     if (file == null) return;

@@ -3,6 +3,7 @@ package neofontrender.addons.audio;
 import neofontrender.audio.LavaPcmStream;
 import paulscode.sound.ICodec;
 import paulscode.sound.SoundBuffer;
+import paulscode.sound.codecs.CodecJOrbis;
 import javax.sound.sampled.AudioFormat;
 import java.net.URL;
 import java.nio.file.Path;
@@ -12,7 +13,7 @@ import paulscode.sound.SoundSystemConfig;
 import java.util.concurrent.ConcurrentHashMap;
 
 /** Dedicated extension; never replaces Minecraft's ogg/wav codecs. */
-public final class LavaStreamingCodec implements ICodec {
+public final class LocalStreamingCodec implements ICodec {
     static final ConcurrentHashMap<String, Request> REQUESTS = new ConcurrentHashMap<>();
     static final class Request {
         final Path file;
@@ -23,10 +24,16 @@ public final class LavaStreamingCodec implements ICodec {
         volatile String error = "";
         final long generation;
         volatile boolean errorEventQueued;
-        Request(Path file, long offset) { this(file, offset, 0); }
-        Request(Path file, long offset, long generation) { this.file = file; this.offset = offset; this.generation = generation; }
+        final boolean extended;
+        Request(Path file, long offset, long generation, boolean extended) {
+            this.file = file;
+            this.offset = offset;
+            this.generation = generation;
+            this.extended = extended;
+        }
     }
-    private LavaPcmStream decoder;
+    private ExtendedDecoder decoder;
+    private CodecJOrbis vorbis;
     private Request request;
     private boolean ended, nativeOrder;
     // Paulscode OpenAL requests native-order samples. Lava already produces LE.
@@ -36,15 +43,37 @@ public final class LavaStreamingCodec implements ICodec {
         request = REQUESTS.get(url.toExternalForm());
         if (request == null) { ended = true; return false; }
         try {
-            decoder = new LavaPcmStream(request.file, request.offset);
-            request.duration = decoder.durationMillis(); request.opened = true;
+            if (request.extended) {
+                decoder = new ExtendedDecoder(request.file, request.offset);
+                request.duration = decoder.durationMillis();
+            } else {
+                vorbis = new CodecJOrbis();
+                vorbis.reverseByteOrder(nativeOrder);
+                if (!vorbis.initialize(request.file.toUri().toURL())) {
+                    throw new java.io.IOException("Cannot decode OGG Vorbis: " + request.file);
+                }
+            }
+            request.opened = true;
             return true;
-        } catch (Exception e) { if (!request.cancelled) AudioModule.LOG.error("Codec initialization failed for {}", request.file, e); request.error = e.toString(); ended = true; return false; }
+        } catch (Exception | LinkageError e) {
+            if (!request.cancelled) AudioModule.LOG.error("Codec initialization failed for {}", request.file, e);
+            request.error = e.toString();
+            cleanup();
+            return false;
+        }
     }
-    public boolean initialized() { return decoder != null; }
+    public boolean initialized() { return decoder != null || vorbis != null && vorbis.initialized(); }
     public SoundBuffer read() {
-        if (ended || decoder == null) return null;
+        if (ended || !initialized()) return null;
         try {
+            if (vorbis != null) {
+                SoundBuffer buffer = vorbis.read();
+                if (vorbis.endOfStream()) {
+                    ended = true;
+                    request.eof = true;
+                }
+                return buffer;
+            }
             // A Lava frame is only 20 ms. Supply normal Paulscode-sized buffers
             // so its streaming poll loop has enough audio queued between ticks.
             ByteArrayOutputStream buffer = new ByteArrayOutputStream();
@@ -67,6 +96,18 @@ public final class LavaStreamingCodec implements ICodec {
             ended = true; return null;
         }
     }
+    private static final class ExtendedDecoder implements AutoCloseable {
+        private final LavaPcmStream stream;
+
+        ExtendedDecoder(Path file, long offset) throws java.io.IOException {
+            stream = new LavaPcmStream(file, offset);
+        }
+
+        long durationMillis() { return stream.durationMillis(); }
+        byte[] read() throws java.io.IOException { return stream.read(); }
+        @Override public void close() { stream.close(); }
+    }
+
     private static boolean interrupted(Throwable error) {
         for (Throwable current = error; current != null; current = current.getCause())
             if (current instanceof InterruptedException) return true;
@@ -74,7 +115,13 @@ public final class LavaStreamingCodec implements ICodec {
     }
     public SoundBuffer readAll() { throw new UnsupportedOperationException("Music requires streaming"); }
     public boolean endOfStream() { return ended; }
-    public void cleanup() { if (decoder != null) decoder.close(); decoder = null; ended = true; }
+    public void cleanup() {
+        if (decoder != null) decoder.close();
+        if (vorbis != null) vorbis.cleanup();
+        decoder = null;
+        vorbis = null;
+        ended = true;
+    }
     private boolean bigEndian() { return nativeOrder && ByteOrder.nativeOrder() == ByteOrder.BIG_ENDIAN; }
-    public AudioFormat getAudioFormat() { return new AudioFormat(48000, 16, 2, true, bigEndian()); }
+    public AudioFormat getAudioFormat() { return vorbis != null ? vorbis.getAudioFormat() : new AudioFormat(48000, 16, 2, true, bigEndian()); }
 }
