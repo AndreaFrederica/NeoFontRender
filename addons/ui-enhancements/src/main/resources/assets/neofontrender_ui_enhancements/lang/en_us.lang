@@ -5,6 +5,7 @@ neofontrender_ui_enhancements.gui.profile.thaumcraft=Thaumcraft 6
 neofontrender_ui_enhancements.gui.profile.hei=JEI / HEI
 neofontrender_ui_enhancements.gui.profile.quark=Quark map tooltip
 neofontrender_ui_enhancements.gui.text_scale=Text scale
+neofontrender_ui_enhancements.gui.title_scale=Title size multiplier
 neofontrender_ui_enhancements.gui.text_offset_x=Text X offset
 neofontrender_ui_enhancements.gui.text_offset_y=Text baseline Y offset
 neofontrender_ui_enhancements.gui.preview.tooltip=Tooltip preview

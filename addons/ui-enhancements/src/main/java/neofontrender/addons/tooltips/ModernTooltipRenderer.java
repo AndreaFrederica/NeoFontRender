@@ -192,7 +192,7 @@ final class ModernTooltipRenderer {
         }
         if (titleCount > 0 && !content.rows.isEmpty()) {
             TooltipContentLayout.Row first = content.rows.get(0);
-            float scale = layout.profile().textScale * (layout.compactLines.get(0) ? 0.5F : 1);
+            float scale = layout.profile().rowScale(true, layout.compactLines.get(0));
             TextVisualBounds bounds = first.text.bounds.scale(scale);
             int titleCenter = Math.round(first.textX + layout.profile().offsetX
                     + (bounds.left + bounds.right) * 0.5F);
@@ -218,8 +218,7 @@ final class ModernTooltipRenderer {
                     ? layout.lines.get(i) : "row " + i + " " + row.height + "px";
             String rowDebug = label + " @" + row.x + "," + row.y;
             if (!NfrTooltipAnchor.isAnchorLine(layout.lines.get(i))) {
-                float scale = layout.profile().textScale
-                        * (layout.compactLines.get(i) ? 0.5F : 1.0F);
+                float scale = layout.profile().rowScale(row.title, layout.compactLines.get(i));
                 TextVisualBounds bounds = row.text.bounds.scale(scale)
                         .translate(row.textX + layout.profile().offsetX, row.textY + layout.profile().offsetY);
                 rowDebug += " text=" + row.textWidth + " x=" + row.textX + " y=" + row.textY
@@ -328,7 +327,7 @@ final class ModernTooltipRenderer {
     private static void drawInlineDebugBounds(TooltipLayout tooltip, TooltipContentLayout.Row row) {
         if (row.text.inlineHeight <= 0) return;
         boolean compact = tooltip.compactLines.get(row.index);
-        float scale = tooltip.profile().textScale * (compact ? 0.5F : 1.0F);
+        float scale = tooltip.profile().rowScale(row.title, compact);
         float originX = row.textX + tooltip.profile().offsetX;
         float originY = row.textY + tooltip.profile().offsetY;
         for (TextInlineBounds hit : row.text.inlineBounds()) {
@@ -539,7 +538,7 @@ final class ModernTooltipRenderer {
             String line = layout.lines.get(row.index);
             if (!NfrTooltipAnchor.isAnchorLine(line)) {
                 boolean compact = layout.compactLines.get(row.index);
-                float scale = layout.profile().textScale * (compact ? 0.5F : 1.0F);
+                float scale = layout.profile().rowScale(row.title, compact);
                 int color = row.title ? TooltipConfig.titleColor : TooltipConfig.textColor;
                 float drawX = row.textX + layout.profile().offsetX;
                 float drawY = row.textY + layout.profile().offsetY;

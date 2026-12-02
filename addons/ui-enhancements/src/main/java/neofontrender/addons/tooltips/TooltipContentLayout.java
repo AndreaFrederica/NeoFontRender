@@ -54,7 +54,7 @@ final class TooltipContentLayout {
             int advance = i < layout.lineAdvances.size() ? layout.lineAdvances.get(i) : 0;
             boolean title = i < titleCount;
             TooltipTextLine measured = layout.textLines.get(i);
-            float scale = layout.profile().textScale * (layout.compactLines.get(i) ? 0.5F : 1);
+            float scale = layout.profile().rowScale(title, layout.compactLines.get(i));
             TextVisualBounds bounds = measured.bounds.scale(scale);
             int renderedWidth = (int) Math.ceil(bounds.width());
             int inset = title ? TooltipHeaderLayout.titleInset(stack) : 0;

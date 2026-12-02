@@ -56,6 +56,10 @@ final class ModernTooltipSettingsPage implements NfrSettingsPage {
                             () -> TooltipConfig.profile(profileId).textScale,
                             value -> TooltipConfig.profile(profileId).textScale = value,
                             0.5F, 2.0F, 0.05F))
+                    .add(c.decimalSlider(() -> tr("gui.title_scale"),
+                            () -> TooltipConfig.profile(profileId).titleScale,
+                            value -> TooltipConfig.profile(profileId).titleScale = value,
+                            0.5F, 2.0F, 0.05F))
                     .add(c.decimalSlider(() -> tr("gui.text_offset_x"),
                             () -> TooltipConfig.profile(profileId).offsetX,
                             value -> TooltipConfig.profile(profileId).offsetX = value,

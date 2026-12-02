@@ -308,6 +308,7 @@ final class TooltipConfig {
         for (String id : PROFILE_IDS) {
             Profile profile = new Profile();
             profile.textScale = (float) config.getDouble(profileKey(id, "textScale"), 1.0D, 0.5D, 2.0D);
+            profile.titleScale = (float) config.getDouble(profileKey(id, "titleScale"), 1.0D, 0.5D, 2.0D);
             profile.offsetX = (float) config.getDouble(profileKey(id, "offsetX"), 0.0D, -12.0D, 12.0D);
             profile.offsetY = (float) config.getDouble(profileKey(id, "offsetY"), 0.0D, -12.0D, 12.0D);
             PROFILES.put(id, profile);
@@ -458,6 +459,7 @@ final class TooltipConfig {
         for (String id : PROFILE_IDS) {
             Profile profile = profile(id);
             config.set(profileKey(id, "textScale"), profile.textScale)
+                    .set(profileKey(id, "titleScale"), profile.titleScale)
                     .set(profileKey(id, "offsetX"), profile.offsetX)
                     .set(profileKey(id, "offsetY"), profile.offsetY);
         }
@@ -617,6 +619,8 @@ final class TooltipConfig {
         for (String id : PROFILE_IDS) {
             config.define(profileKey(id, "textScale"), 1.0D,
                     "Tooltip text scale for the " + id + " renderer.")
+                    .define(profileKey(id, "titleScale"), 1.0D,
+                            "Title size multiplier relative to tooltip text size.")
                     .define(profileKey(id, "offsetX"), 0.0D,
                             "Tooltip text horizontal offset for the " + id + " renderer.")
                     .define(profileKey(id, "offsetY"), 0.0D,
@@ -648,12 +652,18 @@ final class TooltipConfig {
 
     static final class Profile {
         float textScale = 1.0F;
+        float titleScale = 1.0F;
         float offsetX;
         float offsetY;
+
+        float rowScale(boolean title, boolean compact) {
+            return textScale * (title ? titleScale : 1.0F) * (compact ? 0.5F : 1.0F);
+        }
 
         Profile copy() {
             Profile copy = new Profile();
             copy.textScale = textScale;
+            copy.titleScale = titleScale;
             copy.offsetX = offsetX;
             copy.offsetY = offsetY;
             return copy;

@@ -76,7 +76,7 @@ final class TooltipLayout {
         Map<LineKey, TooltipTextLine> measurements = new HashMap<>();
         int titleLines = safeSource.isEmpty() ? 0 : 1;
         List<TooltipTextLine> textLines = measureLines(font, safeSource, titleLines, measurements);
-        List<Integer> widths = lineWidths(safeSource, textLines, compact, active.textScale);
+        List<Integer> widths = lineWidths(safeSource, textLines, compact, active, titleLines);
         TooltipTextLine rarity = measureRarity(font, stack, titleLines);
         TooltipVisualPlan visualPlan;
         List<NfrTooltipApi.VisualNode> previous = TooltipVisualPlan.EXTERNAL.get();
@@ -102,9 +102,7 @@ final class TooltipLayout {
             for (int i = 0; i < safeSource.size(); i++) {
                 int available = Math.max(1, limit - visualPlan.sideWidth()
                         - (i == 0 ? TooltipHeaderLayout.titleInset(stack) : 0));
-                int sourceWidth = finalCompact.get(i)
-                        ? Math.max(1, Math.round(available * 2.0F / active.textScale))
-                        : Math.max(1, Math.round(available / active.textScale));
+                int sourceWidth = Math.max(1, Math.round(available / active.rowScale(i == 0, finalCompact.get(i))));
                 List<String> parts = wrapLine(font, safeSource.get(i), sourceWidth,
                         textLines.get(i).inlineHeight > 0);
                 if (i == 0) titleLines = parts.size();
@@ -116,18 +114,17 @@ final class TooltipLayout {
             finalCompact = wrappedCompact;
             visualPlan = visualPlan.remap(last, finalLines.size());
             textLines = measureLines(font, finalLines, titleLines, measurements);
-            widths = lineWidths(finalLines, textLines, finalCompact, active.textScale);
+            widths = lineWidths(finalLines, textLines, finalCompact, active, titleLines);
             width = Math.min(limit, visualPlanContentWidth(widths, visualPlan, stack, titleLines, rarity));
         }
-        List<Integer> raw = lineAdvances(finalLines, finalCompact, active.textScale,
-                textLines);
+        List<Integer> raw = lineAdvances(finalLines, finalCompact, active, titleLines, textLines);
         List<Integer> expanded = new ArrayList<>(raw);
         addHeaderAdvance(expanded, stack, titleLines);
         int height = contentFlowHeight(expanded, titleLines, finalLines, visualPlan);
         HeaderMetrics header = HeaderMetrics.measure(stack, titleLines, expanded, raw,
-                textLines, active.textScale, finalCompact, rarity);
+                textLines, active.rowScale(true, false), finalCompact, rarity);
         int[] bounds = visualBounds(finalLines, textLines, finalCompact, expanded, titleLines,
-                active.textScale, active.offsetY, visualPlan, stack, header, rarity);
+                active, active.offsetY, visualPlan, stack, header, rarity);
         return new TooltipLayout(finalLines, finalCompact, titleLines, 0, 0, width,
                 height, widths, expanded, textLines, bounds[0], bounds[1], active, visualPlan, header, rarity);
     }
@@ -162,7 +159,7 @@ final class TooltipLayout {
         Map<LineKey, TooltipTextLine> measurements = new HashMap<>();
         List<TooltipTextLine> textLines = measureLines(font, source, titleLines, measurements);
         TooltipTextLine rarity = measureRarity(font, event.getStack(), titleLines);
-        List<Integer> lineWidths = lineWidths(source, textLines, compactLines, activeProfile.textScale);
+        List<Integer> lineWidths = lineWidths(source, textLines, compactLines, activeProfile, titleLines);
         int width = visualPlanContentWidth(lineWidths, null, event.getStack(), titleLines, rarity);
         // x/y are content origins, while the user-facing cursor offset describes the
         // outer panel border. Account for the configured panel inset here so offset 0
@@ -202,8 +199,7 @@ final class TooltipLayout {
             for (int i = 0; i < source.size(); i++) {
                 int textWidth = Math.max(1, width - visualPlan.sideWidth()
                         - (i == 0 ? TooltipHeaderLayout.titleInset(event.getStack()) : 0));
-                int sourceWidth = compactLines.get(i) ? Math.max(1, Math.round(textWidth * 2.0F / activeProfile.textScale))
-                        : Math.max(1, Math.round(textWidth / activeProfile.textScale));
+                int sourceWidth = Math.max(1, Math.round(textWidth / activeProfile.rowScale(i == 0, compactLines.get(i))));
                 List<String> part = wrapLine(font, source.get(i), sourceWidth,
                         textLines.get(i).inlineHeight > 0);
                 if (i == 0) titleLines = part.size();
@@ -217,22 +213,21 @@ final class TooltipLayout {
             compactLines = wrappedCompact;
             visualPlan = visualPlan.remap(lastWrappedLineBySource, lines.size());
             textLines = measureLines(font, lines, titleLines, measurements);
-            lineWidths = lineWidths(lines, textLines, compactLines, activeProfile.textScale);
+            lineWidths = lineWidths(lines, textLines, compactLines, activeProfile, titleLines);
             width = visualPlanContentWidth(lineWidths, visualPlan, event.getStack(), titleLines, rarity);
             x = event.getX() > event.getScreenWidth() / 2
                     ? event.getX() - cursorOffsetX - rightPadding - width
                     : event.getX() + cursorOffsetX + leftPadding;
         }
 
-        List<Integer> rawLineAdvances = lineAdvances(lines, compactLines,
-                activeProfile.textScale, textLines);
+        List<Integer> rawLineAdvances = lineAdvances(lines, compactLines, activeProfile, titleLines, textLines);
         List<Integer> lineAdvances = new ArrayList<>(rawLineAdvances);
         addHeaderAdvance(lineAdvances, event.getStack(), titleLines);
         int height = contentFlowHeight(lineAdvances, titleLines, lines, visualPlan);
         HeaderMetrics header = HeaderMetrics.measure(event.getStack(), titleLines, lineAdvances,
-                rawLineAdvances, textLines, activeProfile.textScale, compactLines, rarity);
+                rawLineAdvances, textLines, activeProfile.rowScale(true, false), compactLines, rarity);
         int[] visualBounds = visualBounds(lines, textLines, compactLines, lineAdvances,
-                titleLines, activeProfile.textScale, activeProfile.offsetY, visualPlan, event.getStack(), header, rarity);
+                titleLines, activeProfile, activeProfile.offsetY, visualPlan, event.getStack(), header, rarity);
         // Positive Y offset places the tooltip above the cursor, matching the old
         // symmetric behavior while allowing horizontal and vertical gaps to differ.
         int y = event.getY() + cursorOffsetY + TooltipConfig.topPadding - visualBounds[0];
@@ -265,7 +260,7 @@ final class TooltipLayout {
         Map<LineKey, TooltipTextLine> measurements = new HashMap<>();
         List<TooltipTextLine> textLines = measureLines(font, source, titleLines, measurements);
         TooltipTextLine rarity = measureRarity(font, event.getStack(), titleLines);
-        List<Integer> lineWidths = lineWidths(source, textLines, sourceCompact, activeProfile.textScale);
+        List<Integer> lineWidths = lineWidths(source, textLines, sourceCompact, activeProfile, titleLines);
         int maxWidth = event.getMaxWidth() > 0 ? event.getMaxWidth() : 240;
         if (TooltipConfig.maxWidth > 0) maxWidth = Math.min(maxWidth, TooltipConfig.maxWidth);
         maxWidth = Math.min(maxWidth, screenWidthLimit(
@@ -294,9 +289,7 @@ final class TooltipLayout {
             for (int i = 0; i < source.size(); i++) {
                 int textWidth = Math.max(1, maxWidth - visualPlan.sideWidth()
                         - (i == 0 ? TooltipHeaderLayout.titleInset(event.getStack()) : 0));
-                int sourceWidth = sourceCompact.get(i)
-                        ? Math.max(1, Math.round(textWidth * 2.0F / activeProfile.textScale))
-                        : Math.max(1, Math.round(textWidth / activeProfile.textScale));
+                int sourceWidth = Math.max(1, Math.round(textWidth / activeProfile.rowScale(i == 0, sourceCompact.get(i))));
                 List<String> part = wrapLine(font, source.get(i), sourceWidth,
                         textLines.get(i).inlineHeight > 0);
                 if (i == 0) titleLines = part.size();
@@ -308,20 +301,19 @@ final class TooltipLayout {
             compactLines = wrappedCompact;
             visualPlan = visualPlan.remap(lastWrappedLineBySource, lines.size());
             textLines = measureLines(font, lines, titleLines, measurements);
-            lineWidths = lineWidths(lines, textLines, compactLines, activeProfile.textScale);
+            lineWidths = lineWidths(lines, textLines, compactLines, activeProfile, titleLines);
             width = visualPlanContentWidth(lineWidths, visualPlan, event.getStack(), titleLines, rarity);
         }
 
         int x = placeLeft ? context.cursorX - width - 24 : context.cursorX + 12;
-        List<Integer> rawLineAdvances = lineAdvances(lines, compactLines,
-                activeProfile.textScale, textLines);
+        List<Integer> rawLineAdvances = lineAdvances(lines, compactLines, activeProfile, titleLines, textLines);
         List<Integer> lineAdvances = new ArrayList<>(rawLineAdvances);
         addHeaderAdvance(lineAdvances, event.getStack(), titleLines);
         int height = contentFlowHeight(lineAdvances, titleLines, lines, visualPlan);
         HeaderMetrics header = HeaderMetrics.measure(event.getStack(), titleLines, lineAdvances,
-                rawLineAdvances, textLines, activeProfile.textScale, compactLines, rarity);
+                rawLineAdvances, textLines, activeProfile.rowScale(true, false), compactLines, rarity);
         int[] visualBounds = visualBounds(lines, textLines, compactLines, lineAdvances,
-                titleLines, activeProfile.textScale, activeProfile.offsetY, visualPlan, event.getStack(), header, rarity);
+                titleLines, activeProfile, activeProfile.offsetY, visualPlan, event.getStack(), header, rarity);
         int y = context.cursorY - 12;
         y = Math.max(TooltipConfig.topPadding + extents.top - visualBounds[0], Math.min(y,
                 event.getScreenHeight() - visualBounds[1] - TooltipConfig.bottomPadding - extents.bottom));
@@ -334,7 +326,7 @@ final class TooltipLayout {
 
     private static int[] visualBounds(List<String> lines, List<TooltipTextLine> textLines,
                                       List<Boolean> compactLines, List<Integer> lineAdvances,
-                                      int titleLines, float profileScale, float offsetY,
+                                      int titleLines, TooltipConfig.Profile profile, float offsetY,
                                       TooltipVisualPlan visualPlan, ItemStack stack,
                                       HeaderMetrics header, TooltipTextLine rarity) {
         float top = Float.POSITIVE_INFINITY;
@@ -346,7 +338,7 @@ final class TooltipLayout {
         int titleCount = Math.max(0, Math.min(titleLines, lines.size()));
         for (int i = 0; i < lines.size(); i++) {
             boolean compact = compactLines.get(i);
-            float scale = profileScale * (compact ? 0.5F : 1.0F);
+            float scale = profile.rowScale(i < titleCount, compact);
             String line = lines.get(i);
             float lineTop = 0.0F;
             float lineBottom;
@@ -457,19 +449,22 @@ final class TooltipLayout {
     }
 
     private static List<Integer> lineAdvances(List<String> lines, List<Boolean> compactLines,
-                                              float profileScale, List<TooltipTextLine> textLines) {
-        return computeLineAdvances(lines, compactLines, profileScale, i -> textLines.get(i).inlineHeight);
+                                              TooltipConfig.Profile profile, int titleLines,
+                                              List<TooltipTextLine> textLines) {
+        return computeLineAdvances(lines, compactLines, i -> profile.rowScale(i < titleLines, false),
+                i -> textLines.get(i).inlineHeight);
     }
 
     static List<Integer> lineAdvances(List<String> lines, List<Boolean> compactLines,
                                       float profileScale,
                                       ToIntFunction<String> inlineContentHeight) {
-        return computeLineAdvances(lines, compactLines, profileScale,
+        return computeLineAdvances(lines, compactLines, i -> profileScale,
                 i -> inlineContentHeight == null ? 0 : inlineContentHeight.applyAsInt(lines.get(i)));
     }
 
     private static List<Integer> computeLineAdvances(List<String> lines, List<Boolean> compactLines,
-                                                     float profileScale, IntUnaryOperator inlineContentHeight) {
+                                                     java.util.function.IntToDoubleFunction rowScale,
+                                                     IntUnaryOperator inlineContentHeight) {
         List<Integer> result = new ArrayList<>(lines.size());
         for (int i = 0; i < lines.size(); i++) {
             if (NfrTooltipAnchor.isAnchorLine(lines.get(i))) {
@@ -478,6 +473,7 @@ final class TooltipLayout {
                 continue;
             }
             boolean compact = compactLines.get(i);
+            float profileScale = (float) rowScale.applyAsDouble(i);
             float visualScale = profileScale * (compact ? 0.5F : 1.0F);
             // Use the configured baseline contract for every normal row. Title metrics affect
             // visual bounds, but must not shorten the layout advance of a single-line tooltip.
@@ -584,10 +580,11 @@ final class TooltipLayout {
     }
 
     private static List<Integer> lineWidths(List<String> lines, List<TooltipTextLine> textLines,
-                                            List<Boolean> compactLines, float textScale) {
+                                            List<Boolean> compactLines, TooltipConfig.Profile profile,
+                                            int titleLines) {
         List<Integer> widths = new ArrayList<>(lines.size());
         for (int i = 0; i < lines.size(); i++) {
-            float scale = textScale * (compactLines.get(i) ? 0.5F : 1.0F);
+            float scale = profile.rowScale(i < titleLines, compactLines.get(i));
             widths.add(NfrTooltipAnchor.isAnchorLine(lines.get(i)) ? 0
                     : Math.max(1, (int) Math.ceil(textLines.get(i).bounds.width() * scale)));
         }
