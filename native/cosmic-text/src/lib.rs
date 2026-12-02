@@ -4,11 +4,11 @@ use cosmic_text::{
     Renderer, Shaping, Style, SwashCache, SwashContent, UnderlineStyle, Weight,
 };
 use jni::objects::{JByteArray, JClass, JIntArray, JObjectArray, JString};
-use jni::sys::{jboolean, jbyteArray, jfloat, jint, jintArray, jlong, jstring};
+use jni::sys::{jboolean, jbyteArray, jfloat, jfloatArray, jint, jintArray, jlong, jstring};
 use jni::JNIEnv;
 use skrifa::prelude::*;
 use skrifa::string::StringId;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::ptr;
 use std::sync::Mutex;
 use unicode_script::Script;
@@ -16,9 +16,8 @@ use unicode_script::Script;
 mod composition;
 mod outline;
 
-// ABI 17 adds the one-shaping-pass page entry used by the vanilla-layout compatibility provider; the
-// outline pipeline introduced in ABI 15 and every earlier raster method are unchanged.
-const ABI_VERSION: jint = 17;
+// ABI 19 exports shaped vector outlines for the GPU glyph atlas.
+const ABI_VERSION: jint = 19;
 const STYLE_BOLD: jint = 1;
 const STYLE_ITALIC: jint = 2;
 const STYLE_UNDERLINE: jint = 4;
@@ -48,6 +47,7 @@ const RASTER_MODEL_PAYLOAD_RGB8: u32 = 64;
 struct Engine {
     font_system: Mutex<FontSystem>,
     swash_cache: Mutex<SwashCache>,
+    measured_shapes: Mutex<VecDeque<(MeasuredShapeKey, Buffer)>>,
     primary_family: String,
     faces: [ResolvedFace; 4],
     resolution_warnings: String,
@@ -400,6 +400,7 @@ pub extern "system" fn Java_neofontrender_core_font_cosmic_CosmicNative_createEn
             let engine = Box::new(Engine {
                 font_system: Mutex::new(font_system),
                 swash_cache: Mutex::new(SwashCache::new()),
+                measured_shapes: Mutex::new(VecDeque::new()),
                 composition_profiles: Mutex::new(composition::ProfileCache::new(128)),
                 primary_family,
                 faces,
@@ -1078,6 +1079,178 @@ pub extern "system" fn Java_neofontrender_core_font_cosmic_CosmicNative_measureS
 }
 
 #[no_mangle]
+pub extern "system" fn Java_neofontrender_core_font_cosmic_CosmicNative_measureGeometrySized(
+    mut env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    text: JString,
+    style_flags: jint,
+    font_size: jfloat,
+    raster_scale: jfloat,
+) -> jfloatArray {
+    let result = with_text_and_shape(&mut env, handle, text, style_flags, font_size, raster_scale,
+        ShapeReuse::Remember, |buffer, engine, scale, _| measure_geometry(buffer, engine, style_flags, font_size, scale));
+    match result.and_then(|geometry| {
+        let values = env.new_float_array(5).map_err(|e| e.to_string())?;
+        env.set_float_array_region(&values, 0, &geometry).map_err(|e| e.to_string())?;
+        Ok(values.into_raw())
+    }) {
+        Ok(values) => values,
+        Err(message) => {
+            throw(&mut env, &message);
+            ptr::null_mut()
+        }
+    }
+}
+
+struct InkBounds {
+    edges: Option<[i32; 4]>,
+}
+
+impl InkBounds {
+    fn include(&mut self, left: i32, top: i32, right: i32, bottom: i32) {
+        if left >= right || top >= bottom {
+            return;
+        }
+        self.edges = Some(match self.edges {
+            Some([l, t, r, b]) => [l.min(left), t.min(top), r.max(right), b.max(bottom)],
+            None => [left, top, right, bottom],
+        });
+    }
+}
+
+impl Renderer for InkBounds {
+    fn rectangle(&mut self, x: i32, y: i32, w: u32, h: u32, _: Color) {
+        self.include(x, y, x + w as i32, y + h as i32);
+    }
+
+    fn glyph(&mut self, _: PhysicalGlyph, _: Color) {}
+}
+
+fn measure_geometry(
+    buffer: &Buffer, engine: &Engine, style_flags: jint, font_size: f32, scale: f32,
+) -> Result<[f32; 5], String> {
+    // Match the rasterizer's hinting, fallback, color glyph placement and decorations.
+    // Only individual glyphs missing from SwashCache need rasterizing.
+    let mut cache = engine.swash_cache.lock().map_err(|_| "swash cache lock poisoned".to_string())?;
+    let mut font_system = engine.font_system.lock().map_err(|_| "font system lock poisoned".to_string())?;
+    let face = &engine.faces[(style_flags & (STYLE_BOLD | STYLE_ITALIC)) as usize];
+    let bold_stroke = if face.synthetic_bold {
+        (scale * font_size.max(1.0) / engine.font_size.max(1.0)).round().max(1.0) as i32
+    } else {
+        0
+    };
+    let mut bounds = InkBounds { edges: None };
+    let mut advance: f32 = 0.0;
+    let mut baseline = 0.0;
+    for (index, run) in buffer.layout_runs().enumerate() {
+        if index == 0 {
+            baseline = run.line_y;
+        }
+        advance = advance.max(run.line_w);
+        for glyph in run.glyphs {
+            let physical = glyph.physical((0.0, run.line_y), 1.0);
+            if let Some(image) = cache.get_image(&mut font_system, physical.cache_key) {
+                let placement = image.placement;
+                if placement.width == 0 || placement.height == 0 || image.content == SwashContent::SubpixelMask {
+                    continue;
+                }
+                let left = physical.x + placement.left;
+                let top = physical.y - placement.top;
+                let stroke = if image.content == SwashContent::Mask { bold_stroke } else { 0 };
+                bounds.include(left, top, left + placement.width as i32 + stroke,
+                    top + placement.height as i32);
+            }
+        }
+        cosmic_text::render_decoration(&mut bounds, &run, Color::rgba(255, 255, 255, 255));
+    }
+    Ok(match bounds.edges {
+        Some([left, top, right, bottom]) => [advance / scale, left as f32 / scale,
+            (top as f32 - baseline) / scale, right as f32 / scale,
+            (bottom as f32 - baseline) / scale],
+        None => [advance / scale, 0.0, 0.0, 0.0, 0.0],
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_neofontrender_core_font_cosmic_CosmicNative_outlineGeometrySized(
+    mut env: JNIEnv, _class: JClass, handle: jlong, text: JString, flags: jint,
+    font_size: jfloat, raster_scale: jfloat, distance_range: jint,
+) -> jfloatArray {
+    let output = with_text(&mut env, handle, text, flags, font_size, raster_scale,
+        |buffer, engine, scale, _| export_outline_geometry(buffer, engine, flags, scale, distance_range));
+    match output.and_then(|output| {
+        let Some(values) = output else { return Ok(ptr::null_mut()); };
+        let array = env.new_float_array(values.len() as jint).map_err(|e| e.to_string())?;
+        env.set_float_array_region(&array, 0, &values).map_err(|e| e.to_string())?;
+        Ok(array.into_raw())
+    }) {
+        Ok(array) => array,
+        Err(message) => {
+            throw(&mut env, &message);
+            ptr::null_mut()
+        }
+    }
+}
+
+fn export_outline_geometry(
+    buffer: &Buffer, engine: &Engine, flags: jint, scale: f32, distance_range: jint,
+) -> Result<Option<Vec<f32>>, String> {
+    let face = &engine.faces[(flags & (STYLE_BOLD | STYLE_ITALIC)) as usize];
+    if face.synthetic_bold || flags & (STYLE_UNDERLINE | STYLE_STRIKETHROUGH) != 0 {
+        return Ok(None);
+    }
+    let mut cache = engine.swash_cache.lock().map_err(|_| "swash cache lock poisoned".to_string())?;
+    let mut fonts = engine.font_system.lock().map_err(|_| "font system lock poisoned".to_string())?;
+    let mut runs = buffer.layout_runs();
+    let Some(run) = runs.next() else { return Ok(Some(vec![0.0; 9])); };
+    if runs.next().is_some() {
+        return Ok(None);
+    }
+    let mut path: Option<outline::OutlinePath> = None;
+    for glyph in run.glyphs {
+        let physical = glyph.physical((0.0, run.line_y), 1.0);
+        let key = physical.cache_key;
+        let Some(font) = fonts.get_font(key.font_id, key.font_weight) else { return Ok(None); };
+        let swash_font = font.as_swash();
+        // Keep color and bitmap strikes on Swash's original rendering path.
+        if [b"COLR", b"CBDT", b"sbix", b"SVG ", b"EBDT"].iter()
+            .any(|tag| swash_font.table(u32::from_be_bytes(**tag)).is_some()) {
+            return Ok(None);
+        }
+        let Some(commands) = cache.get_outline_commands(&mut fonts, key) else {
+            return Ok(None);
+        };
+        if let Some(part) = outline::OutlinePath::from_gpu_commands(
+            commands, physical.x as f32, physical.y as f32,
+        ) {
+            if let Some(merged) = path.as_mut() {
+                merged.append(part);
+            } else {
+                path = Some(part);
+            }
+        }
+    }
+    let advance = run.line_w / scale;
+    let Some(path) = path else {
+        return Ok(Some(vec![0.0, 0.0, 0.0, 0.0, advance, 0.0, 0.0, 0.0, 0.0]));
+    };
+    let padding = distance_range.clamp(1, 8) + 2;
+    let left = path.bounds.min_x.floor() as i32 - padding;
+    let bottom = path.bounds.min_y.floor() as i32 - padding;
+    let right = path.bounds.max_x.ceil() as i32 + padding;
+    let top = path.bounds.max_y.ceil() as i32 + padding;
+    let mut output = vec![(right - left) as f32, (top - bottom) as f32,
+        left as f32 / scale, outline_screen_offset_y(run.line_y, top) / scale - run.line_y / scale,
+        advance, path.bounds.min_x / scale, (run.line_y - path.bounds.max_y) / scale,
+        path.bounds.max_x / scale, (run.line_y - path.bounds.min_y) / scale];
+    if distance_range > 0 {
+        path.append_screen_edges(&mut output, left, top);
+    }
+    Ok(Some(output))
+}
+
+#[no_mangle]
 pub extern "system" fn Java_neofontrender_core_font_cosmic_CosmicNative_renderSized(
     mut env: JNIEnv,
     _class: JClass,
@@ -1088,13 +1261,14 @@ pub extern "system" fn Java_neofontrender_core_font_cosmic_CosmicNative_renderSi
     font_size: jfloat,
     raster_scale: jfloat,
 ) -> jbyteArray {
-    let result = with_text(
+    let result = with_text_and_shape(
         &mut env,
         handle,
         text,
         style_flags,
         font_size.max(1.0),
         raster_scale.max(1.0),
+        ShapeReuse::Consume,
         |buffer, engine, scale, _| {
             rasterize(
                 buffer,
@@ -1124,13 +1298,14 @@ pub extern "system" fn Java_neofontrender_core_font_cosmic_CosmicNative_renderOu
     raster_scale: jfloat,
     distance_range: jint,
 ) -> jbyteArray {
-    let result = with_text(
+    let result = with_text_and_shape(
         &mut env,
         handle,
         text,
         style_flags,
         font_size.max(1.0),
         raster_scale.max(1.0),
+        ShapeReuse::Consume,
         |buffer, engine, scale, _| {
             outline_sdf_rasterize(
                 buffer,
@@ -1156,13 +1331,14 @@ pub extern "system" fn Java_neofontrender_core_font_cosmic_CosmicNative_renderMs
     raster_scale: jfloat,
     distance_range: jint,
 ) -> jbyteArray {
-    let result = with_text(
+    let result = with_text_and_shape(
         &mut env,
         handle,
         text,
         style_flags,
         font_size.max(1.0),
         raster_scale.max(1.0),
+        ShapeReuse::Consume,
         |buffer, engine, scale, _| {
             outline_msdf_rasterize(
                 buffer,
@@ -1345,6 +1521,37 @@ fn utf16_offset(value: &str, byte_offset: usize) -> jint {
     value[..byte_offset].encode_utf16().count() as jint
 }
 
+#[derive(Clone, Copy)]
+enum ShapeReuse {
+    None,
+    Remember,
+    Consume,
+}
+
+#[derive(Eq, Hash, PartialEq)]
+struct MeasuredShapeKey {
+    text: String,
+    flags: jint,
+    pixel_size: u32,
+}
+
+fn take_measured_shape<T>(
+    shapes: &mut VecDeque<(MeasuredShapeKey, T)>, key: &MeasuredShapeKey,
+) -> Option<T> {
+    let index = shapes.iter().position(|(existing, _)| existing == key)?;
+    shapes.remove(index).map(|(_, shape)| shape)
+}
+
+fn remember_measured_shape<T>(
+    shapes: &mut VecDeque<(MeasuredShapeKey, T)>, key: MeasuredShapeKey, shape: T,
+) {
+    take_measured_shape(shapes, &key);
+    if shapes.len() == 128 {
+        shapes.pop_front();
+    }
+    shapes.push_back((key, shape));
+}
+
 fn with_text<T, F>(
     env: &mut JNIEnv,
     handle: jlong,
@@ -1357,12 +1564,29 @@ fn with_text<T, F>(
 where
     F: FnOnce(&mut Buffer, &Engine, f32, &str) -> Result<T, String>,
 {
+    with_text_and_shape(env, handle, text, style_flags, logical_font_size, raster_scale,
+                        ShapeReuse::None, operation)
+}
+
+fn with_text_and_shape<T, F>(
+    env: &mut JNIEnv,
+    handle: jlong,
+    text: JString,
+    style_flags: jint,
+    logical_font_size: f32,
+    raster_scale: f32,
+    reuse: ShapeReuse,
+    operation: F,
+) -> Result<T, String>
+where
+    F: FnOnce(&mut Buffer, &Engine, f32, &str) -> Result<T, String>,
+{
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         if handle == 0 {
             return Err("cosmic-text engine is closed".to_string());
         }
         let value: String = env.get_string(&text).map_err(|e| e.to_string())?.into();
-        with_str(handle, &value, style_flags, logical_font_size, raster_scale, operation)
+        with_str(handle, &value, style_flags, logical_font_size, raster_scale, reuse, operation)
     }))
     .map_err(|_| "panic in cosmic-text operation".to_string())?
 }
@@ -1376,6 +1600,7 @@ fn with_str<T, F>(
     style_flags: jint,
     logical_font_size: f32,
     raster_scale: f32,
+    reuse: ShapeReuse,
     operation: F,
 ) -> Result<T, String>
 where
@@ -1387,6 +1612,23 @@ where
     let engine = unsafe { &*(handle as *const Engine) };
     let scale = raster_scale.max(1.0);
     let font_size = logical_font_size.max(1.0) * scale;
+    // Only retain recent tooltip-sized segments. Consume the buffer once so rendering and
+    // subsequent texture-cache hits cannot keep measured layouts alive indefinitely.
+    let key = if !matches!(reuse, ShapeReuse::None) && value.len() <= 512 {
+        Some(MeasuredShapeKey { text: value.to_owned(), flags: style_flags, pixel_size: font_size.to_bits() })
+    } else {
+        None
+    };
+    if let (ShapeReuse::Consume, Some(key)) = (reuse, key.as_ref()) {
+        let measured = {
+            let mut shapes = engine.measured_shapes.lock()
+                .map_err(|_| "measured shapes lock poisoned".to_string())?;
+            take_measured_shape(&mut shapes, key)
+        };
+        if let Some(mut buffer) = measured {
+            return operation(&mut buffer, engine, scale, value);
+        }
+    }
     let metrics = Metrics::new(font_size, font_size * 1.4);
     let mut font_system = engine
         .font_system
@@ -1402,7 +1644,13 @@ where
     buffer.set_text(value, &attrs, Shaping::Advanced, None);
     buffer.shape_until_scroll(&mut font_system, false);
     drop(font_system);
-    operation(&mut buffer, engine, scale, value)
+    let result = operation(&mut buffer, engine, scale, value)?;
+    if let (ShapeReuse::Remember, Some(key)) = (reuse, key) {
+        let mut shapes = engine.measured_shapes.lock()
+            .map_err(|_| "measured shapes lock poisoned".to_string())?;
+        remember_measured_shape(&mut shapes, key, buffer);
+    }
+    Ok(result)
 }
 
 /// ABI 16: rasterizes exactly one code point. This is the entry point the vanilla-layout
@@ -1431,7 +1679,7 @@ pub extern "system" fn Java_neofontrender_core_font_cosmic_CosmicNative_renderGl
     let text: &str = character.encode_utf8(&mut storage);
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         with_str(handle, text, style_flags, font_size.max(1.0), raster_scale.max(1.0),
-                 |buffer, engine, scale, _| {
+                 ShapeReuse::None, |buffer, engine, scale, _| {
                      rasterize(buffer, engine, argb as u32, scale, style_flags, font_size.max(1.0))
                  })
     }))
@@ -1909,6 +2157,24 @@ impl<T> Pipe for T {}
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn retaining_a_new_shape_evicts_only_the_oldest() {
+        let key = |index: usize| MeasuredShapeKey {
+            text: index.to_string(), flags: 0, pixel_size: 18f32.to_bits(),
+        };
+        let mut shapes = VecDeque::new();
+        for index in 0..128 {
+            remember_measured_shape(&mut shapes, key(index), index);
+        }
+        remember_measured_shape(&mut shapes, key(0), 1000);
+        remember_measured_shape(&mut shapes, key(128), 128);
+        assert_eq!(shapes.len(), 128);
+        assert_eq!(take_measured_shape(&mut shapes, &key(1)), None);
+        assert_eq!(take_measured_shape(&mut shapes, &key(0)), Some(1000));
+        assert_eq!(take_measured_shape(&mut shapes, &key(127)), Some(127));
+        assert_eq!(take_measured_shape(&mut shapes, &key(128)), Some(128));
+    }
+
     #[test]
     fn outline_screen_offset_uses_top_edge_after_row_flip() {
         // A baseline at 10 px and a padded Cartesian top at 18 px maps to the

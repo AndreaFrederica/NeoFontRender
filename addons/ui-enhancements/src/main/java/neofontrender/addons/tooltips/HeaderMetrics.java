@@ -2,7 +2,6 @@ package neofontrender.addons.tooltips;
 
 import neofontrender.api.text.TextVisualBounds;
 
-import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.item.ItemStack;
 
 import java.util.List;
@@ -38,7 +37,7 @@ final class HeaderMetrics {
      */
     static HeaderMetrics measure(ItemStack stack, int titleLines, List<Integer> advances,
                                  List<Integer> rawAdvances, int y) {
-        return measure(stack, titleLines, advances, rawAdvances, y, null, null, 1.0F, null);
+        return measure(stack, titleLines, advances, rawAdvances, null, 1.0F, null, null);
     }
 
     /**
@@ -47,9 +46,9 @@ final class HeaderMetrics {
      * centering of the icon and title block.
      */
     static HeaderMetrics measure(ItemStack stack, int titleLines, List<Integer> advances,
-                                 List<Integer> rawAdvances, int y, FontRenderer font,
-                                 List<String> lines, float profileScale,
-                                 List<Boolean> compactLines) {
+                                 List<Integer> rawAdvances, List<TooltipTextLine> textLines,
+                                 float profileScale, List<Boolean> compactLines,
+                                 TooltipTextLine rarity) {
         int count = Math.max(0, Math.min(titleLines, advances == null ? 0 : advances.size()));
         int reserved = 0;
         for (int i = 0; i < count; i++) reserved += Math.max(0, advances.get(i));
@@ -78,7 +77,7 @@ final class HeaderMetrics {
         float visualBottom = textHeight;
         float firstVisualTop = 0.0F;
         float firstVisualBottom = titleOnlyHeight;
-        boolean hasVisualBounds = font != null && lines != null && !lines.isEmpty() && count > 0;
+        boolean hasVisualBounds = textLines != null && count > 0;
         if (hasVisualBounds) {
             visualTop = Float.POSITIVE_INFINITY;
             visualBottom = Float.NEGATIVE_INFINITY;
@@ -86,12 +85,10 @@ final class HeaderMetrics {
             firstVisualBottom = Float.NEGATIVE_INFINITY;
             float cursor = 0.0F;
             for (int i = 0; i < count; i++) {
-                String line = i < lines.size() ? lines.get(i) : "";
                 boolean compact = compactLines != null && i < compactLines.size()
                         && Boolean.TRUE.equals(compactLines.get(i));
                 float scale = profileScale * (compact ? 0.5F : 1.0F);
-                TextVisualBounds bounds = TooltipTextLine.measure(font, line,
-                        TooltipConfig.titleColor, TooltipConfig.textShadow).bounds;
+                TextVisualBounds bounds = textLines.get(i).bounds;
                 float top = cursor + bounds.top * scale;
                 float bottom = cursor + bounds.bottom * scale;
                 visualTop = Math.min(visualTop, top);
@@ -103,14 +100,13 @@ final class HeaderMetrics {
                 cursor += rawAdvances != null && i < rawAdvances.size()
                         ? Math.max(1, rawAdvances.get(i)) : Math.max(1, advances.get(i));
             }
-            if (TooltipHeaderLayout.hasRarity(stack)) {
+            if (rarity != null) {
                 int rarityY = 0;
                 for (int i = 0; i < count; i++) {
                     rarityY += Math.max(1, advances.get(i));
                 }
                 rarityY -= TooltipHeaderLayout.RARITY_HEIGHT + TooltipHeaderLayout.RARITY_BOTTOM_GAP;
-                TextVisualBounds rarityBounds =
-                        TooltipHeaderLayout.measureRarity(stack, font).bounds;
+                TextVisualBounds rarityBounds = rarity.bounds;
                 visualTop = Math.min(visualTop, rarityY + rarityBounds.top);
                 visualBottom = Math.max(visualBottom, rarityY + rarityBounds.bottom);
             }
@@ -123,7 +119,7 @@ final class HeaderMetrics {
         int textOffset = hasVisualBounds
                 ? Math.max(0, Math.round((height - (visualBottom - visualTop)) * 0.5F - visualTop))
                 : Math.max(0, (height - textHeight) / 2);
-        int iconY = y;
+        int iconY = 0;
         if (TooltipHeaderLayout.hasIcon(stack)) {
             if ("title".equals(TooltipConfig.headerIconAlignment)) {
                 // "title" means the visible title text block, including its optional
@@ -149,6 +145,6 @@ final class HeaderMetrics {
                 iconY += Math.max(0, (height - iconHeight) / 2);
             }
         }
-        return new HeaderMetrics(height, textOffset, iconY - y, textHeight);
+        return new HeaderMetrics(height, textOffset, iconY, textHeight);
     }
 }

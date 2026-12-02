@@ -61,7 +61,9 @@ class CosmicRasterPreparationTest {
         assertNotNull(sdf.shadow());
         assertNotNull(sdf.foreground().sdf());
         assertNull(sdf.foreground().rgba());
-        assertEquals(37, sdf.bytes());
+        assertEquals(1, sdf.foreground().sdf().length);
+        assertEquals(9, sdf.shadow().alpha().length);
+        assertEquals(10, sdf.bytes());
     }
 
     @Test

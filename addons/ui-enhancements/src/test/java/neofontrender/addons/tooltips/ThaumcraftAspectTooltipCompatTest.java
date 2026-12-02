@@ -1,10 +1,40 @@
 package neofontrender.addons.tooltips;
 
+import net.minecraft.nbt.NBTTagCompound;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.fail;
 
 class ThaumcraftAspectTooltipCompatTest {
+    @Test
+    void cachesEmptyResultsAcrossDifferentItemsAndKeepsAnIndependentTag() {
+        ThaumcraftAspectTooltipCompat.ChartCache cache = new ThaumcraftAspectTooltipCompat.ChartCache();
+        NBTTagCompound stack = new NBTTagCompound();
+        stack.setString("id", "example:first");
+        NBTTagCompound original = stack.copy();
+        List<ThaumcraftAspectTooltipCompat.Entry> empty = List.of();
+
+        assertSame(empty, cache.getOrLoad(stack, () -> empty));
+        stack.setString("id", "example:second");
+        assertSame(empty, cache.getOrLoad(stack, () -> empty));
+        assertSame(empty, cache.getOrLoad(original, () -> fail("empty result was lost")));
+    }
+
+    @Test
+    void retriesAnUnavailableLookup() {
+        ThaumcraftAspectTooltipCompat.ChartCache cache = new ThaumcraftAspectTooltipCompat.ChartCache();
+        NBTTagCompound stack = new NBTTagCompound();
+        List<ThaumcraftAspectTooltipCompat.Entry> empty = List.of();
+
+        assertNull(cache.getOrLoad(stack, () -> null));
+        assertSame(empty, cache.getOrLoad(stack, () -> empty));
+    }
+
     @Test
     void sixRealAspectsOccupyOneExplicitVisualRow() {
         assertArrayEquals(new int[]{108, 18},

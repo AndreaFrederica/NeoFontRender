@@ -36,7 +36,7 @@ abstract class AbstractStructuredRouteLayout implements TextRenderRouteLayout {
     @Override public final boolean handled() { return true; }
     @Override public final String source() { return request.source(); }
     @Override public final StructuredText structuredText() { return request.structuredText(); }
-    @Override public final float advance() { return advance; }
+    @Override public float advance() { return advance; }
     @Override public final float height() { return height; }
 
     abstract float measure(StructuredText text);
@@ -44,7 +44,7 @@ abstract class AbstractStructuredRouteLayout implements TextRenderRouteLayout {
     @Override
     public final int sourceIndexAt(float localX) {
         if (localX <= 0.0F) return 0;
-        if (localX >= advance) return source().length();
+        if (localX >= advance()) return source().length();
         StructuredText text = structuredText();
         List<Integer> boundaries = graphemeBoundaries(text.plainText());
         float previous = 0.0F;
@@ -125,6 +125,11 @@ abstract class AbstractStructuredRouteLayout implements TextRenderRouteLayout {
             }
         }
         return source().length();
+    }
+
+    @Override
+    public final boolean hasInlineContent() {
+        return !structuredText().inlineSpans().isEmpty();
     }
 
     @Override

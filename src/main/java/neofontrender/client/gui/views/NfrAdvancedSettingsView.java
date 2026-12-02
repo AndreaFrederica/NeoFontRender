@@ -52,6 +52,9 @@ public final class NfrAdvancedSettingsView extends NfrContentView<NfrAdvancedSet
                 () -> d.glyphAtlasEnabled, value -> d.glyphAtlasEnabled = value, draftOnly);
         atlas[0].setEnabled(d.sdfEnabled);
         options.add(sdf).add(atlas[0])
+                .add(c.toggle("neofontrender.gui.option.gpu_glyph_raster",
+                        "neofontrender.tooltip.gpu_glyph_raster",
+                        () -> d.gpuGlyphRasterization, value -> d.gpuGlyphRasterization = value, draftOnly))
                 .add(c.sdfDistanceRange(draftOnly))
                 .add(c.sdfEdgeSoftness(draftOnly));
         if (BuildFeatures.RENDER_STATS) {

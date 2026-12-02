@@ -6,11 +6,10 @@ import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.event.entity.player.ItemTooltipEvent;
-import net.minecraftforge.fml.common.Loader;
 import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.GL11;
 
@@ -19,7 +18,10 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Supplier;
 
 /** Replaces TC6's whitespace-based Aspect tooltip component with an NFR-owned visual block. */
 public final class ThaumcraftAspectTooltipCompat {
@@ -34,29 +36,24 @@ public final class ThaumcraftAspectTooltipCompat {
 
     /** Called before TC can append transport whitespace. */
     public static boolean replaceOriginal(ItemTooltipEvent event) {
-        if (!ownsModernTooltip() || event == null || event.getItemStack() == null) return false;
-        Minecraft minecraft = Minecraft.getMinecraft();
-        AspectMethods methods = aspectMethods();
-        return minecraft != null && minecraft.currentScreen instanceof GuiContainer
-                && !Mouse.isGrabbed() && methods != null
-                && entries(methods, event.getItemStack()) != null;
+        return event != null && replaceOriginalDrawing(event.getItemStack());
     }
 
     public static boolean replaceOriginalDrawing(ItemStack stack) {
-        AspectMethods methods = aspectMethods();
-        return ownsModernTooltip() && aspectDisplayRequested() && methods != null
-                && stack != null && entries(methods, stack) != null;
+        AspectMethods methods = requestedAspectMethods(stack);
+        return methods != null && entries(methods, stack) != null;
     }
 
     static Chart chart(ItemStack stack, FontRenderer font, int maxWidth) {
-        if (!ownsModernTooltip() || !aspectDisplayRequested() || stack == null || stack.isEmpty()) {
-            return null;
-        }
-        AspectMethods methods = aspectMethods();
+        AspectMethods methods = requestedAspectMethods(stack);
         if (methods == null) return null;
         List<Entry> entries = entries(methods, stack);
         if (entries == null || entries.isEmpty()) return null;
         return Chart.arrange(entries, methods.largeTagText(), maxWidth);
+    }
+
+    static void clearCache() {
+        CACHE.remove();
     }
 
     private static boolean ownsModernTooltip() {
@@ -64,12 +61,14 @@ public final class ThaumcraftAspectTooltipCompat {
                 && !HeiTooltipCompat.isCustomTooltipActive();
     }
 
-    private static boolean aspectDisplayRequested() {
+    private static AspectMethods requestedAspectMethods(ItemStack stack) {
+        if (!ownsModernTooltip() || stack == null || stack.isEmpty()) return null;
         Minecraft minecraft = Minecraft.getMinecraft();
+        if (minecraft == null || !minecraft.isCallingFromMinecraftThread()
+                || !(minecraft.currentScreen instanceof GuiContainer) || Mouse.isGrabbed()) return null;
         AspectMethods methods = aspectMethods();
-        if (minecraft == null || !(minecraft.currentScreen instanceof GuiContainer)
-                || Mouse.isGrabbed() || methods == null) return false;
-        return GuiScreen.isShiftKeyDown() != methods.showTags();
+        // TC6 treats showTags as the default visibility; Shift inverts it.
+        return methods != null && GuiScreen.isShiftKeyDown() != methods.showTags() ? methods : null;
     }
 
     static void draw(Chart chart, int x, int y, FontRenderer font) {
@@ -136,22 +135,15 @@ public final class ThaumcraftAspectTooltipCompat {
     }
 
     private static List<Entry> entries(AspectMethods methods, ItemStack stack) {
-        ChartCache cached = CACHE.get();
-        Item item = stack.getItem();
-        int metadata = stack.getMetadata();
-        int tagHash = stack.hasTagCompound() ? stack.getTagCompound().hashCode() : 0;
-        if (cached.matches(item, metadata, tagHash)) return cached.entries;
+        return CACHE.get().getOrLoad(stack.serializeNBT(), () -> queryEntries(methods, stack));
+    }
+
+    private static List<Entry> queryEntries(AspectMethods methods, ItemStack stack) {
         try {
             Object aspectList = methods.getObjectTags.invoke(null, stack);
-            if (aspectList == null) {
-                cached.update(item, metadata, tagHash, Collections.emptyList());
-                return cached.entries;
-            }
+            if (aspectList == null) return Collections.emptyList();
             Object aspects = methods.getAspectsSortedByAmount.invoke(aspectList);
-            if (aspects == null || !aspects.getClass().isArray()) {
-                cached.update(item, metadata, tagHash, Collections.emptyList());
-                return cached.entries;
-            }
+            if (aspects == null || !aspects.getClass().isArray()) return Collections.emptyList();
             List<Entry> result = new ArrayList<>(Array.getLength(aspects));
             for (int i = 0; i < Array.getLength(aspects); i++) {
                 Object aspect = Array.get(aspects, i);
@@ -165,9 +157,7 @@ public final class ThaumcraftAspectTooltipCompat {
                             amount instanceof Number ? ((Number) amount).intValue() : 0));
                 }
             }
-            result = Collections.unmodifiableList(result);
-            cached.update(item, metadata, tagHash, result);
-            return result;
+            return Collections.unmodifiableList(result);
         } catch (ReflectiveOperationException | LinkageError ignored) {
             return null;
         }
@@ -310,22 +300,26 @@ public final class ThaumcraftAspectTooltipCompat {
         }
     }
 
-    private static final class ChartCache {
-        Item item;
-        int metadata;
-        int tagHash;
-        List<Entry> entries;
+    static final class ChartCache {
+        private static final int CAPACITY = 512;
+        private final Map<NBTTagCompound, List<Entry>> entries =
+                new LinkedHashMap<>(64, 0.75F, true) {
+                    @Override
+                    protected boolean removeEldestEntry(Map.Entry<NBTTagCompound, List<Entry>> eldest) {
+                        return size() > CAPACITY;
+                    }
+                };
 
-        boolean matches(Item item, int metadata, int tagHash) {
-            return entries != null && this.item == item && this.metadata == metadata
-                    && this.tagHash == tagHash;
-        }
+        List<Entry> getOrLoad(NBTTagCompound stackData, Supplier<List<Entry>> load) {
+            List<Entry> cached = entries.get(stackData);
+            if (cached != null) return cached;
 
-        void update(Item item, int metadata, int tagHash, List<Entry> entries) {
-            this.item = item;
-            this.metadata = metadata;
-            this.tagHash = tagHash;
-            this.entries = entries;
+            // A serialized stack includes raw damage and Forge capabilities. The tag may
+            // share mutable data with the original stack, so retain an independent snapshot.
+            NBTTagCompound key = stackData.copy();
+            List<Entry> result = load.get();
+            if (result != null) entries.put(key, result);
+            return result;
         }
     }
 }

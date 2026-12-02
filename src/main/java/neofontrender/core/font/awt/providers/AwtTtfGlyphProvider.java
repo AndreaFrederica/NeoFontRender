@@ -13,6 +13,8 @@ import neofontrender.core.font.support.FontPixelUtils;
 import neofontrender.core.font.support.FontRenderTuning;
 
 import javax.annotation.Nullable;
+import neofontrender.api.text.TextVisualBounds;
+
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.Graphics2D;
@@ -623,6 +625,14 @@ public class AwtTtfGlyphProvider implements GlyphProvider {
         @Override
         public float getShadowOffset() {
             return 1.0F;
+        }
+
+        @Override
+        public TextVisualBounds layoutBounds(float fontSize) {
+            float left = (visualX + shiftX) / oversample;
+            float top = (ascent + visualY + shiftY) / oversample + glyphBaselineShift;
+            return new TextVisualBounds(left, top, left + visualWidth / oversample,
+                    top + visualHeight / oversample);
         }
 
         @Nullable

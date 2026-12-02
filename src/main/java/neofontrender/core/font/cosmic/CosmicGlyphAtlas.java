@@ -5,6 +5,7 @@ import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 import org.lwjgl.opengl.GL30;
 import net.minecraft.client.Minecraft;
+import neofontrender.NeoFontRender;
 import neofontrender.core.config.NeofontrenderConfig;
 
 import java.nio.ByteBuffer;
@@ -57,6 +58,9 @@ final class CosmicGlyphAtlas implements AutoCloseable {
     private long hits;
     private long misses;
     private long diskHits;
+    private long gpuBakes;
+    private CosmicGpuGlyphRasterizer gpuRasterizer;
+    private boolean gpuFailed;
 
     CosmicGlyphAtlas(long engine, String cacheNamespace) {
         this(engine, cacheNamespace, true, CacheMode.SDF_MASK);
@@ -91,14 +95,36 @@ final class CosmicGlyphAtlas implements AutoCloseable {
     }
 
     Glyph lookup(String value, int flags, float fontSize, float scale, int distanceRange) {
+        return lookup(value, flags, fontSize, scale, distanceRange, false);
+    }
+
+    Glyph lookup(String value, int flags, float fontSize, float scale, int distanceRange, boolean gpu) {
         Key key = new Key(value, flags, Float.floatToIntBits(fontSize),
-                Float.floatToIntBits(scale), distanceRange);
+                Float.floatToIntBits(scale), distanceRange, gpu);
         Glyph cached = glyphs.get(key);
         if (cached != null) {
             hits++;
             return cached;
         }
         misses++;
+        if (gpu) {
+            if (!gpuFailed) {
+                try {
+                    Glyph baked = bakeGpu(key, fontSize, scale, distanceRange);
+                    if (baked != null) return baked;
+                } catch (RuntimeException | LinkageError error) {
+                    gpuFailed = true;
+                    NeoFontRender.LOGGER.warn("Cosmic GPU glyph rasterizer unavailable; using CPU glyphs", error);
+                    if (gpuRasterizer != null) {
+                        gpuRasterizer.close();
+                        gpuRasterizer = null;
+                    }
+                }
+            }
+            Glyph fallback = lookup(value, flags, fontSize, scale, distanceRange, false);
+            if (fallback != null) glyphs.put(key, fallback);
+            return fallback;
+        }
         GlyphDiskEntry disk = readDisk(key);
         if (disk != null) {
             diskHits++;
@@ -132,6 +158,25 @@ final class CosmicGlyphAtlas implements AutoCloseable {
                 layer.y(), raster.advance(), raster.scale());
         return glyph;
     }
+
+    private Glyph bakeGpu(Key key, float fontSize, float scale, int range) {
+        float[] outline = CosmicNative.outlineGeometrySized(engine, key.value, key.flags,
+                fontSize, scale, range);
+        if (!CosmicGpuGlyphRasterizer.accepts(outline)) return null;
+        int width = (int) outline[0], height = (int) outline[1];
+        if (width == 0 || height == 0) {
+            Glyph empty = Glyph.empty(outline[4]);
+            glyphs.put(key, empty);
+            return empty;
+        }
+        float baseline = (NeofontrenderConfig.fontReferenceBaseline()
+                + NeofontrenderConfig.fontBaselineShift()) * fontSize
+                / Math.max(1.0F, NeofontrenderConfig.fontSize());
+        return install(key, null, width, height, outline[2], outline[3] + baseline,
+                outline[4], scale, outline);
+    }
+
+    long gpuBakes() { return gpuBakes; }
 
     /** Upload all glyphs baked during this frame with one texture bind and one state transition. */
     void flushUploads() {
@@ -284,8 +329,13 @@ final class CosmicGlyphAtlas implements AutoCloseable {
 
     private Glyph install(Key key, byte[] pixels, int width, int height, float logicalX, float logicalY,
                           float advance, float rasterScale) {
-        if (pixels == null || width <= 0 || height <= 0 || pixels.length != width * height
-                || width + BORDER * 2 > SIZE || height + BORDER * 2 > SIZE) return null;
+        return install(key, pixels, width, height, logicalX, logicalY, advance, rasterScale, null);
+    }
+
+    private Glyph install(Key key, byte[] pixels, int width, int height, float logicalX, float logicalY,
+                          float advance, float rasterScale, float[] outline) {
+        if (width <= 0 || height <= 0 || width + BORDER * 2 > SIZE || height + BORDER * 2 > SIZE
+                || (outline == null && (pixels == null || pixels.length != width * height))) return null;
         if (cursorX + width + BORDER > SIZE) {
             cursorX = BORDER;
             cursorY += rowHeight + BORDER;
@@ -294,9 +344,15 @@ final class CosmicGlyphAtlas implements AutoCloseable {
         if (cursorY + height + BORDER > SIZE) return null;
         int x = cursorX;
         int y = cursorY;
+        if (outline == null) {
+            pendingUploads.add(new PendingUpload(pixels.clone(), width, height, x, y));
+        } else {
+            if (gpuRasterizer == null) gpuRasterizer = new CosmicGpuGlyphRasterizer();
+            gpuRasterizer.bake(texture(), x, y, width, height, outline, key.distanceRange);
+            gpuBakes++;
+        }
         cursorX += width + BORDER;
         rowHeight = Math.max(rowHeight, height);
-        pendingUploads.add(new PendingUpload(pixels.clone(), width, height, x, y));
         Glyph glyph = new Glyph(logicalX, logicalY, width / rasterScale, height / rasterScale,
                 advance, (float) (x + 0.5F) / SIZE, (float) (y + 0.5F) / SIZE,
                 (float) (x + width - 0.5F) / SIZE, (float) (y + height - 0.5F) / SIZE);
@@ -357,6 +413,7 @@ final class CosmicGlyphAtlas implements AutoCloseable {
 
     @Override
     public void close() {
+        if (gpuRasterizer != null) gpuRasterizer.close();
         if (texture != 0) {
             GL11.glDeleteTextures(texture);
             texture = 0;
@@ -377,7 +434,7 @@ final class CosmicGlyphAtlas implements AutoCloseable {
         CacheMode(String directory) { this.directory = directory; }
     }
 
-    private record Key(String value, int flags, int fontSize, int scale, int distanceRange) {}
+    private record Key(String value, int flags, int fontSize, int scale, int distanceRange, boolean gpu) {}
     private record PendingUpload(byte[] pixels, int width, int height, int x, int y) {}
     private record GlyphDiskEntry(byte[] pixels, int width, int height, float x, float y,
                                   float advance, float scale) {}

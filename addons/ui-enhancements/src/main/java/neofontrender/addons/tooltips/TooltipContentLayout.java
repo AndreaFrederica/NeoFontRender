@@ -2,7 +2,6 @@ package neofontrender.addons.tooltips;
 
 import neofontrender.api.text.TextVisualBounds;
 
-import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.item.ItemStack;
 
 import java.util.ArrayList;
@@ -36,14 +35,12 @@ final class TooltipContentLayout {
         this.blocks = Collections.unmodifiableList(blocks);
     }
 
-    static TooltipContentLayout build(TooltipLayout layout, FontRenderer font, ItemStack stack) {
+    static TooltipContentLayout build(TooltipLayout layout, ItemStack stack) {
         TooltipVisualPlan plan = layout.visualPlan;
         int sideWidth = plan == null ? 0 : plan.sideWidth();
         int sideHeight = plan == null ? 0 : plan.sideHeight();
         int titleCount = Math.max(0, Math.min(layout.titleLines, layout.lines.size()));
-        HeaderMetrics header = HeaderMetrics.measure(stack, titleCount, layout.lineAdvances,
-                layout.rawLineAdvances, layout.y, font, layout.lines,
-                layout.profile().textScale, layout.compactLines);
+        HeaderMetrics header = layout.header;
         int contentWidth = Math.max(1, layout.width - sideWidth);
         int textHeight = TooltipLayout.textFlowHeight(layout.lineAdvances, titleCount, layout.lines, plan);
         int textTop = layout.y + TooltipLayout.verticalOffset(textHeight, sideHeight);
@@ -91,10 +88,9 @@ final class TooltipContentLayout {
                 }
             }
         }
-        TooltipTextLine rarity = null;
+        TooltipTextLine rarity = layout.rarity;
         float rarityX = 0, rarityY = 0;
-        if (titleCount > 0 && TooltipHeaderLayout.hasRarity(stack)) {
-            rarity = TooltipHeaderLayout.measureRarity(stack, font);
+        if (rarity != null) {
             int inset = TooltipHeaderLayout.titleInset(stack);
             rarityX = layout.x + sideWidth + inset + TooltipTextLine.alignedOrigin(
                     Math.max(1, contentWidth - inset), rarity.bounds, TooltipConfig.rarityAlignment);

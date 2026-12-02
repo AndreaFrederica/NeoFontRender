@@ -1,5 +1,6 @@
 package neofontrender.core.font.route;
 
+import neofontrender.api.text.TextLayoutMeasurement;
 import neofontrender.api.text.TextVisualBounds;
 
 import neofontrender.api.text.ModernTextLayout;
@@ -10,7 +11,7 @@ import neofontrender.core.font.backend.TextRenderResult;
 import neofontrender.core.font.postprocess.TextPostProcessPipeline;
 import neofontrender.core.font.support.FontRenderTuning;
 import neofontrender.core.font.support.ShadowRenderSpec;
-import neofontrender.text.InlineSpan;
+import neofontrender.core.font.support.ModernShadowRasterizer;
 import neofontrender.text.StructuredText;
 import neofontrender.text.animation.TextAnimationFrame;
 
@@ -20,6 +21,8 @@ final class ModernStructuredRouteLayout extends AbstractStructuredRouteLayout {
     private final float drawOffset;
     /** The raster bucket captured when this layout's logical advance was measured. */
     private final float rasterScale;
+    private volatile float logicalAdvance = Float.NaN;
+    private volatile TextLayoutMeasurement foregroundGeometry;
 
     ModernStructuredRouteLayout(TextRenderRouteRequest request, TextRenderBackend backend) {
         this(request, backend, snapshotRasterScale(request), inlineGeometry(request, request.fontSize(),
@@ -28,12 +31,20 @@ final class ModernStructuredRouteLayout extends AbstractStructuredRouteLayout {
 
     private ModernStructuredRouteLayout(TextRenderRouteRequest request, TextRenderBackend backend,
                                         float rasterScale, InlineGeometry geometry) {
-        super(ModernStructuredTextRoute.ID, request,
-                measureAtRasterScale(request, backend, rasterScale),
-                geometry.height);
+        super(ModernStructuredTextRoute.ID, request, 0, geometry.height);
         this.backend = backend;
         this.drawOffset = geometry.drawOffset;
         this.rasterScale = rasterScale;
+    }
+
+    @Override
+    public float advance() {
+        float value = logicalAdvance;
+        if (Float.isNaN(value)) {
+            value = Math.max(0.0F, measure(request.structuredText()));
+            logicalAdvance = value;
+        }
+        return value;
     }
 
     @Override
@@ -59,6 +70,34 @@ final class ModernStructuredRouteLayout extends AbstractStructuredRouteLayout {
         TextPostProcessPipeline.initialize();
         return TextPostProcessPipeline.renderStructured(backend, request.structuredText(),
                 request.argb(), request.fontSize(), modernShadow, ShadowRenderSpec.fromConfig());
+    }
+
+    @Override
+    public TextLayoutMeasurement measureLayout() {
+        TextLayoutMeasurement metrics = foregroundGeometry;
+        if (metrics == null) {
+            try (FontRenderTuning.RasterScaleScope ignored = FontRenderTuning.pinRasterScale(rasterScale)) {
+                metrics = backend.measureLayout(request.structuredText(), request.argb(), request.fontSize());
+            }
+            if (metrics == null) {
+                float width = advance();
+                metrics = new TextLayoutMeasurement(width, new TextVisualBounds(0, 0, width, height()));
+            } else {
+                foregroundGeometry = metrics;
+            }
+        }
+        TextVisualBounds bounds = metrics.bounds().translate(0, drawOffset);
+        if (!bounds.isEmpty() && shadowEnabled()) {
+            if (NeofontrenderConfig.modernShadowEnabled()) {
+                float sizeRatio = request.fontSize() / Math.max(1.0F, NeofontrenderConfig.fontSize());
+                bounds = ModernShadowRasterizer.layoutBounds(bounds, rasterScale, sizeRatio,
+                        ShadowRenderSpec.fromConfig());
+            } else {
+                float offset = NeofontrenderConfig.shadowLength();
+                bounds = bounds.union(bounds.translate(offset, offset));
+            }
+        }
+        return new TextLayoutMeasurement(metrics.advance(), bounds);
     }
 
     @Override
@@ -107,15 +146,5 @@ final class ModernStructuredRouteLayout extends AbstractStructuredRouteLayout {
     private static float snapshotRasterScale(TextRenderRouteRequest request) {
         FontRenderTuning.updateFromCurrentGlState(request.shadow());
         return FontRenderTuning.effectiveRasterScale(NeofontrenderConfig.fontOversample());
-    }
-
-    private static float measureAtRasterScale(TextRenderRouteRequest request,
-                                              TextRenderBackend backend,
-                                              float rasterScale) {
-        try (FontRenderTuning.RasterScaleScope ignored =
-                     FontRenderTuning.pinRasterScale(rasterScale)) {
-            return backend.measureStructuredAtSize(request.structuredText(), request.argb(), false,
-                    request.fontSize());
-        }
     }
 }

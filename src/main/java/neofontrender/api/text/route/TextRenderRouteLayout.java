@@ -1,5 +1,6 @@
 package neofontrender.api.text.route;
 
+import neofontrender.api.text.TextLayoutMeasurement;
 import neofontrender.api.text.TextVisualBounds;
 
 import neofontrender.text.StructuredText;
@@ -18,6 +19,11 @@ public interface TextRenderRouteLayout {
     default TextVisualBounds visualBounds() {
         return new TextVisualBounds(0, 0, advance(), height());
     }
+    /** Geometry for UI placement. Built-in routes compute it without preparing draw textures. */
+    default TextLayoutMeasurement measureLayout() {
+        return new TextLayoutMeasurement(advance(), visualBounds());
+    }
+
     void draw(float x, float y);
     int sourceIndexAt(float localX);
     float widthToSource(int sourceIndex);

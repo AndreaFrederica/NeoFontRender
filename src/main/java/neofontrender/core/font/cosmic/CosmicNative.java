@@ -2,8 +2,8 @@ package neofontrender.core.font.cosmic;
 
 /** JNI surface kept deliberately coarse-grained: one call shapes/rasterizes one complete run. */
 final class CosmicNative {
-    /** ABI 15 adds the outline-based glyph pipeline capability; ABI 16 adds per-glyph raster. */
-    static final int ABI_VERSION = 17;
+    /** ABI 19 adds vector outlines for the GPU glyph atlas. */
+    static final int ABI_VERSION = 19;
 
     static final int PROFILE_ASCII_MONOSPACE = 1;
     static final int PROFILE_TABULAR_DIGITS = 2;
@@ -34,6 +34,13 @@ final class CosmicNative {
     static native byte[] render(long engine, String text, int argb, int styleFlags, float rasterScale);
 
     static native float measureSized(long engine, String text, int styleFlags, float fontSize);
+
+    /** Advance, left, baseline-relative top, right, baseline-relative bottom. */
+    static native float[] outlineGeometrySized(long engine, String text, int flags,
+                                                float fontSize, float scale, int distanceRange);
+
+    static native float[] measureGeometrySized(long engine, String text, int styleFlags,
+                                               float fontSize, float rasterScale);
 
     static native byte[] renderSized(long engine, String text, int argb, int styleFlags,
                                      float fontSize, float rasterScale);

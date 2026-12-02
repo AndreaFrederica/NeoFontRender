@@ -258,6 +258,8 @@ public final class NeofontrenderConfig {
     public static boolean modernShadowEnabled() { return cached.modernShadow; }
     public static float shadowOffsetX() { return cached.shadowOffsetX; }
     public static float shadowOffsetY() { return cached.shadowOffsetY; }
+    public static String shadowBlurBackend() { return cached.shadowBlurBackend; }
+
     public static float shadowBlurRadius() { return cached.shadowBlurRadius; }
     public static int shadowColor() { return cached.shadowColor; }
     public static String shadowColorMode() { return cached.shadowColorMode; }
@@ -320,6 +322,8 @@ public final class NeofontrenderConfig {
     }
 
     /** Use the experimental shared Cosmic glyph atlas for SDF text. */
+    public static boolean gpuGlyphRasterization() { return cached.gpuGlyphRasterization; }
+
     public static boolean glyphAtlasEnabled() {
         return cached.glyphAtlasEnabled;
     }
@@ -893,6 +897,10 @@ public final class NeofontrenderConfig {
     public static void setShadowColoredRatio(float value) {
         setValue("shadow.coloredRatio", ShadowColorPolicy.clampRatio(value));
     }
+    public static void setShadowBlurBackend(String value) {
+        setValue("shadow.blurBackend", "gpu".equalsIgnoreCase(value) ? "gpu" : "cpu");
+    }
+
     public static void setShadowColoredFunction(String value) {
         setValue("shadow.coloredFunction", ShadowColorPolicy.normalizeColoredFunction(value));
     }
@@ -1212,6 +1220,10 @@ public final class NeofontrenderConfig {
 
     public static void setSegmentCacheMaxRunCodePoints(int value) {
         setValue("rendering.segmentCacheMaxRunCodePoints", value);
+    }
+
+    public static void setGpuGlyphRasterization(boolean value) {
+        setValue("rendering.gpuGlyphRasterization", value);
     }
 
     public static void setSegmentCacheMaxSegments(int value) {
@@ -1557,6 +1569,7 @@ public final class NeofontrenderConfig {
             w.write("sdf = false\n");
             w.write("msdf = false\n");
             w.write("sdfDistanceRange = 4\n");
+            w.write("blurBackend = \"cpu\"\n");
             w.write("sdfEdgeSoftness = 1.0\n");
             w.write("glyphAtlas = false\n");
             w.write("segmentCache = true\n");
@@ -1723,6 +1736,7 @@ public final class NeofontrenderConfig {
         config.setComment("fix.relaxedObfuscation", "Use the vanilla obfuscation character set without filtering by width in the Cosmic and AWT renderers.");
         config.setComment("fix.protocolWrap", "Master switch for protocol-aware wrapping: every wrapped line is rebuilt from the parsed draw state, so color tokens (#RRGGBB gradients, TiC PUA) are never split and gradients keep their phase.");
         config.setComment("fix.protocolWrapScopes.chat", "Use protocol-aware wrapping for chat, books and component-based text.");
+        config.setComment("shadow.blurBackend", "Cosmic modern shadow blur backend: cpu or gpu.");
         config.setComment("fix.protocolWrapScopes.tooltip", "Use protocol-aware wrapping for tooltips and their inline content.");
         config.setComment("fix.protocolWrapScopes.sign", "Use protocol-aware distribution when pasting text into signs. Disabled means pasted lines are written as-is without automatic wrapping.");
         config.setComment("fix.protocolWrapScopes.other", "Use protocol-aware wrapping for third-party callers of FontRenderer#listFormattedStringToWidth.");
@@ -1930,6 +1944,7 @@ public final class NeofontrenderConfig {
         private final boolean glyphAtlasEnabled;
         private final boolean segmentCache;
         private final int segmentCacheMinRunLength;
+        private final String shadowBlurBackend;
         private final int segmentCacheMaxRunCodePoints;
         private final int segmentCacheMaxSegments;
         private final boolean renderingInterpolation;
@@ -1946,6 +1961,7 @@ public final class NeofontrenderConfig {
         private final float overlayMipmapLodBias;
         private final boolean anisotropicFiltering;
         private final float blurReductionThreshold;
+        private final boolean gpuGlyphRasterization;
         private final float smoothShadowThreshold;
         private final boolean enhancedTextPipeline;
         private final boolean shaderTextPipeline;
@@ -2066,6 +2082,7 @@ public final class NeofontrenderConfig {
             segmentCacheMinRunLength = 8;
             segmentCacheMaxRunCodePoints = 24;
             segmentCacheMaxSegments = 96;
+            shadowBlurBackend = "cpu";
             renderingInterpolation = false;
             renderingMipmap = true;
             adaptiveRasterScale = true;
@@ -2082,6 +2099,7 @@ public final class NeofontrenderConfig {
             blurReductionThreshold = 10.0F;
             smoothShadowThreshold = 24.0F;
             enhancedTextPipeline = false;
+            gpuGlyphRasterization = false;
             shaderTextPipeline = false;
             glyphBatchingMode = "auto";
             glyphBatchBufferMode = "adaptive";
@@ -2207,6 +2225,7 @@ public final class NeofontrenderConfig {
             sdfEdgeSoftness = Math.max(0.5F, Math.min(2.0F,
                     getFloat(config, "rendering.sdfEdgeSoftness", 1.0F)));
             glyphAtlasEnabled = config.getOrElse("rendering.glyphAtlas", false);
+            shadowBlurBackend = "gpu".equalsIgnoreCase(config.getOrElse("shadow.blurBackend", "cpu")) ? "gpu" : "cpu";
             segmentCache = config.getOrElse("rendering.segmentCache", true);
             segmentCacheMinRunLength = Math.max(1, getInt(config, "rendering.segmentCacheMinRunLength", 8));
             segmentCacheMaxRunCodePoints = Math.max(1, getInt(config, "rendering.segmentCacheMaxRunCodePoints", 24));
@@ -2229,6 +2248,7 @@ public final class NeofontrenderConfig {
             enhancedTextPipeline = config.getOrElse("rendering.enhancedTextPipeline", false);
             shaderTextPipeline = config.getOrElse("rendering.shaderTextPipeline", false);
             glyphBatchingMode = normalizeGlyphBatchingMode(
+            gpuGlyphRasterization = config.getOrElse("rendering.gpuGlyphRasterization", false);
                     config.getOrElse("rendering.glyphBatching", "auto"));
             glyphBatchBufferMode = normalizeGlyphBatchBufferMode(
                     config.getOrElse("rendering.glyphBatchBuffer", "adaptive"));

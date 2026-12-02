@@ -25,6 +25,8 @@ public final class FontRenderTuning {
     private static final int GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT = 0x84FF;
     private static final float[] MODELVIEW = new float[16];
     private static final float[] PROJECTION = new float[16];
+    private static final ThreadLocal<FloatBuffer> MATRIX_BUFFER =
+            ThreadLocal.withInitial(() -> BufferUtils.createFloatBuffer(16));
     private static volatile DrawContext currentContext;
     /**
      * The backend may render several layers (foreground, legacy shadow and inline content) as
@@ -56,7 +58,8 @@ public final class FontRenderTuning {
                 return currentContext;
             }
 
-            FloatBuffer buffer = BufferUtils.createFloatBuffer(16);
+            FloatBuffer buffer = MATRIX_BUFFER.get();
+            buffer.clear();
             GL11.glGetFloat(GL11.GL_MODELVIEW_MATRIX, buffer);
             buffer.get(MODELVIEW);
             buffer.clear();

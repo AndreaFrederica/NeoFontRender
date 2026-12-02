@@ -117,9 +117,8 @@ final class TooltipHeaderLayout {
         return hasIconDecoration() ? ICON_FRAME_SIZE : ICON_SIZE;
     }
 
-    static int requiredContentWidth(int titleWidth, ItemStack stack, FontRenderer font) {
-        int rarityWidth = font == null || !hasRarity(stack) ? 0
-                : (int) Math.ceil(measureRarity(stack, font).bounds.width());
+    static int requiredContentWidth(int titleWidth, ItemStack stack, TooltipTextLine rarity) {
+        int rarityWidth = rarity == null ? 0 : (int) Math.ceil(rarity.bounds.width());
         return Math.max(1, Math.max(titleWidth, rarityWidth) + titleInset(stack));
     }
 

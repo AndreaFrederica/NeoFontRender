@@ -6,7 +6,11 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import java.util.Arrays;
 import java.util.Locale;
+import neofontrender.api.text.TextVisualBounds;
+import neofontrender.core.font.support.ModernShadowRasterizer;
+import neofontrender.core.font.support.ShadowRenderSpec;
 
 /** Standalone JNI/shape/raster smoke test used by the Gradle verification task. */
 public final class CosmicSmokeTest {
@@ -73,6 +77,8 @@ public final class CosmicSmokeTest {
                 throw new IllegalStateException("cosmic-text raster contains no visible pixels");
             }
             assertTransparentBorder(raster);
+            verifyGeometry(engine);
+            if (Boolean.getBoolean("nfr.cosmicGeometryBenchmark")) benchmarkGeometry(engine);
             float doubledWidth = CosmicNative.measureSized(engine, sample, 0, 18.0F);
             byte[] doubledRaster = CosmicNative.renderSized(
                     engine, sample, 0xFFFFFFFF, 0, 18.0F, 1.0F);
@@ -131,6 +137,135 @@ public final class CosmicSmokeTest {
         } finally {
             CosmicNative.destroyEngine(engine);
         }
+    }
+
+    private record GeometrySample(String text, int flags) {}
+
+    private static final GeometrySample[] GEOMETRY_SAMPLES = {
+            new GeometrySample("Thaumium Pickaxe", 0),
+            new GeometrySample("jiffy AV  ", 2),
+            new GeometrySample("\u5965\u672F\u5DE5\u4F5C\u53F0\uFF08\u9AD8\u7EA7\uFF09", 0),
+            new GeometrySample("\u88C5\u5907\u5DF2\u5F3A\u5316\uD83D\uDE00 \u2705", 1),
+            new GeometrySample("Durability 1,024 / 2,048", 4 | 8),
+            new GeometrySample("e\u0301 العربية \uD840\uDC00", 0)
+    };
+
+    private static final ShadowRenderSpec GEOMETRY_SHADOW =
+            ShadowRenderSpec.of(1, 1, 2, 0xFF000000, "solid", 0, "", null, 0.6F);
+    private static final float GEOMETRY_BASELINE = 7;
+    private static volatile float geometrySink;
+
+    private static void verifyGeometry(long engine) {
+        for (float scale : new float[]{1, 2, 4}) {
+            float maxDelta = 0;
+            float maxShadowDelta = 0;
+            for (GeometrySample sample : GEOMETRY_SAMPLES) {
+                float[] measured = nativeGeometry(engine, sample, scale);
+                byte[] reused = CosmicNative.renderSized(engine, sample.text, 0xFFFFFFFF, sample.flags, 9, scale);
+                byte[] reshaped = CosmicNative.renderSized(engine, sample.text, 0xFFFFFFFF, sample.flags, 9, scale);
+                if (!Arrays.equals(reused, reshaped)) {
+                    throw new IllegalStateException("rendering reused geometry differently for " + sample);
+                }
+                CosmicRasterPreparation.Raster raster = prepareGeometryRaster(reused, false);
+                if (Math.abs(measured[0] - raster.advance()) > 0.01F) {
+                    throw new IllegalStateException("advance mismatch for " + sample);
+                }
+                float delta = edgeDelta(raster.foreground().bounds(), geometryBounds(measured));
+                maxDelta = Math.max(maxDelta, delta);
+                if (delta > 1.0F) throw new IllegalStateException("ink bounds mismatch for " + sample + ": " + delta);
+                TextVisualBounds shadowInk = rasterGeometry(engine, sample, scale, true).foreground().bounds();
+                TextVisualBounds shadowGeometry = ModernShadowRasterizer.layoutBounds(
+                        geometryBounds(measured), scale, 1, GEOMETRY_SHADOW);
+                maxShadowDelta = Math.max(maxShadowDelta, edgeDelta(shadowInk, shadowGeometry));
+            }
+            float[] spaces = nativeGeometry(engine, new GeometrySample("   ", 0), scale);
+            if (!(spaces[0] > 0) || !geometryBounds(spaces).isEmpty()) {
+                throw new IllegalStateException("spaces should advance without adding visible geometry");
+            }
+            System.out.printf(Locale.ROOT, "Cosmic geometry %.0fx: max foreground delta %.3f px, soft shadow delta %.3f px%n",
+                    scale, maxDelta, maxShadowDelta);
+        }
+    }
+
+    private static void benchmarkGeometry(long engine) {
+        int rounds = 25;
+        int repetitions = 100;
+        for (float scale : new float[]{2, 4}) {
+            for (boolean shadow : new boolean[]{false, true}) {
+                for (int i = 0; i < 6; i++) {
+                    timeGeometry(engine, scale, shadow, false, repetitions);
+                    timeGeometry(engine, scale, shadow, true, repetitions);
+                }
+                double[] raster = new double[rounds];
+                double[] metrics = new double[rounds];
+                for (int i = 0; i < rounds; i++) {
+                    if ((i & 1) == 0) {
+                        raster[i] = timeGeometry(engine, scale, shadow, false, repetitions);
+                        metrics[i] = timeGeometry(engine, scale, shadow, true, repetitions);
+                    } else {
+                        metrics[i] = timeGeometry(engine, scale, shadow, true, repetitions);
+                        raster[i] = timeGeometry(engine, scale, shadow, false, repetitions);
+                    }
+                }
+                Arrays.sort(raster);
+                Arrays.sort(metrics);
+                int p95 = (int) Math.ceil(rounds * 0.95) - 1;
+                double oldMedian = raster[rounds / 2];
+                double newMedian = metrics[rounds / 2];
+                System.out.printf(Locale.ROOT,
+                        "Cosmic geometry %.0fx shadow=%s (%d lines/path): raster p50/p95 %.2f/%.2f us, "
+                                + "metrics %.2f/%.2f us, median speedup %.2fx%n",
+                        scale, shadow, rounds * repetitions * GEOMETRY_SAMPLES.length,
+                        oldMedian, raster[p95], newMedian, metrics[p95], oldMedian / newMedian);
+            }
+        }
+    }
+
+    private static double timeGeometry(long engine, float scale, boolean shadow, boolean metrics, int repetitions) {
+        float result = 0;
+        long start = System.nanoTime();
+        for (int i = 0; i < repetitions; i++) {
+            for (GeometrySample sample : GEOMETRY_SAMPLES) {
+                if (metrics) {
+                    float[] geometry = nativeGeometry(engine, sample, scale);
+                    TextVisualBounds bounds = geometryBounds(geometry);
+                    if (shadow) bounds = ModernShadowRasterizer.layoutBounds(bounds, scale, 1, GEOMETRY_SHADOW);
+                    result += geometry[0] + bounds.width();
+                } else {
+                    float advance = CosmicNative.measureSized(engine, sample.text, sample.flags, 9);
+                    CosmicRasterPreparation.Raster foreground = rasterGeometry(engine, sample, scale, false);
+                    CosmicRasterPreparation.Raster raster = shadow ? rasterGeometry(engine, sample, scale, true) : foreground;
+                    result += advance + foreground.foreground().bounds().width() + raster.foreground().bounds().width();
+                }
+            }
+        }
+        geometrySink = result;
+        return (System.nanoTime() - start) / (1000.0 * repetitions * GEOMETRY_SAMPLES.length);
+    }
+
+    private static float[] nativeGeometry(long engine, GeometrySample sample, float scale) {
+        return CosmicNative.measureGeometrySized(engine, sample.text, sample.flags, 9, scale);
+    }
+
+    private static TextVisualBounds geometryBounds(float[] geometry) {
+        return new TextVisualBounds(geometry[1], geometry[2], geometry[3], geometry[4])
+                .translate(0, GEOMETRY_BASELINE);
+    }
+
+    private static CosmicRasterPreparation.Raster rasterGeometry(
+            long engine, GeometrySample sample, float scale, boolean shadow) {
+        byte[] raster = CosmicNative.renderSized(engine, sample.text, 0xFFFFFFFF, sample.flags, 9, scale);
+        return prepareGeometryRaster(raster, shadow);
+    }
+
+    private static CosmicRasterPreparation.Raster prepareGeometryRaster(byte[] raster, boolean shadow) {
+        return CosmicRasterPreparation.prepare(raster, new CosmicRasterPreparation.Options(
+                1, GEOMETRY_BASELINE, false, 0, shadow, GEOMETRY_SHADOW.color, GEOMETRY_SHADOW));
+    }
+
+    private static float edgeDelta(TextVisualBounds first, TextVisualBounds second) {
+        return Math.max(Math.max(Math.abs(first.left - second.left), Math.abs(first.top - second.top)),
+                Math.max(Math.abs(first.right - second.right), Math.abs(first.bottom - second.bottom)));
     }
 
     private static void assertSingleNativeCluster(long engine, String value, String label) {

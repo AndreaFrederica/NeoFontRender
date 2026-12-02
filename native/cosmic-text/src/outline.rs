@@ -69,6 +69,16 @@ impl OutlinePath {
         offset_x: f32,
         offset_y: f32,
     ) -> Option<Self> {
+        Self::from_commands_with_flatness(commands, offset_x, offset_y, false)
+    }
+
+    pub(crate) fn from_gpu_commands(commands: &[Command], offset_x: f32, offset_y: f32) -> Option<Self> {
+        Self::from_commands_with_flatness(commands, offset_x, offset_y, true)
+    }
+
+    fn from_commands_with_flatness(
+        commands: &[Command], offset_x: f32, offset_y: f32, gpu: bool,
+    ) -> Option<Self> {
         let mut segments = Vec::new();
         let mut current = None;
         let mut start = None;
@@ -102,7 +112,7 @@ impl OutlinePath {
                         x: point.x + offset_x,
                         y: point.y + offset_y,
                     };
-                    flatten_quad(previous, control, point, 0.08, &mut segments);
+                    flatten_quad(previous, control, point, gpu, &mut segments);
                     current = Some(point);
                 }
                 Command::CurveTo(control_a, control_b, point) => {
@@ -119,7 +129,7 @@ impl OutlinePath {
                         x: point.x + offset_x,
                         y: point.y + offset_y,
                     };
-                    flatten_curve(previous, control_a, control_b, point, 0.08, &mut segments);
+                    flatten_curve(previous, control_a, control_b, point, gpu, &mut segments);
                     current = Some(point);
                 }
                 Command::Close => {
@@ -156,6 +166,15 @@ impl OutlinePath {
         self.bounds.min_y = self.bounds.min_y.min(other.bounds.min_y);
         self.bounds.max_x = self.bounds.max_x.max(other.bounds.max_x);
         self.bounds.max_y = self.bounds.max_y.max(other.bounds.max_y);
+    }
+
+    pub(crate) fn append_screen_edges(&self, output: &mut Vec<f32>, left: i32, top: i32) {
+        for segment in &self.segments {
+            output.extend_from_slice(&[
+                segment.a.x - left as f32, top as f32 - segment.a.y,
+                segment.b.x - left as f32, top as f32 - segment.b.y,
+            ]);
+        }
     }
 
     pub(crate) fn rasterize_sdf(
@@ -356,18 +375,20 @@ impl SegmentGrid {
     }
 }
 
-fn flatten_quad(a: Point, b: Point, c: Point, tolerance: f32, output: &mut Vec<Segment>) {
+fn flatten_quad(a: Point, b: Point, c: Point, gpu: bool, output: &mut Vec<Segment>) {
     let chord = distance(a, c);
     let control = distance_to_line(b, a, c);
-    if chord + control <= tolerance || chord <= 0.001 {
+    let flat = if gpu { distance_squared_to_segment(b, Segment::new(a, c)) <= 0.025_f32.powi(2) }
+        else { chord + control <= 0.08 || chord <= 0.001 };
+    if flat {
         output.push(Segment::new(a, c));
         return;
     }
     let ab = midpoint(a, b);
     let bc = midpoint(b, c);
     let abc = midpoint(ab, bc);
-    flatten_quad(a, ab, abc, tolerance, output);
-    flatten_quad(abc, bc, c, tolerance, output);
+    flatten_quad(a, ab, abc, gpu, output);
+    flatten_quad(abc, bc, c, gpu, output);
 }
 
 fn flatten_curve(
@@ -375,12 +396,19 @@ fn flatten_curve(
     b: Point,
     c: Point,
     d: Point,
-    tolerance: f32,
+    gpu: bool,
     output: &mut Vec<Segment>,
 ) {
     let control = distance_to_line(b, a, d).max(distance_to_line(c, a, d));
     let chord = distance(a, d);
-    if chord + control <= tolerance || chord <= 0.001 {
+    let flat = if gpu {
+        let segment = Segment::new(a, d);
+        distance_squared_to_segment(b, segment).max(distance_squared_to_segment(c, segment))
+            <= 0.025_f32.powi(2)
+    } else {
+        chord + control <= 0.08 || chord <= 0.001
+    };
+    if flat {
         output.push(Segment::new(a, d));
         return;
     }
@@ -390,8 +418,8 @@ fn flatten_curve(
     let abc = midpoint(ab, bc);
     let bcd = midpoint(bc, cd);
     let abcd = midpoint(abc, bcd);
-    flatten_curve(a, ab, abc, abcd, tolerance, output);
-    flatten_curve(abcd, bcd, cd, d, tolerance, output);
+    flatten_curve(a, ab, abc, abcd, gpu, output);
+    flatten_curve(abcd, bcd, cd, d, gpu, output);
 }
 
 fn distance_squared_to_segment(point: Point, segment: Segment) -> f32 {

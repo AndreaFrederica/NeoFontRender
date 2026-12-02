@@ -30,8 +30,6 @@ import java.util.List;
 import java.util.function.ToIntFunction;
 import neofontrender.addons.inline.EmbeddedContentConfig;
 import neofontrender.api.text.route.TextInlineBounds;
-import neofontrender.api.text.route.TextRenderRouteApi;
-import neofontrender.api.text.route.TextRenderRouteLayout;
 import neofontrender.core.font.support.TooltipLayoutCompat;
 
 final class ModernTooltipRenderer {
@@ -107,7 +105,8 @@ final class ModernTooltipRenderer {
             MinecraftForge.EVENT_BUS.post(new RenderTooltipEvent.PostBackground(
                     event.getStack(), layout.lines, layout.x, layout.y, event.getFontRenderer(),
                     layout.width, layout.height));
-            drawContent(layout, event.getFontRenderer(), event.getStack());
+            TooltipContentLayout content = TooltipContentLayout.build(layout, event.getStack());
+            drawRetainedContent(layout, content, event.getFontRenderer(), event.getStack());
             QuarkTooltipVisuals.beginModernPostText();
             TooltipLayoutCompat.publish(event.getFontRenderer(), layout.lines, layout.x, layout.y,
                     layout.width, layout.height);
@@ -119,7 +118,7 @@ final class ModernTooltipRenderer {
                 TooltipLayoutCompat.clear();
                 QuarkTooltipVisuals.endModernPostText();
             }
-            drawDebugLayout(layout, event.getFontRenderer(), event.getStack());
+            drawDebugLayout(layout, content, event.getFontRenderer(), event.getStack());
         } finally {
             endTooltipExtensions();
         }
@@ -127,7 +126,8 @@ final class ModernTooltipRenderer {
     }
 
     /** F3 overlay for inspecting logical rows before ScaledResolution projects them. */
-    private static void drawDebugLayout(TooltipLayout layout, FontRenderer font, ItemStack stack) {
+    private static void drawDebugLayout(TooltipLayout layout, TooltipContentLayout content,
+                                        FontRenderer font, ItemStack stack) {
         Minecraft minecraft = Minecraft.getMinecraft();
         if (minecraft.gameSettings == null || !minecraft.gameSettings.showDebugInfo
                 || !EmbeddedContentConfig.tooltipLayoutDebug()) return;
@@ -145,7 +145,6 @@ final class ModernTooltipRenderer {
         debugLines.add("content=" + layout.x + "," + layout.y + " divider=" + TooltipConfig.dividerTopMargin + "/"
                 + TooltipConfig.dividerBottomMargin);
 
-        TooltipContentLayout content = TooltipContentLayout.build(layout, font, stack);
         int sideWidth = content.sideWidth;
         int titleCount = Math.max(0, Math.min(layout.titleLines, layout.lines.size()));
         HeaderMetrics header = content.header;
@@ -213,7 +212,7 @@ final class ModernTooltipRenderer {
             int rowBottom = row.y + row.height;
             int color = (i & 1) == 0 ? 0xB0FF4D8D : 0xB04DFF88;
             outline(row.x, row.y, row.x + row.width, rowBottom, color);
-            drawInlineDebugBounds(layout, font, stack, row);
+            drawInlineDebugBounds(layout, row);
 
             String label = NfrTooltipAnchor.isAnchorLine(layout.lines.get(i))
                     ? layout.lines.get(i) : "row " + i + " " + row.height + "px";
@@ -326,22 +325,13 @@ final class ModernTooltipRenderer {
         return text.substring(0, low) + suffix;
     }
 
-    private static void drawInlineDebugBounds(TooltipLayout tooltip, FontRenderer font,
-                                              ItemStack stack, TooltipContentLayout.Row row) {
-        int lineIndex = row.index;
-        TextRenderRouteLayout line;
-        try {
-            line = TextRenderRouteApi.layout(font, tooltip.lines.get(lineIndex));
-        } catch (RuntimeException ignored) {
-            return;
-        }
-        if (!line.hasInlineContent()) return;
-
-        boolean compact = tooltip.compactLines.get(lineIndex);
+    private static void drawInlineDebugBounds(TooltipLayout tooltip, TooltipContentLayout.Row row) {
+        if (row.text.inlineHeight <= 0) return;
+        boolean compact = tooltip.compactLines.get(row.index);
         float scale = tooltip.profile().textScale * (compact ? 0.5F : 1.0F);
         float originX = row.textX + tooltip.profile().offsetX;
         float originY = row.textY + tooltip.profile().offsetY;
-        for (TextInlineBounds hit : line.inlineBounds()) {
+        for (TextInlineBounds hit : row.text.inlineBounds()) {
             int left = Math.round(originX + hit.x() * scale);
             int top = Math.round(originY + hit.y() * scale);
             int right = Math.round(originX + (hit.x() + hit.width()) * scale);
@@ -531,11 +521,13 @@ final class ModernTooltipRenderer {
 
     /** Shared retained layout for production and the settings preview. */
     static void drawContent(TooltipLayout layout, FontRenderer font, ItemStack stack) {
-        if (layout != null && font != null) drawRetainedContent(layout, font, stack);
+        if (layout != null && font != null) {
+            drawRetainedContent(layout, TooltipContentLayout.build(layout, stack), font, stack);
+        }
     }
 
-    private static void drawRetainedContent(TooltipLayout layout, FontRenderer font, ItemStack stack) {
-        TooltipContentLayout content = TooltipContentLayout.build(layout, font, stack);
+    private static void drawRetainedContent(TooltipLayout layout, TooltipContentLayout content,
+                                            FontRenderer font, ItemStack stack) {
         if (layout.visualPlan != null && content.sideWidth > 0) {
             layout.visualPlan.drawSide(layout.x, content.sideY, font, stack);
         }

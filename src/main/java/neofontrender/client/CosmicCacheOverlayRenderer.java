@@ -221,10 +221,9 @@ public final class CosmicCacheOverlayRenderer {
         current(font, "char tex", state.characterRender, x + 350, y + 107,
                 hitRate(state.characterHits, state.characterMisses));
         current(font, "char width", state.characterMeasure, x + 350, y + 139,
-                hitRate(state.characterHits, state.characterMisses));
+                hitRate(state.characterMeasureHits, state.characterMeasureMisses));
         current(font, "async", asyncGeneration(state), x + 350, y + 171,
-                state.async.completed <= 0 ? 0.0 : hitRate(state.async.completed,
-                        state.async.completed + state.async.dropped),
+                hitRate(state.async.completed, state.async.dropped + state.async.failed),
                 " D" + state.async.dropped);
         current(font, "adaptive", adaptiveGeneration(state), x + 350, y + 203,
                 adaptiveHitRate(state), " C" + state.adaptiveCompiled);

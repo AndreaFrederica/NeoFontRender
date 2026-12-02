@@ -37,15 +37,18 @@ public final class TextPostProcessPipeline {
         float size = Float.isFinite(fontSize) ? Math.max(1.0F, fontSize) : 8.0F;
         ShadowRenderSpec effectiveSpec = shadowSpec == null
                 ? ShadowRenderSpec.fromConfig() : shadowSpec;
-        TextRenderResult foreground = backend.renderStructuredAtSize(text, baseArgb, false, size);
         Supplier<TextRenderResult> shadowSource = shadowRequested
                 ? () -> backend.renderStructuredShadowSourceAtSize(
                 text, baseArgb, size, effectiveSpec) : null;
         TextPostProcessContext context = new TextPostProcessContext(
                 text, baseArgb, size, shadowRequested, backend, effectiveSpec, shadowSource);
-        ModernTextLayout initial = ModernTextLayout.fromPostProcessResult(
-                foreground, alpha(baseArgb));
-        return TextPostProcessApi.process(context, initial);
+        ModernTextLayout initial = ModernTextLayout.fromDeferredPostProcessResult(
+                () -> backend.renderStructuredAtSize(text, baseArgb, false, size), alpha(baseArgb));
+        ModernTextLayout processed = TextPostProcessApi.process(context, initial);
+        // Resolve the selected result inside the caller's render context. A native shadow
+        // composite already includes its foreground and never touches the deferred raster.
+        processed.resultForPostProcess();
+        return processed;
     }
 
     private static float alpha(int argb) {

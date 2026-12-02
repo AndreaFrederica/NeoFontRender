@@ -247,6 +247,13 @@ public final class NfrSettingsControls {
                 () -> String.format(Locale.ROOT, "%.1f", opacity ? draft.shadowOpacity : draft.shadowLength),
                 value -> {
                     if (opacity) draft.shadowOpacity = Float.parseFloat(value);
+    public IWidget shadowBlurBackend() {
+        return tooltip(dropdown("shadow_blur_backend", "neofontrender.gui.option.shadow_blur_backend",
+                () -> draft.shadowBlurBackend, value -> draft.shadowBlurBackend = value,
+                Arrays.asList("cpu", "gpu"), value -> value.toUpperCase(Locale.ROOT)).size(260, 24),
+                "neofontrender.tooltip.shadow_blur_backend");
+    }
+
                     else draft.shadowLength = Float.parseFloat(value);
                     preview.run();
                 }, values, value -> value).size(260, 24);

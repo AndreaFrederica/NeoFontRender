@@ -1,5 +1,6 @@
 package neofontrender.core.font.backend;
 
+import neofontrender.api.text.TextLayoutMeasurement;
 import neofontrender.core.font.support.ShadowRenderSpec;
 import neofontrender.text.StructuredText;
 
@@ -42,6 +43,11 @@ public interface TextRenderBackend extends AutoCloseable {
     default float measureStructuredAtSize(
             StructuredText text, int baseArgb, boolean shadow, float fontSize) {
         return renderStructuredAtSize(text, baseArgb, shadow, fontSize).advance();
+    }
+
+    /** Foreground geometry without texture preparation. A backend can opt out. */
+    default TextLayoutMeasurement measureLayout(StructuredText text, int baseArgb, float fontSize) {
+        return null;
     }
 
     /**

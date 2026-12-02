@@ -1,6 +1,8 @@
 package neofontrender.core.font.support;
 
+import neofontrender.api.text.TextLayoutMeasurement;
 import neofontrender.api.text.TextVisualBounds;
+import neofontrender.api.text.route.TextRenderRouteApi;
 
 import net.minecraft.client.gui.FontRenderer;
 
@@ -13,22 +15,26 @@ public final class TooltipBoundsCompat {
 
     public static int measuredWidth(FontRenderer font, String text) {
         // Forge callers still draw at the logical origin, so include advance and overhang.
-        TextVisualBounds bounds = measuredVisualBounds(font, text, true);
-        return (int) Math.ceil(Math.max(font.getStringWidth(text), bounds.right)
+        TextLayoutMeasurement geometry = measure(font, text, true);
+        TextVisualBounds bounds = geometry.bounds();
+        return (int) Math.ceil(Math.max(geometry.advance(), bounds.right)
                 - Math.min(0, bounds.left));
     }
 
     /** Uses the selected FontRenderer route, including its configured shadow and inline offset. */
     public static TextVisualBounds measuredVisualBounds(
             FontRenderer font, String text, boolean shadow) {
-        if (text == null || text.isEmpty()) return TextVisualBounds.EMPTY;
+        return measure(font, text, shadow).bounds();
+    }
+
+    private static TextLayoutMeasurement measure(FontRenderer font, String text, boolean shadow) {
+        if (text == null || text.isEmpty()) return TextLayoutMeasurement.EMPTY;
         try {
-            return neofontrender.api.text.route.TextRenderRouteApi.layout(
-                    font, text, 0xFFFFFFFF, shadow).visualBounds();
+            return TextRenderRouteApi.layout(font, text, 0xFFFFFFFF, shadow).measureLayout();
         } catch (RuntimeException | LinkageError ignored) {
             float width = font == null ? 0 : font.getStringWidth(text);
-            return new TextVisualBounds(0, 0, width,
-                    Math.max(1, font == null ? 9 : font.FONT_HEIGHT));
+            return new TextLayoutMeasurement(width, new TextVisualBounds(0, 0, width,
+                    Math.max(1, font == null ? 9 : font.FONT_HEIGHT)));
         }
     }
 

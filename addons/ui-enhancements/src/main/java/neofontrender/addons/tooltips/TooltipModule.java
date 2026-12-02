@@ -42,6 +42,8 @@ public final class TooltipModule implements UiEnhancementModule {
                 .registerReloadListener(LegendaryResourceCompat.INSTANCE);
         ((IReloadableResourceManager) Minecraft.getMinecraft().getResourceManager())
                 .registerReloadListener(PreviewStyleRegistry.INSTANCE);
+        ((IReloadableResourceManager) Minecraft.getMinecraft().getResourceManager())
+                .registerReloadListener(manager -> ThaumcraftAspectTooltipCompat.clearCache());
         NfrSettingsPageRegistry.register(new ModernTooltipSettingsPage());
         CompatibilityNotificationPrompt.register();
         NfrSettingsPageRegistry.register(new CompatibilityNotificationsSettingsPage());
@@ -93,6 +95,7 @@ public final class TooltipModule implements UiEnhancementModule {
     public void worldUnloaded(WorldEvent.Unload event) {
         if (event.getWorld() != null && event.getWorld().isRemote) {
             TooltipPreviewRenderers.releaseWorld(event.getWorld());
+            ThaumcraftAspectTooltipCompat.clearCache();
         }
     }
 

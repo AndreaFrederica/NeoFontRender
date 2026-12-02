@@ -1,5 +1,11 @@
 package neofontrender.core.font.postprocess;
 
+import neofontrender.api.text.postprocess.TextPostProcessApi;
+import neofontrender.core.font.backend.TextRenderBackend;
+import neofontrender.core.font.backend.TextRenderResult;
+import neofontrender.core.font.pipeline.StructuredTextRuntime;
+import neofontrender.core.font.support.ShadowRenderSpec;
+import neofontrender.text.StructuredText;
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -8,10 +14,67 @@ import org.objectweb.asm.Opcodes;
 
 import java.io.InputStream;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ShadowPostProcessorContractTest {
+    @Test
+    void nativeShadowCompositeSkipsTheOrdinaryForegroundRaster() {
+        CountingBackend backend = new CountingBackend(true);
+        var spec = ShadowRenderSpec.of(1, 1, 2, 0xFF000000, "solid", 0, "", null, 1);
+        try (var registration = TextPostProcessApi.register(ShadowPostProcessor.INSTANCE)) {
+            var layout = TextPostProcessPipeline.renderStructured(backend,
+                    StructuredTextRuntime.parse("tooltip"), 0x80FFFFFF, 9, true, spec);
+            assertSame(TextRenderResult.EMPTY, layout.resultForPostProcess());
+            assertEquals(0x80 / 255.0F, layout.alphaForPostProcess());
+            assertEquals(0, backend.foregrounds);
+            assertEquals(1, backend.composites);
+        }
+    }
+
+    @Test
+    void shadowFallbackResolvesTheForegroundOnlyOnce() {
+        CountingBackend backend = new CountingBackend(false);
+        var spec = ShadowRenderSpec.of(1, 1, 2, 0xFF000000, "solid", 0, "", null, 1);
+        try (var registration = TextPostProcessApi.register(ShadowPostProcessor.INSTANCE)) {
+            var layout = TextPostProcessPipeline.renderStructured(backend,
+                    StructuredTextRuntime.parse("tooltip"), 0xFFFFFFFF, 9, true, spec);
+            layout.advance();
+            layout.draw(0, 0);
+            assertEquals(1, backend.foregrounds);
+            assertEquals(1, backend.composites);
+        }
+    }
+
+    private static final class CountingBackend implements TextRenderBackend {
+        private final boolean nativeComposite;
+        private int foregrounds;
+        private int composites;
+
+        private CountingBackend(boolean nativeComposite) {
+            this.nativeComposite = nativeComposite;
+        }
+
+        @Override public boolean isReady() { return true; }
+        @Override public float measure(String text, boolean bold, boolean italic) { return 0; }
+        @Override public TextRenderResult render(String text, int argb, boolean bold, boolean italic) {
+            foregrounds++;
+            return TextRenderResult.EMPTY;
+        }
+        @Override public TextRenderResult renderStructuredShadowSourceAtSize(
+                StructuredText text, int argb, float size, ShadowRenderSpec spec) {
+            return TextRenderResult.EMPTY;
+        }
+        @Override public TextRenderResult renderStructuredModernShadowAtSize(
+                StructuredText text, int argb, float size, ShadowRenderSpec spec) {
+            composites++;
+            return nativeComposite ? TextRenderResult.EMPTY : null;
+        }
+        @Override public void close() {}
+    }
+
     @Test
     void prefersBackendNativeCompositionBeforeResolvingTheGenericShadowSource() throws Exception {
         InputStream stream = ShadowPostProcessor.class.getResourceAsStream(

@@ -1,5 +1,6 @@
 package neofontrender.core.font.cosmic;
 
+import neofontrender.api.text.TextLayoutMeasurement;
 import neofontrender.api.text.TextVisualBounds;
 
 import net.minecraft.client.renderer.BufferBuilder;
@@ -26,6 +27,7 @@ import neofontrender.core.font.support.FontRenderTuning;
 import neofontrender.core.font.support.FramebufferAlphaBlend;
 import neofontrender.core.font.support.FontRenderDiagnostics;
 import neofontrender.core.font.support.ClientTextureDisposal;
+import neofontrender.core.font.support.ModernShadowRasterizer;
 import neofontrender.core.font.support.ShadowColorPolicy;
 import neofontrender.core.font.support.ShadowMaskRules;
 import neofontrender.core.font.support.ShadowRenderSpec;
@@ -110,6 +112,8 @@ public final class CosmicTextRenderer implements TextRenderBackend {
             new CosmicAdaptiveTextTemplateCache();
     private long characterHits;
     private long characterMisses;
+    private long characterMeasureHits;
+    private long characterMeasureMisses;
     private long characterEvictions;
     private final Map<MeasureKey, Float> measureCache = new LinkedHashMap<>(256, 0.75F, true);
     private final Map<ObfuscatedCandidateKey, String[]> obfuscatedCandidateCache =
@@ -150,6 +154,8 @@ public final class CosmicTextRenderer implements TextRenderBackend {
             });
     private int nextTextureId;
     private final String primaryFamily;
+    private CosmicGpuShadow gpuShadowRenderer;
+    private boolean gpuShadowFailed;
     private long renderCacheHits;
     private long renderCacheMisses;
     private long renderCacheEvictions;
@@ -363,10 +369,12 @@ public final class CosmicTextRenderer implements TextRenderBackend {
                 ? (character ? generationalCharacterMeasureCache.get(key) : generationalMeasureCache.get(key))
                 : cache.get(key);
         if (cached != null) {
+            if (character) characterMeasureHits++;
             if (BuildFeatures.RENDER_STATS) measureCacheHits++;
             periodicCacheCleanup();
             return cached;
         }
+        if (character) characterMeasureMisses++;
         if (BuildFeatures.RENDER_STATS) measureCacheMisses++;
         float width = CosmicNative.measureSized(engine, text, key.flags, logicalSize);
         if (generational) {
@@ -480,18 +488,24 @@ public final class CosmicTextRenderer implements TextRenderBackend {
         // raster opaque avoids multiplying that alpha a second time and also lets alpha variants
         // share the same native raster/GL texture.
         int rasterArgb = argb | 0xFF000000;
-        boolean atlasMode = NeofontrenderConfig.glyphAtlasEnabled()
-                && NeofontrenderConfig.sdfEnabled()
+        boolean gpuGlyphs = NeofontrenderConfig.gpuGlyphRasterization() && !modernShadow
+                && !underline && !strikethrough && atlasEligible(text)
+                && CosmicGpuGlyphRasterizer.supported();
+        boolean atlasMode = (gpuGlyphs || NeofontrenderConfig.glyphAtlasEnabled()
+                && NeofontrenderConfig.sdfEnabled())
                 && !modernShadow && !underline && !strikethrough
-                && !NeofontrenderConfig.msdfEnabled()
+                && (gpuGlyphs || !NeofontrenderConfig.msdfEnabled())
                 && atlasEligible(text) && CosmicSdfPipeline.isAvailable();
+        boolean gpuShadow = modernShadow && !gpuShadowFailed && "gpu".equals(NeofontrenderConfig.shadowBlurBackend())
+                && (shadowSpec == null ? NeofontrenderConfig.shadowBlurRadius() : shadowSpec.blurRadius) > 0.0F
+                && CosmicGpuShadow.supported();
         int shadowProfile = modernShadow ? modernShadowProfile(shadowSpec, explicitShadowArgb) : 0;
         RenderKey key = new RenderKey(text, rasterArgb,
                 effectiveFlags(bold, italic, underline, strikethrough),
                 Float.floatToIntBits(fontSize), Float.floatToIntBits(scale), shadowProfile,
                 NeofontrenderConfig.sdfEnabled(), NeofontrenderConfig.msdfEnabled(),
                 NeofontrenderConfig.sdfDistanceRange(),
-                Float.floatToIntBits(NeofontrenderConfig.sdfEdgeSoftness()), atlasMode);
+                Float.floatToIntBits(NeofontrenderConfig.sdfEdgeSoftness()), atlasMode, gpuShadow, gpuGlyphs);
         boolean character = usesCharacterCache(text);
         boolean generational = useGenerationalCaches();
         Map<RenderKey, CosmicRenderedText> cache = character ? characterRenderCache : renderCache;
@@ -511,9 +525,11 @@ public final class CosmicTextRenderer implements TextRenderBackend {
             periodicCacheCleanup();
             return cached;
         }
+        if (character) characterMisses++;
+        if (BuildFeatures.RENDER_STATS) renderCacheMisses++;
         if (atlasMode) {
             CosmicRenderedText atlasRendered = renderAtlas(text, rasterArgb, bold, italic,
-                    fontSize, scale);
+                    fontSize, scale, gpuGlyphs);
             if (atlasRendered != null) {
                 if (character) atlasRendered.reload = () -> renderSingle(text, argb, bold, italic,
                         underline, strikethrough, fontSize, scale, modernShadow,
@@ -529,8 +545,6 @@ public final class CosmicTextRenderer implements TextRenderBackend {
                 return atlasRendered;
             }
         }
-        if (character) characterMisses++;
-        if (BuildFeatures.RENDER_STATS) renderCacheMisses++;
         CosmicRenderedText rendered;
         CosmicRasterPreparation.Options options = rasterOptions(modernShadow, fontSize, rasterArgb,
                 explicitShadowArgb, shadowSpec);
@@ -545,6 +559,7 @@ public final class CosmicTextRenderer implements TextRenderBackend {
             worker.request(key, handle -> {
                 byte[] encoded = renderNative(handle, text, rasterArgb, key.flags, fontSize, scale,
                         outlineSdf, outlineMsdf);
+                if (gpuShadow) return new CosmicAsyncWork.Payload(encoded, encoded.length);
                 CosmicRasterPreparation.Raster raster = CosmicRasterPreparation.prepare(encoded, options);
                 return new CosmicAsyncWork.Payload(raster, raster.bytes());
             });
@@ -559,7 +574,9 @@ public final class CosmicTextRenderer implements TextRenderBackend {
             }
             long started = System.nanoTime();
             try {
-                rendered = uploadRaster((CosmicRasterPreparation.Raster) answer.value(), text, rasterArgb);
+                rendered = gpuShadow
+                        ? uploadGpuShadowOrCpu((byte[]) answer.value(), options, text, rasterArgb)
+                        : uploadRaster((CosmicRasterPreparation.Raster) answer.value(), text, rasterArgb);
                 if (BuildFeatures.RENDER_STATS) nativeRasterCount++;
             } finally {
                 uploadNanos += System.nanoTime() - started;
@@ -570,7 +587,8 @@ public final class CosmicTextRenderer implements TextRenderBackend {
             byte[] encoded = renderNative(engine, text, rasterArgb, key.flags, fontSize, scale,
                     outlineSdf, outlineMsdf);
             if (BuildFeatures.RENDER_STATS) nativeRasterCount++;
-            rendered = uploadRaster(CosmicRasterPreparation.prepare(encoded, options), text, rasterArgb);
+            rendered = gpuShadow ? uploadGpuShadowOrCpu(encoded, options, text, rasterArgb)
+                    : uploadRaster(CosmicRasterPreparation.prepare(encoded, options), text, rasterArgb);
         }
         if (character) {
             // A small user limit can evict an earlier character while its composite is still
@@ -671,6 +689,11 @@ public final class CosmicTextRenderer implements TextRenderBackend {
 
     private CosmicRenderedText renderAtlas(String text, int rasterArgb, boolean bold, boolean italic,
                                            float fontSize, float scale) {
+        return renderAtlas(text, rasterArgb, bold, italic, fontSize, scale, false);
+    }
+
+    private CosmicRenderedText renderAtlas(String text, int rasterArgb, boolean bold, boolean italic,
+                                           float fontSize, float scale, boolean gpuGlyphs) {
         if (glyphAtlas == null) glyphAtlas = new CosmicGlyphAtlas(engine, fieldCacheNamespace, !benchmarkMode);
         int flags = effectiveFlags(bold, italic, false, false);
         List<CosmicAtlasTextResult.PlacedGlyph> placed = new ArrayList<>();
@@ -694,7 +717,7 @@ public final class CosmicTextRenderer implements TextRenderBackend {
         for (int end : splitPoints) {
             if (end <= start || end > text.length()) return null;
             String value = text.substring(start, end);
-            CosmicGlyphAtlas.Glyph glyph = glyphAtlas.lookup(value, flags, fontSize, scale, distanceRange);
+            CosmicGlyphAtlas.Glyph glyph = glyphAtlas.lookup(value, flags, fontSize, scale, distanceRange, gpuGlyphs);
             if (glyph == null) return null;
             placed.add(new CosmicAtlasTextResult.PlacedGlyph(glyph, cursor));
             if (glyph.width > 0.0F && glyph.height > 0.0F) {
@@ -741,6 +764,54 @@ public final class CosmicTextRenderer implements TextRenderBackend {
             width += measureAtSize(run.text, run.bold, run.italic, fontSize);
         }
         return width;
+    }
+
+    @Override
+    public synchronized TextLayoutMeasurement measureLayout(StructuredText text, int baseArgb, float requestedFontSize) {
+        if (text == null || text.plainText().isEmpty() || engine == 0L) return TextLayoutMeasurement.EMPTY;
+        float fontSize = Math.max(1.0F, requestedFontSize);
+        float scale = FontRenderTuning.effectiveRasterScale(NeofontrenderConfig.fontOversample());
+        TextLayoutMeasurement result = TextLayoutMeasurement.EMPTY;
+        int cursor = 0;
+        for (InlineSpan inline : text.inlineSpans()) {
+            if (inline.start() > cursor) {
+                result = result.append(measureLayoutRuns(text.slice(cursor, inline.start()), baseArgb, fontSize, scale));
+            }
+            InlineRasterTextRenderResult object =
+                    new InlineRasterTextRenderResult(inline.content(), fontSize, baseArgb, false);
+            result = result.append(new TextLayoutMeasurement(object.advance(), object.visualBounds()));
+            cursor = inline.end();
+        }
+        if (cursor < text.plainText().length()) {
+            result = result.append(measureLayoutRuns(text.slice(cursor, text.plainText().length()),
+                    baseArgb, fontSize, scale));
+        }
+        return result;
+    }
+
+    private TextLayoutMeasurement measureLayoutRuns(StructuredText text, int argb, float fontSize, float scale) {
+        TextLayoutMeasurement result = TextLayoutMeasurement.EMPTY;
+        float baseline = sdfBaselineOffset(fontSize);
+        for (FormattedRun run : structuredRuns(text, argb, false, ShadowRenderSpec.fromConfig())) {
+            int flags = effectiveFlags(run.bold, run.italic, run.underline, run.strikethrough);
+            List<String> pieces = run.underline || run.strikethrough
+                    ? List.of(run.text) : compositionSegments(run.text, run.bold, run.italic, fontSize, scale, false);
+            for (String piece : pieces) {
+                if (NeofontrenderConfig.gpuGlyphRasterization() && !run.obfuscated
+                        && CosmicGpuGlyphRasterizer.supported()) {
+                    float[] outline = CosmicNative.outlineGeometrySized(engine, piece, flags, fontSize, scale, 0);
+                    if (outline != null) {
+                        TextVisualBounds ink = new TextVisualBounds(outline[5], outline[6], outline[7], outline[8]);
+                        result = result.append(new TextLayoutMeasurement(outline[4], ink.translate(0, baseline)));
+                        continue;
+                    }
+                }
+                float[] geometry = CosmicNative.measureGeometrySized(engine, piece, flags, fontSize, scale);
+                TextVisualBounds bounds = new TextVisualBounds(geometry[1], geometry[2], geometry[3], geometry[4]);
+                result = result.append(new TextLayoutMeasurement(geometry[0], bounds.translate(0, baseline)));
+            }
+        }
+        return result;
     }
 
     @Override
@@ -1183,6 +1254,68 @@ public final class CosmicTextRenderer implements TextRenderBackend {
         return uploadNanos < 1_000_000L && uploadCount < 8;
     }
 
+    private CosmicRenderedText uploadGpuShadowOrCpu(byte[] encoded, CosmicRasterPreparation.Options options,
+                                                    String text, int argb) {
+        if (!gpuShadowFailed) {
+            CosmicRasterPreparation.Raster source = CosmicRasterPreparation.prepare(encoded,
+                    new CosmicRasterPreparation.Options(options.sizeRatio(), options.baselineOffset(),
+                            false, options.distanceRange(), false, 0, null));
+            CosmicRasterPreparation.Layer layer = source.foreground();
+            if (layer == null) return CosmicRenderedText.empty(source.advance(), source.scale(), source.baselineAnchor());
+            // Color glyphs bypass SDF. Determine the same foreground mode as the CPU compositor.
+            CosmicRasterPreparation.Raster plain = options.sdf()
+                    ? CosmicRasterPreparation.prepare(encoded, new CosmicRasterPreparation.Options(
+                    options.sizeRatio(), options.baselineOffset(), true, options.distanceRange(), false, 0, null))
+                    : source;
+            boolean sdf = plain.foreground().sdf() != null;
+            try {
+                if (gpuShadowRenderer == null) gpuShadowRenderer = new CosmicGpuShadow();
+                CosmicGpuShadow.Output output = gpuShadowRenderer.render(layer, source.scale(),
+                        options.sizeRatio(), options.shadow(), options.shadowArgb(), !sdf,
+                        KirinoHdrCompat.useHdrTexture());
+                if (output != null) return registerGpuShadow(output, plain, options, text, argb, sdf);
+            } catch (RuntimeException | LinkageError error) {
+                gpuShadowFailed = true;
+                NeoFontRender.LOGGER.warn("Cosmic GPU shadow unavailable; using CPU shadow blur", error);
+                if (gpuShadowRenderer != null) {
+                    gpuShadowRenderer.close();
+                    gpuShadowRenderer = null;
+                }
+            }
+        }
+        return uploadRaster(CosmicRasterPreparation.prepare(encoded, options), text, argb);
+    }
+
+    private CosmicRenderedText registerGpuShadow(CosmicGpuShadow.Output output,
+                                                 CosmicRasterPreparation.Raster plain,
+                                                 CosmicRasterPreparation.Options options,
+                                                 String text, int argb, boolean sdf) {
+        float scale = plain.scale();
+        CosmicRasterPreparation.Layer layer = plain.foreground();
+        TextVisualBounds bounds = ModernShadowRasterizer.layoutBounds(
+                layer.bounds(), scale, options.sizeRatio(), options.shadow());
+        ResourceLocation location = new ResourceLocation("neofontrender", "cosmic/gpu_shadow/" + nextTextureId++);
+        UploadedTexture foreground = null;
+        try {
+            if (sdf) foreground = uploadSdfTexture(layer.sdf(), layer.width(), layer.height(), scale);
+            textureManager.loadTexture(location, output.texture());
+            if (!sdf) {
+                return new CosmicRenderedText(text, location, output.texture(), null, null,
+                        plain.advance(), output.width() / scale, output.height() / scale, output.x(), output.y(),
+                        scale, plain.baselineAnchor(), false, false, argb, 0, 0, 0, 0, bounds);
+            }
+            return new CosmicRenderedText(text, foreground.location, foreground.texture, location, output.texture(),
+                    plain.advance(), layer.width() / scale, layer.height() / scale, layer.x(), layer.y(),
+                    scale, plain.baselineAnchor(), true, false, argb, output.width() / scale, output.height() / scale,
+                    output.x(), output.y(), bounds);
+        } catch (RuntimeException | LinkageError error) {
+            if (textureManager.getTexture(location) == output.texture()) textureManager.deleteTexture(location);
+            else output.texture().deleteGlTexture();
+            if (foreground != null) textureManager.deleteTexture(foreground.location);
+            throw error;
+        }
+    }
+
     private CosmicRenderedText uploadRaster(CosmicRasterPreparation.Raster raster, String text, int argb) {
         CosmicRasterPreparation.Layer fg = raster.foreground(), shadow = raster.shadow();
         float scale = raster.scale();
@@ -1474,7 +1607,8 @@ public final class CosmicTextRenderer implements TextRenderBackend {
         int max = characterCacheEnabled()
                 ? NeofontrenderConfig.monospaceCharacterCacheMaxEntries() : 0;
         if (generationalCacheMode) {
-            trimGenerational(generationalCharacterRenderCache, max, 0L, 0, CosmicRenderedText::close);
+            characterEvictions += trimGenerational(
+                    generationalCharacterRenderCache, max, 0L, 0, CosmicRenderedText::close);
             trimGenerational(generationalCharacterMeasureCache, max, 0L, 0, ignored -> { });
             return;
         }
@@ -1496,7 +1630,8 @@ public final class CosmicTextRenderer implements TextRenderBackend {
         if (generationalCacheMode) {
             long ttlMillis = (long) (NeofontrenderConfig.textCacheTtlSeconds() * 1000.0F);
             int min = Math.max(0, Math.min(max, NeofontrenderConfig.textCacheMinEntries()));
-            trimGenerational(generationalRenderCache, max, ttlMillis, min, CosmicRenderedText::close);
+            int evicted = trimGenerational(generationalRenderCache, max, ttlMillis, min, CosmicRenderedText::close);
+            if (BuildFeatures.RENDER_STATS) renderCacheEvictions += evicted;
             return;
         }
         Iterator<Map.Entry<RenderKey, CosmicRenderedText>> iterator = renderCache.entrySet().iterator();
@@ -1528,7 +1663,8 @@ public final class CosmicTextRenderer implements TextRenderBackend {
     private void trimMeasureCache() {
         int max = Math.max(1, NeofontrenderConfig.measureCacheMaxEntries());
         if (generationalCacheMode) {
-            trimGenerational(generationalMeasureCache, max, 0L, 0, ignored -> { });
+            int evicted = trimGenerational(generationalMeasureCache, max, 0L, 0, ignored -> { });
+            if (BuildFeatures.RENDER_STATS) measureCacheEvictions += evicted;
             return;
         }
         Iterator<MeasureKey> iterator = measureCache.keySet().iterator();
@@ -1611,7 +1747,7 @@ public final class CosmicTextRenderer implements TextRenderBackend {
                     singleGeneration(characterRenderCache.size(), characterMax),
                     singleGeneration(characterMeasureCache.size(), characterMax),
                     renderCacheHits, renderCacheMisses, measureCacheHits, measureCacheMisses,
-                    characterHits, characterMisses, asyncState,
+                    characterHits, characterMisses, characterMeasureHits, characterMeasureMisses, asyncState,
                     adaptive.entries, adaptive.compiledEntries, adaptive.observations,
                     adaptive.compiled, adaptive.hits, adaptive.rejected, adaptive.evictions);
         }
@@ -1621,7 +1757,7 @@ public final class CosmicTextRenderer implements TextRenderBackend {
                 generation(generationalCharacterRenderCache, characterMax),
                 generation(generationalCharacterMeasureCache, characterMax),
                 renderCacheHits, renderCacheMisses, measureCacheHits, measureCacheMisses,
-                characterHits, characterMisses, asyncState,
+                characterHits, characterMisses, characterMeasureHits, characterMeasureMisses, asyncState,
                 adaptive.entries, adaptive.compiledEntries, adaptive.observations,
                 adaptive.compiled, adaptive.hits, adaptive.rejected, adaptive.evictions);
     }
@@ -1786,9 +1922,9 @@ public final class CosmicTextRenderer implements TextRenderBackend {
     }
 
     private static <K, V> CacheGeneration generation(GenerationCache<K, V> cache, int max) {
-        int youngMax = Math.max(1, max / 4);
-        return new CacheGeneration(cache.young.size(), cache.old.size(), youngMax,
-                Math.max(1, max - youngMax));
+        int youngTarget = GenerationCache.youngTarget(max);
+        int youngCapacity = Math.max(cache.young.size(), max - Math.max(cache.old.size(), max - youngTarget));
+        return new CacheGeneration(cache.young.size(), cache.old.size(), youngCapacity, max - youngCapacity);
     }
 
     /**
@@ -2224,42 +2360,25 @@ public final class CosmicTextRenderer implements TextRenderBackend {
         }
     }
 
-    private <K, V> void trimGenerational(GenerationCache<K, V> cache, int max,
-                                          long ttlMillis, int min, java.util.function.Consumer<V> disposer) {
-        if (max <= 0) {
-            cache.clear(disposer);
-            return;
-        }
-        int youngMax = Math.max(1, max / 4);
-        int oldMax = Math.max(1, max - youngMax);
-        while (cache.young.size() > youngMax) removeEldest(cache.young, disposer);
-        while (cache.old.size() > oldMax) removeEldest(cache.old, disposer);
-        if (ttlMillis <= 0L) return;
+    private static <K, V> int trimGenerational(GenerationCache<K, V> cache, int max,
+                                               long ttlMillis, int min, java.util.function.Consumer<V> disposer) {
+        int before = cache.size();
+        cache.trim(max, disposer);
+        if (ttlMillis <= 0L) return before - cache.size();
         long now = System.currentTimeMillis();
         while (cache.size() > min && removeExpired(cache.old, now, ttlMillis, disposer)) { }
         while (cache.size() > min && removeExpired(cache.young, now, ttlMillis, disposer)) { }
+        return before - cache.size();
     }
 
-    private <K, V> void removeEldest(LinkedHashMap<K, V> map,
-                                     java.util.function.Consumer<V> disposer) {
-        Iterator<Map.Entry<K, V>> iterator = map.entrySet().iterator();
-        if (!iterator.hasNext()) return;
-        Map.Entry<K, V> entry = iterator.next();
-        disposer.accept(entry.getValue());
-        iterator.remove();
-        if (BuildFeatures.RENDER_STATS) renderCacheEvictions++;
-    }
-
-    private <K, V> boolean removeExpired(LinkedHashMap<K, V> map, long now, long ttlMillis,
-                                         java.util.function.Consumer<V> disposer) {
-        Iterator<Map.Entry<K, V>> iterator = map.entrySet().iterator();
+    private static <K, V> boolean removeExpired(LinkedHashMap<K, V> map, long now, long ttlMillis,
+                                                java.util.function.Consumer<V> disposer) {
+        Iterator<V> iterator = map.values().iterator();
         while (iterator.hasNext()) {
-            Map.Entry<K, V> entry = iterator.next();
-            V value = entry.getValue();
+            V value = iterator.next();
             if (value instanceof CosmicRenderedText rendered && rendered.isExpired(now, ttlMillis)) {
-                rendered.close();
                 iterator.remove();
-                if (BuildFeatures.RENDER_STATS) renderCacheEvictions++;
+                disposer.accept(value);
                 return true;
             }
         }
@@ -2309,6 +2428,10 @@ public final class CosmicTextRenderer implements TextRenderBackend {
         }
         sdfFieldCache.close();
         msdfFieldCache.close();
+        if (gpuShadowRenderer != null) {
+            gpuShadowRenderer.close();
+            gpuShadowRenderer = null;
+        }
         if (engine != 0L) {
             CosmicNative.destroyEngine(engine);
             engine = 0L;
@@ -2600,11 +2723,11 @@ public final class CosmicTextRenderer implements TextRenderBackend {
         }
     }
 
-    private static final class GenerationCache<K, V> {
+    static final class GenerationCache<K, V> {
         private final LinkedHashMap<K, V> young = new LinkedHashMap<>(128, 0.75F, true);
         private final LinkedHashMap<K, V> old = new LinkedHashMap<>(128, 0.75F, true);
 
-        private V get(K key) {
+        V get(K key) {
             V mature = old.get(key);
             if (mature != null) return mature;
             V recent = young.remove(key);
@@ -2615,13 +2738,29 @@ public final class CosmicTextRenderer implements TextRenderBackend {
             return null;
         }
 
-        private void put(K key, V value) {
+        void put(K key, V value) {
             old.remove(key);
             young.put(key, value);
         }
 
-        private int size() {
+        int size() {
             return young.size() + old.size();
+        }
+
+        private static int youngTarget(int max) {
+            return Math.min(max, Math.max(1, max / 4));
+        }
+
+        void trim(int max, java.util.function.Consumer<V> disposer) {
+            int target = youngTarget(max);
+            while (size() > max) {
+                // Evict at the total limit. Either generation can use spare capacity
+                // while still giving mature entries preference during scans.
+                var entries = (young.size() > target || old.isEmpty() ? young : old).values().iterator();
+                V value = entries.next();
+                entries.remove();
+                disposer.accept(value);
+            }
         }
 
         private void clear(java.util.function.Consumer<V> disposer) {
@@ -3015,6 +3154,8 @@ public final class CosmicTextRenderer implements TextRenderBackend {
         public final long measureMisses;
         public final long characterHits;
         public final long characterMisses;
+        public final long characterMeasureHits;
+        public final long characterMeasureMisses;
         public final AsyncState async;
         public final int adaptiveEntries;
         public final int adaptiveCompiledEntries;
@@ -3028,7 +3169,8 @@ public final class CosmicTextRenderer implements TextRenderBackend {
                                  CacheGeneration measure, CacheGeneration characterRender,
                                  CacheGeneration characterMeasure, long renderHits,
                                  long renderMisses, long measureHits, long measureMisses,
-                                 long characterHits, long characterMisses, AsyncState async,
+                                 long characterHits, long characterMisses,
+                                 long characterMeasureHits, long characterMeasureMisses, AsyncState async,
                                  int adaptiveEntries, int adaptiveCompiledEntries,
                                  long adaptiveObservations, long adaptiveCompiled,
                                  long adaptiveHits, long adaptiveRejected, long adaptiveEvictions) {
@@ -3043,6 +3185,8 @@ public final class CosmicTextRenderer implements TextRenderBackend {
             this.measureMisses = measureMisses;
             this.characterHits = characterHits;
             this.characterMisses = characterMisses;
+            this.characterMeasureHits = characterMeasureHits;
+            this.characterMeasureMisses = characterMeasureMisses;
             this.async = async;
             this.adaptiveEntries = adaptiveEntries;
             this.adaptiveCompiledEntries = adaptiveCompiledEntries;
@@ -3097,6 +3241,10 @@ public final class CosmicTextRenderer implements TextRenderBackend {
     }
 
     private static final class PremultipliedBlendState implements AutoCloseable {
+        private static final ThreadLocal<ByteBuffer> COLOR_MASK_BUFFER =
+                ThreadLocal.withInitial(() -> BufferUtils.createByteBuffer(4));
+        private static final ThreadLocal<FloatBuffer> COLOR_BUFFER =
+                ThreadLocal.withInitial(() -> BufferUtils.createFloatBuffer(4));
         private final boolean blendEnabled = GL11.glIsEnabled(GL11.GL_BLEND);
         private final boolean alphaTestEnabled = GL11.glIsEnabled(GL11.GL_ALPHA_TEST);
         private final boolean fogEnabled = GL11.glIsEnabled(GL11.GL_FOG);
@@ -3190,13 +3338,15 @@ public final class CosmicTextRenderer implements TextRenderBackend {
         }
 
         private static boolean[] readColorMask() {
-            ByteBuffer mask = BufferUtils.createByteBuffer(4);
+            ByteBuffer mask = COLOR_MASK_BUFFER.get();
+            mask.clear();
             GL11.glGetBoolean(GL11.GL_COLOR_WRITEMASK, mask);
             return new boolean[]{mask.get(0) != 0, mask.get(1) != 0, mask.get(2) != 0, mask.get(3) != 0};
         }
 
         private static float[] readColor() {
-            FloatBuffer value = BufferUtils.createFloatBuffer(4);
+            FloatBuffer value = COLOR_BUFFER.get();
+            value.clear();
             GL11.glGetFloat(GL11.GL_CURRENT_COLOR, value);
             return new float[]{value.get(0), value.get(1), value.get(2), value.get(3)};
         }
@@ -3547,10 +3697,12 @@ public final class CosmicTextRenderer implements TextRenderBackend {
         private final int sdfDistanceRange;
         private final int sdfEdgeSoftness;
         private final boolean glyphAtlas;
+        private final boolean gpuShadow;
+        private final boolean gpuGlyphs;
 
         private RenderKey(String text, int argb, int flags, int fontSize,
                           int scale, int shadowProfile, boolean sdf, boolean msdf, int sdfDistanceRange,
-                          int sdfEdgeSoftness, boolean glyphAtlas) {
+                          int sdfEdgeSoftness, boolean glyphAtlas, boolean gpuShadow, boolean gpuGlyphs) {
             this.text = text;
             this.argb = argb;
             this.flags = flags;
@@ -3562,6 +3714,8 @@ public final class CosmicTextRenderer implements TextRenderBackend {
             this.sdfDistanceRange = sdfDistanceRange;
             this.sdfEdgeSoftness = sdfEdgeSoftness;
             this.glyphAtlas = glyphAtlas;
+            this.gpuShadow = gpuShadow;
+            this.gpuGlyphs = gpuGlyphs;
         }
 
         @Override
@@ -3573,7 +3727,7 @@ public final class CosmicTextRenderer implements TextRenderBackend {
                     && shadowProfile == other.shadowProfile && sdf == other.sdf && msdf == other.msdf
                     && sdfDistanceRange == other.sdfDistanceRange
                     && sdfEdgeSoftness == other.sdfEdgeSoftness
-                    && glyphAtlas == other.glyphAtlas
+                    && glyphAtlas == other.glyphAtlas && gpuShadow == other.gpuShadow && gpuGlyphs == other.gpuGlyphs
                     && text.equals(other.text);
         }
 
@@ -3589,7 +3743,9 @@ public final class CosmicTextRenderer implements TextRenderBackend {
             hash = 31 * hash + (msdf ? 1 : 0);
             hash = 31 * hash + sdfDistanceRange;
             hash = 31 * hash + sdfEdgeSoftness;
-            return 31 * hash + (glyphAtlas ? 1 : 0);
+            hash = 31 * hash + (glyphAtlas ? 1 : 0);
+            hash = 31 * hash + (gpuShadow ? 1 : 0);
+            return 31 * hash + (gpuGlyphs ? 1 : 0);
         }
     }
 

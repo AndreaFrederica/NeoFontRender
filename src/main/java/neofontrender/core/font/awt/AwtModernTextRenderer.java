@@ -1,5 +1,7 @@
 package neofontrender.core.font.awt;
 
+import neofontrender.api.text.TextLayoutMeasurement;
+import neofontrender.api.text.TextVisualBounds;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.texture.TextureManager;
@@ -147,6 +149,65 @@ public final class AwtModernTextRenderer implements TextRenderBackend {
         float shadowOffset = shadow ? NeofontrenderConfig.shadowLength() : 0.0F;
         return build(set, structuredRuns(text, baseArgb, shadow), fontSize, text, shadow,
                 shadowOffset, shadowOffset);
+    @Override
+    public synchronized TextLayoutMeasurement measureLayout(StructuredText text, int baseArgb, float requestedFontSize) {
+        if (text == null || text.plainText().isEmpty()) return TextLayoutMeasurement.EMPTY;
+        float fontSize = Math.max(1.0F, requestedFontSize);
+        FontSet set = fontSet(fontSize);
+        TextLayoutMeasurement result = TextLayoutMeasurement.EMPTY;
+        int cursor = 0;
+        for (InlineSpan inline : text.inlineSpans()) {
+            if (inline.start() > cursor) {
+                result = result.append(measureLayoutRuns(set, text.slice(cursor, inline.start()), baseArgb, fontSize));
+            }
+            InlineRasterTextRenderResult object =
+                    new InlineRasterTextRenderResult(inline.content(), fontSize, baseArgb, false);
+            result = result.append(new TextLayoutMeasurement(object.advance(), object.visualBounds()));
+            cursor = inline.end();
+        }
+        if (cursor < text.plainText().length()) {
+            result = result.append(measureLayoutRuns(set, text.slice(cursor, text.plainText().length()), baseArgb, fontSize));
+        }
+        return result;
+    }
+
+    private TextLayoutMeasurement measureLayoutRuns(FontSet set, StructuredText text, int argb, float fontSize) {
+        float advance = 0;
+        TextVisualBounds bounds = TextVisualBounds.EMPTY;
+        float sizeRatio = fontSize / Math.max(1.0F, NeofontrenderConfig.fontSize());
+        for (FormattedRun run : structuredRuns(text, argb, false)) {
+            float[] positions = layoutPositions(set, run.text, run.bold, sizeRatio);
+            for (int index = 0; index < run.text.length(); ) {
+                int codePoint = run.text.codePointAt(index);
+                GlyphInfo info = codePoint == ' ' || codePoint == 160 ? null : set.getGlyphInfo(codePoint);
+                if (info != null) {
+                    TextVisualBounds glyph = info.layoutBounds(fontSize);
+                    if (!glyph.isEmpty()) {
+                        float x = advance + positions[index];
+                        float slantTop = run.italic ? 1 - 0.25F * glyph.top : 0;
+                        float slantBottom = run.italic ? 1 - 0.25F * glyph.bottom : 0;
+                        bounds = bounds.union(new TextVisualBounds(
+                                x + glyph.left + Math.min(slantTop, slantBottom), glyph.top,
+                                x + glyph.right + Math.max(slantTop, slantBottom) + (run.bold ? sizeRatio : 0),
+                                glyph.bottom));
+                    }
+                }
+                index += Character.charCount(codePoint);
+            }
+            float end = advance + positions[positions.length - 1];
+            float thickness = Math.max(1.0F, sizeRatio);
+            if (run.strikethrough) {
+                float y = fontSize * 0.5F;
+                bounds = bounds.union(new TextVisualBounds(advance, y, end, y + thickness));
+            }
+            if (run.underline) {
+                bounds = bounds.union(new TextVisualBounds(advance, fontSize, end, fontSize + thickness));
+            }
+            advance = end;
+        }
+        return new TextLayoutMeasurement(advance, bounds);
+    }
+
     }
 
     @Override

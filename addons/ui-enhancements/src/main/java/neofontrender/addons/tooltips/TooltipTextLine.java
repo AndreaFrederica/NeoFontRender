@@ -2,6 +2,8 @@ package neofontrender.addons.tooltips;
 
 import net.minecraft.client.gui.FontRenderer;
 import neofontrender.addons.cjk.CjkTypographyRenderer;
+import neofontrender.api.text.route.TextInlineBounds;
+import neofontrender.api.text.TextLayoutMeasurement;
 import neofontrender.api.text.TextVisualBounds;
 import neofontrender.api.text.paragraph.TextParagraphProvider;
 import neofontrender.api.text.route.TextRenderRouteApi;
@@ -15,21 +17,24 @@ final class TooltipTextLine {
     private final List<Run> runs;
     final TextVisualBounds bounds;
     final float advance;
+    final int inlineHeight;
 
-    private TooltipTextLine(List<Run> runs, TextVisualBounds bounds, float advance) {
+    private TooltipTextLine(List<Run> runs, TextVisualBounds bounds, float advance, int inlineHeight) {
         this.runs = runs;
         this.bounds = bounds;
         this.advance = advance;
+        this.inlineHeight = inlineHeight;
     }
 
     static TooltipTextLine measure(FontRenderer font, String text, int color, boolean shadow) {
         List<Run> runs = new ArrayList<>();
         if (NfrTooltipAnchor.isAnchorLine(text)) {
-            return new TooltipTextLine(runs, TextVisualBounds.EMPTY, 0);
+            return new TooltipTextLine(runs, TextVisualBounds.EMPTY, 0, 0);
         }
         // Line wrapping has already been decided. Never wrap again in the painting stage.
         TextRenderRouteLayout whole = TextRenderRouteApi.layout(font, text, color, shadow);
-        TextParagraphProvider.Layout paragraph = whole.hasInlineContent() ? null
+        boolean inline = whole.hasInlineContent();
+        TextParagraphProvider.Layout paragraph = inline ? null
                 : CjkTypographyRenderer.layout(font, text, 1_000_000, TooltipConfig.lineHeight);
         if (paragraph == null) {
             runs.add(new Run(whole, 0, 0));
@@ -44,10 +49,16 @@ final class TooltipTextLine {
         TextVisualBounds bounds = TextVisualBounds.EMPTY;
         float advance = 0;
         for (Run run : runs) {
-            bounds = bounds.union(run.layout.visualBounds().translate(run.x, run.y));
-            advance = Math.max(advance, run.x + run.layout.advance());
+            TextLayoutMeasurement geometry = run.layout.measureLayout();
+            bounds = bounds.union(geometry.bounds().translate(run.x, run.y));
+            advance = Math.max(advance, run.x + geometry.advance());
         }
-        return new TooltipTextLine(runs, bounds, advance);
+        return new TooltipTextLine(runs, bounds, advance,
+                inline ? Math.max(1, Math.round(whole.height())) : 0);
+    }
+
+    List<TextInlineBounds> inlineBounds() {
+        return inlineHeight > 0 ? runs.get(0).layout.inlineBounds() : List.of();
     }
 
     void draw(FontRenderer font, float x, float y, int color, boolean shadow) {

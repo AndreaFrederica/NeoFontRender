@@ -167,6 +167,7 @@ tasks.register('cosmicSmokeTest', JavaExec) {
     group = 'verification'; dependsOn 'classes'
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'neofontrender.core.font.cosmic.CosmicSmokeTest'
+    if (project.hasProperty('cosmicGeometryBenchmark')) jvmArgs '-Dnfr.cosmicGeometryBenchmark=true'
     if (project.hasProperty('cosmicTestPrimaryFamily')) args project.property('cosmicTestPrimaryFamily').toString()
 }
 
