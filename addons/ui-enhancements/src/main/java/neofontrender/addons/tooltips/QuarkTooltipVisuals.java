@@ -321,30 +321,42 @@ public final class QuarkTooltipVisuals {
     }
 
     private static final class FoodBlock implements TooltipVisualBlock {
+        private static final int MAX_REPEATED_ICONS = 10;
         final int pips;
         final int count;
         final int columns;
         final boolean poisonous;
+        final String multiplier;
+        final int multiplierWidth;
 
-        private FoodBlock(int pips, int count, int columns, boolean poisonous) {
+        private FoodBlock(int pips, int count, int columns, boolean poisonous,
+                          String multiplier, int multiplierWidth) {
             this.pips = pips;
             this.count = count;
             this.columns = columns;
             this.poisonous = poisonous;
+            this.multiplier = multiplier;
+            this.multiplierWidth = multiplierWidth;
         }
 
         static FoodBlock create(ItemStack stack, int maxWidth) {
             if (!(stack.getItem() instanceof ItemFood)) return null;
             ItemFood food = (ItemFood) stack.getItem();
             int pips = food.getHealAmount(stack);
-            int count = Math.max(0, (pips + divisor() - 1) / divisor());
-            if (count == 0) return null;
+            if (pips <= 0) return null;
+            int perIcon = divisor();
+            int count = 1 + (pips - 1) / perIcon;
+            if (count > MAX_REPEATED_ICONS) {
+                String multiplier = "x" + count;
+                int width = Minecraft.getMinecraft().fontRenderer.getStringWidth(multiplier);
+                return new FoodBlock(pips, 1, 1, isPoisonous(food), multiplier, width + 3);
+            }
             int columns = foodDimensionsFor(count, maxWidth)[0] / ICON_SIZE;
-            return new FoodBlock(pips, count, columns, isPoisonous(food));
+            return new FoodBlock(pips, count, columns, isPoisonous(food), "", 0);
         }
 
         @Override public int width() {
-            return Math.min(count, columns) * ICON_SIZE;
+            return Math.min(count, columns) * ICON_SIZE + multiplierWidth;
         }
 
         @Override public int height() {
@@ -373,10 +385,13 @@ public final class QuarkTooltipVisuals {
                     Gui.drawModalRectWithCustomSizedTexture(
                             iconX, iconY, backgroundU, 27, ICON_SIZE, ICON_SIZE, 256, 256);
                     int fillU = 52;
-                    if ((pips & 1) != 0 && index == 0) fillU += 9;
+                    if (multiplier.isEmpty() && (pips & 1) != 0 && index == 0) fillU += 9;
                     if (poisonous) fillU += 36;
                     Gui.drawModalRectWithCustomSizedTexture(
                             iconX, iconY, fillU, 27, ICON_SIZE, ICON_SIZE, 256, 256);
+                }
+                if (!multiplier.isEmpty()) {
+                    font.drawStringWithShadow(multiplier, x + ICON_SIZE + 2, y, 0xFFFFFFFF);
                 }
             } finally {
                 GlStateManager.popMatrix();
