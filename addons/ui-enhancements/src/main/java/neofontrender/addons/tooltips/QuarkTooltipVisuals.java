@@ -374,7 +374,7 @@ public final class QuarkTooltipVisuals {
         }
 
         @Override public int height() {
-            return ((count + columns - 1) / columns) * ROW_HEIGHT + 10;
+            return ((count + columns - 1) / columns) * ROW_HEIGHT + 20;
         }
 
         @Override public String debugLabel() {
@@ -407,13 +407,21 @@ public final class QuarkTooltipVisuals {
                 if (!multiplier.isEmpty()) {
                     font.drawStringWithShadow(multiplier, x + ICON_SIZE + 2, y, 0xFFFFFFFF);
                 }
-                String saturationText = String.format(java.util.Locale.ROOT,
-                        "Saturation %.2f", saturation);
+                String hungerText = AddonI18n.tr("neofontrender_ui_enhancements.tooltip.food.hunger")
+                        + ": " + formatValue(hunger);
+                String saturationText = AddonI18n.tr("neofontrender_ui_enhancements.tooltip.food.saturation")
+                        + ": " + formatValue(saturation);
+                font.drawStringWithShadow(hungerText, x, y + height() - 20, 0xFFFFD580);
                 font.drawStringWithShadow(saturationText, x, y + height() - 10, 0xFFB8D8FF);
             } finally {
                 GlStateManager.popMatrix();
                 GL11.glPopAttrib();
             }
+        }
+
+        private static String formatValue(float value) {
+            return String.format(java.util.Locale.ROOT, "%.2f", value)
+                    .replaceAll("0+$", "").replaceAll("\\.$", "");
         }
     }
 
