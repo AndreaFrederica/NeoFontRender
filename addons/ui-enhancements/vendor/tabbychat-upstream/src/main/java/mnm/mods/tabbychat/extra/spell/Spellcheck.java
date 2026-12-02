@@ -12,6 +12,7 @@ import com.swabunga.spell.event.SpellChecker;
 import com.swabunga.spell.event.StringWordTokenizer;
 import com.swabunga.spell.event.WordTokenizer;
 import mnm.mods.tabbychat.TabbyChat;
+import neofontrender.addons.ui.UiExtras;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.IResourceManager;
 import net.minecraft.client.resources.IResourceManagerReloadListener;
@@ -43,6 +44,9 @@ public class Spellcheck implements Iterable<SpellCheckEvent>, IResourceManagerRe
     }
 
     public synchronized void loadDictionary(LangDict lang) throws IOException {
+        if (lang != null && lang.isChinese() && !UiExtras.available()) {
+            lang = LangDict.ENGLISH;
+        }
         if (lang == null || lang.equals(language)) {
             return;
         }
@@ -80,7 +84,13 @@ public class Spellcheck implements Iterable<SpellCheckEvent>, IResourceManagerRe
                 }
             }
             spellCheck.setUserDictionary(userDict);
-            spellCheck.addSpellCheckListener(errors::add);
+            boolean chineseDictionary = lang.isChinese();
+            spellCheck.addSpellCheckListener(event -> {
+                if (chineseDictionary || event.getInvalidWord().codePoints()
+                        .noneMatch(codePoint -> Character.UnicodeScript.of(codePoint) == Character.UnicodeScript.HAN)) {
+                    errors.add(event);
+                }
+            });
             this.language = lang;
         } finally {
             Closeables.closeQuietly(in);
