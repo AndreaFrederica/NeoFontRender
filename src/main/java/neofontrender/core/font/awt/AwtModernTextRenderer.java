@@ -14,6 +14,7 @@ import neofontrender.core.font.awt.providers.AwtTtfGlyphProvider;
 import neofontrender.core.font.awt.providers.MissingGlyphProvider;
 import neofontrender.core.font.backend.TextRenderBackend;
 import neofontrender.core.font.backend.TextRenderResult;
+import neofontrender.core.font.pipeline.StructuredTextRuntime;
 import neofontrender.core.font.support.FontRenderTuning;
 import neofontrender.core.font.support.FramebufferAlphaBlend;
 import neofontrender.core.font.support.FontBatchingPolicy;
@@ -52,6 +53,7 @@ public final class AwtModernTextRenderer implements TextRenderBackend {
     private final TextureManager textureManager;
     private final IResourceManager resourceManager;
     private final List<String> selectors;
+    private static final int MAX_OVERLAY_ROWS = 128;
     private final LinkedHashMap<SizeKey, FontSet> fontSets =
             new LinkedHashMap<>(8, 0.75F, true);
     private int nextAtlasId;
@@ -210,6 +212,76 @@ public final class AwtModernTextRenderer implements TextRenderBackend {
 
     }
 
+    /** Opens an ordered batch using the live atlas for the current HUD transform. */
+    public synchronized OverlayBatch overlayBatch(OverlayBatch previous, float fontSize) {
+        FontSet set = fontSet(fontSize);
+        if (previous != null && previous.set == set) return previous;
+        return new OverlayBatch(set, fontSize);
+    }
+
+    public static final class OverlayBatch {
+        private final FontSet set;
+        private final float fontSize;
+        private final TextRunBatcher vertices = new TextRunBatcher();
+        private final LinkedHashMap<String, AwtRenderedText> rows =
+                new LinkedHashMap<>(MAX_OVERLAY_ROWS, 0.75F, true);
+        private StraightAlphaBlendState blend;
+
+        private OverlayBatch(FontSet set, float fontSize) {
+            this.set = set;
+            this.fontSize = fontSize;
+        }
+
+        public boolean appendPlain(String line, float x, float y) {
+            if (line.isEmpty()) return true;
+            if (line.length() > 256) return false;
+            AwtRenderedText prepared = rows.get(line);
+            if (prepared == null && !rows.containsKey(line)) {
+                StructuredText parsed = StructuredTextRuntime.parse(line);
+                if (!line.equals(parsed.plainText()) || !parsed.effects().isEmpty() || !parsed.inlineSpans().isEmpty()
+                        || parsed.styles().size() != 1 || !TextStyle.DEFAULT.equals(parsed.styles().getFirst().style())) {
+                    remember(line, null);
+                    return false;
+                }
+                prepared = build(set, List.of(new FormattedRun(line, 0xFFE0E0E0, false, false,
+                        false, false, false)), fontSize, null, false, 0, 0);
+                remember(line, prepared);
+                set.flushAtlas();
+            }
+            if (prepared == null) return false;
+            if (prepared.glyphs.isEmpty()) return true;
+            if (blend == null) {
+                GlStateManager.enableTexture2D();
+                GlStateManager.enableAlpha();
+                blend = new StraightAlphaBlendState();
+            }
+            for (GlyphDraw draw : prepared.glyphs) {
+                BakedGlyph glyph = draw.glyph;
+                if (glyph.getDown() <= glyph.getUp() || glyph.getV1() <= glyph.getV0()) continue;
+                vertices.addGlyph(glyph, false, x + draw.x, y,
+                        (draw.argb >>> 16 & 255) / 255.0F,
+                        (draw.argb >>> 8 & 255) / 255.0F,
+                        (draw.argb & 255) / 255.0F, 1.0F);
+            }
+            return true;
+        }
+
+        private void remember(String line, AwtRenderedText row) {
+            rows.put(line, row);
+            if (rows.size() > MAX_OVERLAY_ROWS) rows.pollFirstEntry();
+        }
+
+        public void flush() {
+            if (blend == null) return;
+            try {
+                vertices.flush();
+            } finally {
+                blend.close();
+                blend = null;
+            }
+        }
+    }
+
     @Override
     public synchronized TextRenderResult renderStructuredShadowSourceAtSize(
             StructuredText text, int baseArgb, float requestedFontSize, ShadowRenderSpec spec) {
@@ -314,7 +386,7 @@ public final class AwtModernTextRenderer implements TextRenderBackend {
                 shadowOffset, shadowOffset);
     }
 
-    private static TextRenderResult build(FontSet set, List<FormattedRun> runs, float fontSize,
+    private static AwtRenderedText build(FontSet set, List<FormattedRun> runs, float fontSize,
                                           StructuredText structuredText, boolean shadowPass,
                                           float shadowOffsetX, float shadowOffsetY) {
         List<GlyphDraw> glyphs = new ArrayList<>();

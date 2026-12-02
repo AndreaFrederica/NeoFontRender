@@ -8,6 +8,7 @@ import neofontrender.api.text.route.TextRenderRouteRequest;
 import neofontrender.core.config.NeofontrenderConfig;
 import neofontrender.core.font.backend.TextRenderBackend;
 import neofontrender.core.font.backend.TextRenderResult;
+import neofontrender.core.font.cosmic.CosmicTextRenderer;
 import neofontrender.core.font.postprocess.TextPostProcessPipeline;
 import neofontrender.core.font.support.FontRenderTuning;
 import neofontrender.core.font.support.ShadowRenderSpec;
@@ -139,6 +140,10 @@ final class ModernStructuredRouteLayout extends AbstractStructuredRouteLayout {
                         NeofontrenderConfig.shadowOpacity());
             }
             ModernTextLayout layout = foreground(modernShadow);
+            if (CosmicTextRenderer.hasRgbaOverlay()) {
+                if (!shadowEnabled && layout.appendCosmicOverlay(x, y + drawOffset)) return;
+                CosmicTextRenderer.flushRgbaOverlay();
+            }
             layout.draw(x, y + drawOffset);
         }
     }

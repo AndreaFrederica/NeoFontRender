@@ -60,6 +60,23 @@ cannot amortize those fixed operations across calls. The current policy keeps sh
 effect-heavy runs on the legacy path; a future cross-result batch scope must preserve texture,
 shader, clip, blend, and visual-order boundaries.
 
+With Actinium beta 0.1.0, AWT batches can pass packed vertices directly to the streaming drawer.
+The benchmark's `Actinium direct` field counts these submissions. Builds without the direct
+entry point, a disabled streaming drawer, and active draw capture use the Tessellator path.
+
+For a Cleanroom development launch, put the Actinium release jar in `run/client/mods`.
+Gradle reads the jar's access transformer and maps its members to the MCP names used by
+the development client. When launching with a custom game directory, pass its mods directory
+as `-Pcleanroom_dev_mods_dir=<path>`.
+
+To compare the two submission paths in an automated client run, select the AWT (`sfr`) renderer,
+install Actinium with streaming enabled, and launch with `-Dnfr.pipelineBenchmark=2000` and
+`-Dnfr.fontPerfStats=true`. The client checks that both paths draw identical non-empty pixels
+to an offscreen framebuffer, warms up both paths, then alternates their order across eight pairs
+of samples for each text length. The `[Pipeline benchmark]` lines report microseconds per draw.
+`cpu_us` measures submission and `completed_us` includes waiting for GPU completion with
+`glFinish`. The client exits automatically after writing the results to its log.
+
 The batcher's temporary CPU storage is sized from 8 KiB initially and grows only for long runs in
 `adaptive` mode. `exact` uses the prepared glyph count to avoid growth copies when the result is
 known in advance. `fixed` is retained only as a diagnostic baseline: its 2 MiB allocation per
@@ -68,3 +85,53 @@ draw accounted for about 4 GiB of temporary arrays in a 2,000-draw short-text ru
 When comparing Actinium itself, keep NFR in `auto` mode and run once with Actinium's streaming
 drawer enabled and once with it disabled before launching the client. The Actinium drawer's
 runtime switch is read during class initialization, so changing it requires a client restart.
+
+## F3 frame rate
+
+In the General settings, **Optimize F3 Text** enables NFR's renderer for the two debug columns.
+**F3 Text Refresh Rate** controls how often those columns collect new game data. The overlay is
+drawn every frame, including any lines inserted by Forge event listeners.
+
+Point `NFR_F3_GAME_DIR` at a disposable client directory, then run from the repository root.
+
+```powershell
+$env:NFR_F3_GAME_DIR = (Resolve-Path 'run/pipeline-benchmark').Path
+.\gradlew.bat -I tools/f3-benchmark/launch.gradle "-Pcleanroom_dev_mods_dir=$env:NFR_F3_GAME_DIR/mods" :runClient
+```
+
+The probe opens a stationary superflat world, disables VSync and both F3 charts, and runs the
+cases in forward and reverse order. It compares F3 hidden with the original and optimized
+paths for Follow Main Engine, Vanilla, Cosmic, and Compatibility. For the optimized path it samples new
+text every frame, at 20 Hz, and at 5 Hz. Each case warms up for 2 seconds and records 5 seconds.
+The `[F3 benchmark]` lines report whole-frame FPS and p95/p99 frame time. The `collect_ms` field
+includes debug list collection and Forge listeners. The `text_ms` field measures from the end
+of the Forge Text event through the draw stage.
+The client exits automatically after the last case.
+
+Set `NFR_F3_BENCHMARK_COSMIC=1` to run the Cosmic overlay with a stationary camera and
+with camera movement. Each scenario compares the original overlay and the optimized
+20 Hz overlay in both orders. The client writes its Java Flight Recording to
+`f3-cosmic.jfr` in the game directory.
+
+Set `NFR_F3_BENCHMARK_SUBMISSION=1` to compare the Cosmic RGBA Tessellator path
+with direct Actinium submission at 20 Hz. The benchmark alternates the paths with
+a stationary and a moving camera and writes `f3-cosmic-submission.jfr`.
+
+Set `NFR_F3_BENCHMARK_RGBA_ATLAS=1` with Cosmic's RGBA renderer to compare
+standalone textures with a shared RGBA page. The offscreen benchmark checks
+framebuffer pixels for 48 F3-style lines and reports draw and upload timings
+separately. The upload case uses prepared RGBA pixels and an allocated atlas
+page. The completion timings include a GPU wait at the end of each sample.
+
+Set `NFR_F3_ATLAS_TOGGLE=1` to compare the in-game **Cosmic RGBA texture atlas**
+setting in the actual F3 overlay at 20 Hz. The `[F3 atlas toggle]` lines report
+text timing, whole-frame p95, and the average number of atlas batches and quads.
+
+Set `NFR_F3_BENCHMARK_ROWS=1` before the same launch to compare the experimental SFR row
+cache and cross-row batching against the existing 20 Hz path. The camera repeats a short
+trajectory for the moving cases. The `[F3 rows]` lines report per-frame individual glyph draws,
+batch flushes, Actinium direct submissions, and batched vertices. `glyph_submit_ms` and
+`batch_submit_ms` show CPU time inside those draw and flush paths. `text_ms` also includes
+measurement, row preparation, vertex assembly, and panel backgrounds.
+To try the experimental path during normal play, select SFR as the main engine, let F3 follow
+that engine, enable F3 text optimization, and launch with `-Dnfr.f3RowBatching=true`.

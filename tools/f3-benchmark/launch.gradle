@@ -1,0 +1,39 @@
+def gameDirectory = System.getenv('NFR_F3_GAME_DIR')
+if (!gameDirectory) throw new GradleException('Set NFR_F3_GAME_DIR to a disposable client instance.')
+def manualMode = System.getenv('NFR_F3_MANUAL')
+gradle.beforeProject { project ->
+    if (project.path != ':') return
+    project.pluginManager.withPlugin('java') {
+        project.sourceSets.main.java.srcDir(project.file('tools/f3-benchmark/src'))
+    }
+    project.tasks.withType(JavaExec).configureEach {
+        if (name != 'runClient') return
+        doFirst {
+            def gameDir = project.file(gameDirectory)
+            workingDir gameDir
+            setArgs(new ArrayList(args) + ['--gameDir', gameDir.absolutePath])
+            if (manualMode) {
+                jvmArgs '-Dnfr.f3Manual=true', "-Dnfr.f3RowBatching=${manualMode == 'batch'}"
+            } else {
+                jvmArgs '-Dnfr.f3Benchmark=true'
+                if (System.getenv('NFR_F3_ATLAS_TOGGLE') == '1') {
+                    jvmArgs '-Dnfr.f3AtlasToggle=true', '-Dnfr.fontPerfStats=true'
+                }
+                if (System.getenv('NFR_F3_BENCHMARK_RGBA_ATLAS') == '1') {
+                    jvmArgs '-Dnfr.f3BenchmarkRgbaAtlas=true'
+                }
+                if (System.getenv('NFR_F3_BENCHMARK_SUBMISSION') == '1') {
+                    jvmArgs '-Dnfr.f3BenchmarkSubmission=true'
+                    jvmArgs '-XX:StartFlightRecording=settings=profile,filename=f3-cosmic-submission.jfr,dumponexit=true'
+                }
+                if (System.getenv('NFR_F3_BENCHMARK_COSMIC') == '1') {
+                    jvmArgs '-Dnfr.f3BenchmarkCosmic=true'
+                    jvmArgs '-XX:StartFlightRecording=settings=profile,filename=f3-cosmic.jfr,dumponexit=true'
+                }
+                if (System.getenv('NFR_F3_BENCHMARK_ROWS') == '1') {
+                    jvmArgs '-Dnfr.f3BenchmarkRows=true', '-Dnfr.fontPerfStats=true'
+                }
+            }
+        }
+    }
+}

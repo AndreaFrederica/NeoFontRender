@@ -322,6 +322,12 @@ public final class NeofontrenderConfig {
     }
 
     /** Use the experimental shared Cosmic glyph atlas for SDF text. */
+    public static boolean cosmicRgbaAtlas() { return cached.cosmicRgbaAtlas; }
+
+    public static void setCosmicRgbaAtlas(boolean value) {
+        setValue("rendering.cosmicRgbaAtlas", value);
+    }
+
     public static boolean gpuGlyphRasterization() { return cached.gpuGlyphRasterization; }
 
     public static boolean glyphAtlasEnabled() {
@@ -360,6 +366,14 @@ public final class NeofontrenderConfig {
     /** Text engine used by the F3 debug overlay only. */
     public static String debugOverlayEngine() {
         return cached.debugOverlayEngine;
+    }
+
+    public static boolean optimizeDebugOverlay() {
+        return cached.optimizeDebugOverlay;
+    }
+
+    public static int debugOverlayRefreshHz() {
+        return cached.debugOverlayRefreshHz;
     }
 
     public static float compatRasterScale() {
@@ -1178,6 +1192,14 @@ public final class NeofontrenderConfig {
         setValue("debug.overlayEngine", normalizeDebugOverlayEngine(value));
     }
 
+    public static void setOptimizeDebugOverlay(boolean value) {
+        setValue("debug.optimizeOverlay", value);
+    }
+
+    public static void setDebugOverlayRefreshHz(int value) {
+        setValue("debug.overlayRefreshHz", Math.clamp(value, 0, 60));
+    }
+
     public static void setCompatRasterScale(float value) {
         setValue("compat.rasterScale", Math.max(1.0F, Math.min(8.0F, value)));
     }
@@ -1572,6 +1594,7 @@ public final class NeofontrenderConfig {
             w.write("blurBackend = \"cpu\"\n");
             w.write("sdfEdgeSoftness = 1.0\n");
             w.write("glyphAtlas = false\n");
+            w.write("cosmicRgbaAtlas = false\n");
             w.write("segmentCache = true\n");
             w.write("segmentCacheMinRunLength = 8\n");
             w.write("segmentCacheMaxRunCodePoints = 24\n");
@@ -1836,6 +1859,8 @@ public final class NeofontrenderConfig {
         config.setComment("debug", "Debug logging options.");
         config.setComment("debug.imeInput", "Log IME input fix details to game log (for diagnosing emoji input issues).");
         config.setComment("debug.overlayEngine", "Text engine for the F3 debug overlay only: inherit (follow the main engine), vanilla, cosmic, or compat.");
+        config.setComment("debug.optimizeOverlay", "Use the optimized F3 text and background renderer.");
+        config.setComment("debug.overlayRefreshHz", "F3 text updates per second with the optimized renderer enabled. 0 updates every frame.");
         config.setComment("debug.renderStats", "Collect high-frequency font renderer hit/miss/eviction counters, segment counters, and expensive raster pixel statistics for F3/commands. Disable for normal gameplay.");
         config.setComment("debug.cacheOverlay", "Draw an optional Arc3D cache panel while F3 is open, showing young/old generation occupancy, adaptive templates, and capacities.");
         config.setComment("debug.cacheOverlayPinned", "Keep the cache panel visible as a draggable HUD surface after F3 is closed. Hold Alt and click the title bar to drag or use the PIN button.");
@@ -1942,6 +1967,7 @@ public final class NeofontrenderConfig {
         private final int sdfDistanceRange;
         private final float sdfEdgeSoftness;
         private final boolean glyphAtlasEnabled;
+        private final boolean cosmicRgbaAtlas;
         private final boolean segmentCache;
         private final int segmentCacheMinRunLength;
         private final String shadowBlurBackend;
@@ -2002,6 +2028,8 @@ public final class NeofontrenderConfig {
         private final int measureCacheMaxEntries;
         private final String compatRasterBackend;
         private final String debugOverlayEngine;
+        private final boolean optimizeDebugOverlay;
+        private final int debugOverlayRefreshHz;
         private final float compatRasterScale;
         private final int compatGutter;
         private final String compatFilter;
@@ -2078,6 +2106,7 @@ public final class NeofontrenderConfig {
             sdfDistanceRange = 4;
             sdfEdgeSoftness = 1.0F;
             glyphAtlasEnabled = false;
+            cosmicRgbaAtlas = false;
             segmentCache = true;
             segmentCacheMinRunLength = 8;
             segmentCacheMaxRunCodePoints = 24;
@@ -2138,6 +2167,8 @@ public final class NeofontrenderConfig {
             measureCacheMaxEntries = 4096;
             compatRasterBackend = "awt";
             debugOverlayEngine = "inherit";
+            optimizeDebugOverlay = false;
+            debugOverlayRefreshHz = 20;
             compatRasterScale = 0.0F;
             compatGutter = 2;
             compatFilter = "linear";
@@ -2225,6 +2256,7 @@ public final class NeofontrenderConfig {
             sdfEdgeSoftness = Math.max(0.5F, Math.min(2.0F,
                     getFloat(config, "rendering.sdfEdgeSoftness", 1.0F)));
             glyphAtlasEnabled = config.getOrElse("rendering.glyphAtlas", false);
+            cosmicRgbaAtlas = config.getOrElse("rendering.cosmicRgbaAtlas", false);
             shadowBlurBackend = "gpu".equalsIgnoreCase(config.getOrElse("shadow.blurBackend", "cpu")) ? "gpu" : "cpu";
             segmentCache = config.getOrElse("rendering.segmentCache", true);
             segmentCacheMinRunLength = Math.max(1, getInt(config, "rendering.segmentCacheMinRunLength", 8));
@@ -2292,6 +2324,8 @@ public final class NeofontrenderConfig {
                     config.getOrElse("compat.rasterBackend", "awt"));
             debugOverlayEngine = normalizeDebugOverlayEngine(
                     config.getOrElse("debug.overlayEngine", "inherit"));
+            optimizeDebugOverlay = config.getOrElse("debug.optimizeOverlay", false);
+            debugOverlayRefreshHz = Math.clamp((int) config.getOrElse("debug.overlayRefreshHz", 20), 0, 60);
             compatRasterScale = Math.max(0.0F, Math.min(8.0F,
                     getFloat(config, "compat.rasterScale", 0.0F)));
             compatGutter = Math.max(0, Math.min(8, getInt(config, "compat.gutter", 2)));

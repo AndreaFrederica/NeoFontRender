@@ -21,6 +21,9 @@ public final class NfrGeneralSettingsView extends NfrContentView<NfrGeneralSetti
                 .add(c.engine(route))
                 .add(c.compatRasterBackend(route))
                 .add(c.debugOverlayEngine(route))
+                .add(c.toggle("neofontrender.gui.option.optimize_overlay", "neofontrender.tooltip.optimize_overlay",
+                        () -> d.optimizeDebugOverlay, value -> d.optimizeDebugOverlay = value))
+                .add(c.debugOverlayRefreshRate())
                 .add(c.antialias())
                 .add(c.style())
                 .add(c.toggleText(() -> I18n.format("neofontrender.gui.option.enabled"),

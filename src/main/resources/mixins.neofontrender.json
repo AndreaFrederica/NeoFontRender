@@ -14,6 +14,8 @@
 		"MixinGuiUtilRenderComponents",
 		"MixinGuiOverlayDebug",
 		"MixinGuiIngameForgeDebugText",
+		"ForgeDebugOverlayAccess",
+		"MixinGuiIngameForgeOptimizedDebug",
 		"MixinGuiEditSign",
 		"MixinGuiEnchantment",
 		"MixinReagenchantGuiReagentTable",

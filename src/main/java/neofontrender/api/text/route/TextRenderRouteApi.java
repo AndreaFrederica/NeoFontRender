@@ -371,7 +371,8 @@ public final class TextRenderRouteApi {
         return Objects.hash(NeofontrenderConfig.enabled(),
                 NeofontrenderConfig.renderingEngine(),
                 NeofontrenderConfig.useCompatEngine(),
-                NeofontrenderConfig.useVanillaEngine());
+                NeofontrenderConfig.useVanillaEngine(),
+                NeofontrenderConfig.cosmicRgbaAtlas());
     }
 
     private static final class LayoutCache extends LinkedHashMap<CacheKey, TextRenderRouteLayout> {

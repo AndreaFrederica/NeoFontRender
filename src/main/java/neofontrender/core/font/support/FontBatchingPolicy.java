@@ -59,6 +59,7 @@ public final class FontBatchingPolicy {
 
     /** True when Actinium's generic streaming renderer is available without a hard dependency. */
     public static boolean actiniumStreamingAvailable() {
+        if (ActiniumFontStreaming.isLinked()) return ActiniumFontStreaming.isEnabled();
         Boolean cached = actiniumStreamingAvailable;
         if (cached != null) return cached;
         boolean detected;

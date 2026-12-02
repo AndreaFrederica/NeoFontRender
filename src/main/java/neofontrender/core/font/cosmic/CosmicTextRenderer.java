@@ -24,6 +24,8 @@ import neofontrender.core.font.backend.TextRenderBackend;
 import neofontrender.core.font.backend.TextRenderResult;
 import neofontrender.core.font.FontManager;
 import neofontrender.core.font.support.FontRenderTuning;
+import neofontrender.core.font.support.FontRenderPerfStats;
+import neofontrender.core.font.support.ActiniumFontStreaming;
 import neofontrender.core.font.support.FramebufferAlphaBlend;
 import neofontrender.core.font.support.FontRenderDiagnostics;
 import neofontrender.core.font.support.ClientTextureDisposal;
@@ -90,6 +92,9 @@ public final class CosmicTextRenderer implements TextRenderBackend {
      * renderers can have that buffer open while asking FontRenderer to draw a label.
      */
     private static final Tessellator FONT_TESSELLATOR = new Tessellator(0x200000);
+    private static final ByteBuffer RGBA_QUAD = BufferUtils.createByteBuffer(4 * 24);
+    private static final ThreadLocal<RgbaOverlay> RGBA_OVERLAY = new ThreadLocal<>();
+    private final CosmicRgbaAtlas rgbaAtlas = new CosmicRgbaAtlas();
     // Native Cosmic rasters reserve four transparent texels around the glyph bounds. Keep the
     // encoded distance range within that guard so edge samples never need outside-texture data.
     // Rust rejects either raster dimension above 8192. Keep a generous allowance for glyph
@@ -505,7 +510,8 @@ public final class CosmicTextRenderer implements TextRenderBackend {
                 Float.floatToIntBits(fontSize), Float.floatToIntBits(scale), shadowProfile,
                 NeofontrenderConfig.sdfEnabled(), NeofontrenderConfig.msdfEnabled(),
                 NeofontrenderConfig.sdfDistanceRange(),
-                Float.floatToIntBits(NeofontrenderConfig.sdfEdgeSoftness()), atlasMode, gpuShadow, gpuGlyphs);
+                Float.floatToIntBits(NeofontrenderConfig.sdfEdgeSoftness()), atlasMode, gpuShadow, gpuGlyphs,
+                NeofontrenderConfig.cosmicRgbaAtlas());
         boolean character = usesCharacterCache(text);
         boolean generational = useGenerationalCaches();
         Map<RenderKey, CosmicRenderedText> cache = character ? characterRenderCache : renderCache;
@@ -1345,6 +1351,11 @@ public final class CosmicTextRenderer implements TextRenderBackend {
 
     private UploadedTexture uploadRgbaTexture(int[] pixels, int width, int height, float scale) {
         boolean hdrTexture = KirinoHdrCompat.useHdrTexture();
+        if (!hdrTexture && NeofontrenderConfig.cosmicRgbaAtlas()
+                && Minecraft.getMinecraft().isCallingFromMinecraftThread()) {
+            CosmicRgbaAtlas.Region region = rgbaAtlas.upload(pixels, width, height);
+            if (region != null) return new UploadedTexture(null, region);
+        }
         AbstractTexture texture;
         if (hdrTexture) {
             texture = new CosmicFloatTexture(pixels, width, height);
@@ -1395,12 +1406,122 @@ public final class CosmicTextRenderer implements TextRenderBackend {
         return explicitShadowArgb == null ? hash : 31 * hash + explicitShadowArgb;
     }
 
-    private static int premultiply(int pixel) {
+    static int premultiply(int pixel) {
         int alpha = pixel >>> 24;
         int red = ((pixel >>> 16) & 0xFF) * alpha / 255;
         int green = ((pixel >>> 8) & 0xFF) * alpha / 255;
         int blue = (pixel & 0xFF) * alpha / 255;
         return alpha << 24 | red << 16 | green << 8 | blue;
+    }
+
+    private static void bindRgba(ResourceLocation location, AbstractTexture texture) {
+        if (texture instanceof CosmicRgbaAtlas.Region region) region.page.bind();
+        else Minecraft.getMinecraft().getTextureManager().bindTexture(location);
+    }
+
+    private static void releaseRgba(ResourceLocation location, AbstractTexture texture) {
+        if (texture instanceof CosmicRgbaAtlas.Region region) region.release();
+        else ClientTextureDisposal.delete(location);
+    }
+
+    private static void rgbaVertices(BufferBuilder buffer, AbstractTexture texture,
+                                     float x, float y, float width, float height, float opacity,
+                                     float v0, float v1) {
+        float u0 = 0, u1 = 1;
+        if (texture instanceof CosmicRgbaAtlas.Region region) {
+            u0 = region.u(0);
+            u1 = region.u(1);
+            v0 = region.v(v0);
+            v1 = region.v(v1);
+        }
+        buffer.pos(x, y, 0).tex(u0, v0).color(opacity, opacity, opacity, opacity).endVertex();
+        buffer.pos(x, y + height, 0).tex(u0, v1).color(opacity, opacity, opacity, opacity).endVertex();
+        buffer.pos(x + width, y + height, 0).tex(u1, v1).color(opacity, opacity, opacity, opacity).endVertex();
+        buffer.pos(x + width, y, 0).tex(u1, v0).color(opacity, opacity, opacity, opacity).endVertex();
+    }
+
+    public static RgbaOverlay openRgbaOverlay() {
+        if (!NeofontrenderConfig.cosmicRgbaAtlas() || RGBA_OVERLAY.get() != null) return null;
+        RgbaOverlay overlay = new RgbaOverlay();
+        RGBA_OVERLAY.set(overlay);
+        return overlay;
+    }
+
+    public static void flushRgbaOverlay() {
+        RgbaOverlay overlay = RGBA_OVERLAY.get();
+        if (overlay != null) overlay.flush();
+    }
+
+    public static boolean hasRgbaOverlay() {
+        return NeofontrenderConfig.cosmicRgbaAtlas() && RGBA_OVERLAY.get() != null;
+    }
+
+    public static boolean appendRgbaOverlay(TextRenderResult result, float x, float y, float opacity) {
+        RgbaOverlay overlay = RGBA_OVERLAY.get();
+        if (overlay == null || !isAtlasResult(result)) return false;
+        overlay.append(result, x, y, premultipliedOpacity(opacity));
+        return true;
+    }
+
+    private static boolean isAtlasResult(TextRenderResult result) {
+        if (result instanceof CosmicRenderedText text) {
+            return !text.closed.get() && text.shadowTexture == null && text.atlasResult == null
+                    && (text.texture == null || text.texture instanceof CosmicRgbaAtlas.Region);
+        }
+        if (result instanceof CompositeResult composite) {
+            for (PositionedResult part : composite.parts) {
+                if (!isAtlasResult(part.result)) return false;
+            }
+            return true;
+        }
+        return result == TextRenderResult.EMPTY;
+    }
+
+    public static final class RgbaOverlay implements AutoCloseable {
+        private static final Tessellator TESSELLATOR = new Tessellator(16384);
+        private CosmicRgbaAtlas.Page page;
+        private float scale;
+        private int vertices;
+
+        private void append(TextRenderResult result, float x, float y, float opacity) {
+            if (result instanceof CompositeResult composite) {
+                for (PositionedResult part : composite.parts) append(part.result, x + part.x, y, opacity);
+            } else if (result instanceof CosmicRenderedText text && text.texture instanceof CosmicRgbaAtlas.Region region) {
+                if (page != region.page || scale != text.scale) {
+                    flush();
+                    page = region.page;
+                    scale = text.scale;
+                    TESSELLATOR.getBuffer().begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_COLOR);
+                }
+                rgbaVertices(TESSELLATOR.getBuffer(), region, FontRenderTuning.alignToPixel(x + text.offsetX),
+                        FontRenderTuning.alignToPixel(y + text.offsetY), text.width, text.height, opacity, 0, 1);
+                vertices += 4;
+            }
+        }
+
+        private void flush() {
+            if (page == null) return;
+            long start = FontRenderPerfStats.enabled() ? System.nanoTime() : 0;
+            try (PremultipliedBlendState ignored = new PremultipliedBlendState()) {
+                page.bind();
+                FontRenderTuning.applyBoundTextureFilter(scale, false);
+                GlStateManager.color(1, 1, 1, 1);
+                TESSELLATOR.draw();
+                if (start != 0) FontRenderPerfStats.recordBatchFlush(vertices, System.nanoTime() - start, false);
+            } finally {
+                page = null;
+                vertices = 0;
+            }
+        }
+
+        @Override
+        public void close() {
+            try {
+                flush();
+            } finally {
+                RGBA_OVERLAY.remove();
+            }
+        }
     }
 
     private static List<LoadedFont> loadConfiguredFonts(IResourceManager resourceManager) throws IOException {
@@ -2910,7 +3031,7 @@ public final class CosmicTextRenderer implements TextRenderBackend {
                 if (current != null) current.draw(x, y, alpha);
                 return;
             }
-            if (closed.get() || location == null || texture == null
+            if (closed.get() || texture == null
                     || width <= 0.0F || height <= 0.0F) {
                 return;
             }
@@ -2956,10 +3077,10 @@ public final class CosmicTextRenderer implements TextRenderBackend {
                 else if (current != null) current.draw(x, y, alpha);
                 return;
             }
-            if (closed.get() || location == null || texture == null
+            if (closed.get() || texture == null
                     || width <= 0.0F || height <= 0.0F) return;
             float tint = premultipliedOpacity(alpha);
-            if (shadowTexture != null && shadowLocation != null
+            if (shadowTexture != null
                     && shadowWidth > 0.0F && shadowHeight > 0.0F) {
                 drawRgba(shadowLocation, shadowTexture,
                         FontRenderTuning.alignToPixel(x + shadowOffsetX),
@@ -2982,7 +3103,7 @@ public final class CosmicTextRenderer implements TextRenderBackend {
                 else if (current != null) current.draw(x, y, alpha);
                 return;
             }
-            if (sdf || closed.get() || location == null || texture == null
+            if (sdf || closed.get() || texture == null
                     || width <= 0.0F || height <= 0.0F) {
                 draw(x, y, alpha);
                 return;
@@ -2995,23 +3116,21 @@ public final class CosmicTextRenderer implements TextRenderBackend {
             float left = FontRenderTuning.alignToPixel(x + offsetX);
             float top = FontRenderTuning.alignToPixel(y + offsetY + height * topFraction);
             try (PremultipliedBlendState ignored = new PremultipliedBlendState()) {
-                Minecraft.getMinecraft().getTextureManager().bindTexture(location);
+                bindRgba(location, texture);
                 FontRenderTuning.applyBoundTextureFilter(scale, false);
                 GlStateManager.color(tint, tint, tint, tint);
                 Tessellator tessellator = FONT_TESSELLATOR;
                 BufferBuilder buffer = tessellator.getBuffer();
                 float bottom = top + height * visible;
                 buffer.begin(7, DefaultVertexFormats.POSITION_TEX_COLOR);
-                buffer.pos(left, top, 0).tex(0, topFraction).color(tint, tint, tint, tint).endVertex();
-                buffer.pos(left, bottom, 0).tex(0, 1.0F - bottomFraction).color(tint, tint, tint, tint).endVertex();
-                buffer.pos(left + width, bottom, 0).tex(1, 1.0F - bottomFraction).color(tint, tint, tint, tint).endVertex();
-                buffer.pos(left + width, top, 0).tex(1, topFraction).color(tint, tint, tint, tint).endVertex();
+                rgbaVertices(buffer, texture, left, top, width, bottom - top, tint,
+                        topFraction, 1.0F - bottomFraction);
                 tessellator.draw();
             }
         }
 
         private void drawShadowOnly(float x, float y, float tint) {
-            if (shadowTexture == null || shadowLocation == null
+            if (shadowTexture == null
                     || shadowWidth <= 0.0F || shadowHeight <= 0.0F) return;
             float shadowLeft = FontRenderTuning.alignToPixel(x + shadowOffsetX);
             float shadowTop = FontRenderTuning.alignToPixel(y + shadowOffsetY);
@@ -3038,26 +3157,41 @@ public final class CosmicTextRenderer implements TextRenderBackend {
         private void drawRgba(ResourceLocation drawLocation, AbstractTexture drawTexture,
                               float left, float top, float drawWidth, float drawHeight,
                               float tint) {
-            Minecraft.getMinecraft().getTextureManager().bindTexture(drawLocation);
+            bindRgba(drawLocation, drawTexture);
             FontRenderTuning.applyBoundTextureFilter(scale, false);
             GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE);
             GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE);
             GlStateManager.color(tint, tint, tint, tint);
+            if (!(drawTexture instanceof CosmicRgbaAtlas.Region)
+                    && Boolean.getBoolean("nfr.cosmicDirectSubmission")
+                    && Minecraft.getMinecraft().isCallingFromMinecraftThread()
+                    && ActiniumFontStreaming.canDrawImmediately()) {
+                int color = ((int) (tint * 255.0F) & 0xFF) * 0x01010101;
+                RGBA_QUAD.clear();
+                putQuadVertex(left, top, 0, 0, color);
+                putQuadVertex(left, top + drawHeight, 0, 1, color);
+                putQuadVertex(left + drawWidth, top + drawHeight, 1, 1, color);
+                putQuadVertex(left + drawWidth, top, 1, 0, color);
+                RGBA_QUAD.flip();
+                ActiniumFontStreaming.draw(RGBA_QUAD, DefaultVertexFormats.POSITION_TEX_COLOR, 4, "Revo Font Cosmic");
+                return;
+            }
             Tessellator tessellator = FONT_TESSELLATOR;
             BufferBuilder buffer = tessellator.getBuffer();
             buffer.begin(7, DefaultVertexFormats.POSITION_TEX_COLOR);
-            buffer.pos(left, top, 0).tex(0, 0).color(tint, tint, tint, tint).endVertex();
-            buffer.pos(left, top + drawHeight, 0).tex(0, 1).color(tint, tint, tint, tint).endVertex();
-            buffer.pos(left + drawWidth, top + drawHeight, 0).tex(1, 1).color(tint, tint, tint, tint).endVertex();
-            buffer.pos(left + drawWidth, top, 0).tex(1, 0).color(tint, tint, tint, tint).endVertex();
+            rgbaVertices(buffer, drawTexture, left, top, drawWidth, drawHeight, tint, 0, 1);
             tessellator.draw();
+        }
+
+        private static void putQuadVertex(float x, float y, float u, float v, int color) {
+            RGBA_QUAD.putFloat(x).putFloat(y).putFloat(0).putFloat(u).putFloat(v).putInt(color);
         }
 
         @Override
         public void close() {
             if (closed.compareAndSet(false, true)) {
-                if (location != null) ClientTextureDisposal.delete(location);
-                if (shadowLocation != null) ClientTextureDisposal.delete(shadowLocation);
+                releaseRgba(location, texture);
+                releaseRgba(shadowLocation, shadowTexture);
             }
         }
     }
@@ -3699,10 +3833,12 @@ public final class CosmicTextRenderer implements TextRenderBackend {
         private final boolean glyphAtlas;
         private final boolean gpuShadow;
         private final boolean gpuGlyphs;
+        private final boolean rgbaAtlas;
 
         private RenderKey(String text, int argb, int flags, int fontSize,
                           int scale, int shadowProfile, boolean sdf, boolean msdf, int sdfDistanceRange,
-                          int sdfEdgeSoftness, boolean glyphAtlas, boolean gpuShadow, boolean gpuGlyphs) {
+                          int sdfEdgeSoftness, boolean glyphAtlas, boolean gpuShadow, boolean gpuGlyphs,
+                          boolean rgbaAtlas) {
             this.text = text;
             this.argb = argb;
             this.flags = flags;
@@ -3716,6 +3852,7 @@ public final class CosmicTextRenderer implements TextRenderBackend {
             this.glyphAtlas = glyphAtlas;
             this.gpuShadow = gpuShadow;
             this.gpuGlyphs = gpuGlyphs;
+            this.rgbaAtlas = rgbaAtlas;
         }
 
         @Override
@@ -3728,7 +3865,7 @@ public final class CosmicTextRenderer implements TextRenderBackend {
                     && sdfDistanceRange == other.sdfDistanceRange
                     && sdfEdgeSoftness == other.sdfEdgeSoftness
                     && glyphAtlas == other.glyphAtlas && gpuShadow == other.gpuShadow && gpuGlyphs == other.gpuGlyphs
-                    && text.equals(other.text);
+                    && rgbaAtlas == other.rgbaAtlas && text.equals(other.text);
         }
 
         @Override
@@ -3745,7 +3882,8 @@ public final class CosmicTextRenderer implements TextRenderBackend {
             hash = 31 * hash + sdfEdgeSoftness;
             hash = 31 * hash + (glyphAtlas ? 1 : 0);
             hash = 31 * hash + (gpuShadow ? 1 : 0);
-            return 31 * hash + (gpuGlyphs ? 1 : 0);
+            hash = 31 * hash + (gpuGlyphs ? 1 : 0);
+            return 31 * hash + (rgbaAtlas ? 1 : 0);
         }
     }
 

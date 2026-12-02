@@ -196,6 +196,15 @@ public final class NfrSettingsControls {
                 ? mode : "inherit";
     }
 
+    public IWidget debugOverlayRefreshRate() {
+        List<String> rates = java.util.stream.IntStream.rangeClosed(0, 60).mapToObj(Integer::toString).toList();
+        return tooltip(dropdown("overlay_refresh", "neofontrender.gui.option.overlay_refresh",
+                () -> Integer.toString(draft.debugOverlayRefreshHz),
+                value -> draft.debugOverlayRefreshHz = Integer.parseInt(value),
+                rates, value -> "0".equals(value) ? tr("neofontrender.gui.overlay_refresh.every_frame") : value + " Hz")
+                .size(260, 24), "neofontrender.tooltip.overlay_refresh");
+    }
+
     public static String overlayEngineName(String value) {
         switch (normalizeOverlayEngine(value)) {
             case "vanilla": return tr("neofontrender.gui.overlay_engine.vanilla");

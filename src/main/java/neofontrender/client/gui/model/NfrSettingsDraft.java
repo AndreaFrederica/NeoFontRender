@@ -47,10 +47,13 @@ public final class NfrSettingsDraft {
     public final String originalEngine = NeofontrenderConfig.renderingEngine();
     public final String originalCompatRasterBackend = NeofontrenderConfig.compatRasterBackend();
     public final String originalDebugOverlayEngine = NeofontrenderConfig.debugOverlayEngine();
+    public final boolean originalOptimizeDebugOverlay = NeofontrenderConfig.optimizeDebugOverlay();
+    public final int originalDebugOverlayRefreshHz = NeofontrenderConfig.debugOverlayRefreshHz();
     public final boolean originalAdvancedStringMode = NeofontrenderConfig.advancedStringMode();
     public final boolean originalSdfEnabled = NeofontrenderConfig.sdfEnabled();
     public final String originalSdfDistanceRange = Integer.toString(NeofontrenderConfig.sdfDistanceRange());
     public final String originalSdfEdgeSoftness = Float.toString(NeofontrenderConfig.sdfEdgeSoftness());
+    public final boolean originalCosmicRgbaAtlas = NeofontrenderConfig.cosmicRgbaAtlas();
     public final boolean originalGlyphAtlasEnabled = NeofontrenderConfig.glyphAtlasEnabled();
     public final boolean originalAdaptiveRasterScale = NeofontrenderConfig.adaptiveRasterScale();
     public final boolean originalGpuGlyphRasterization = NeofontrenderConfig.gpuGlyphRasterization();
@@ -136,10 +139,13 @@ public final class NfrSettingsDraft {
     public String engine = originalEngine;
     public String compatRasterBackend = originalCompatRasterBackend;
     public String debugOverlayEngine = originalDebugOverlayEngine;
+    public boolean optimizeDebugOverlay = originalOptimizeDebugOverlay;
+    public int debugOverlayRefreshHz = originalDebugOverlayRefreshHz;
     public boolean advancedStringMode = originalAdvancedStringMode;
     public boolean sdfEnabled = originalSdfEnabled;
     public String sdfDistanceRange = originalSdfDistanceRange;
     public String sdfEdgeSoftness = originalSdfEdgeSoftness;
+    public boolean cosmicRgbaAtlas = originalCosmicRgbaAtlas;
     public boolean glyphAtlasEnabled = originalGlyphAtlasEnabled;
     public boolean adaptiveRasterScale = originalAdaptiveRasterScale;
     public boolean excludeIntegerScale = originalExcludeIntegerScale;
@@ -327,6 +333,8 @@ public final class NfrSettingsDraft {
         NeofontrenderConfig.setRenderingEngine(engine);
         NeofontrenderConfig.setCompatRasterBackend(compatRasterBackend);
         NeofontrenderConfig.setDebugOverlayEngine(debugOverlayEngine);
+        NeofontrenderConfig.setOptimizeDebugOverlay(optimizeDebugOverlay);
+        NeofontrenderConfig.setDebugOverlayRefreshHz(debugOverlayRefreshHz);
         NeofontrenderConfig.setAdvancedStringMode(advancedStringMode);
         // SDF is edited on the Advanced page like Shadow: keep draft values isolated until Apply.
         if (save) {
@@ -334,6 +342,7 @@ public final class NfrSettingsDraft {
             NeofontrenderConfig.setSdfDistanceRange(parseInt(sdfDistanceRange, 4, 2, 8));
             NeofontrenderConfig.setSdfEdgeSoftness(parseFloat(sdfEdgeSoftness, 1.0F, 0.5F, 2.0F));
             NeofontrenderConfig.setGlyphAtlasEnabled(glyphAtlasEnabled);
+            NeofontrenderConfig.setCosmicRgbaAtlas(cosmicRgbaAtlas);
         }
         NeofontrenderConfig.setAdaptiveRasterScale(adaptiveRasterScale);
         NeofontrenderConfig.setExcludeIntegerScale(excludeIntegerScale);
@@ -442,11 +451,14 @@ public final class NfrSettingsDraft {
         NeofontrenderConfig.setRenderingEngine(originalEngine);
         NeofontrenderConfig.setCompatRasterBackend(originalCompatRasterBackend);
         NeofontrenderConfig.setDebugOverlayEngine(originalDebugOverlayEngine);
+        NeofontrenderConfig.setOptimizeDebugOverlay(originalOptimizeDebugOverlay);
+        NeofontrenderConfig.setDebugOverlayRefreshHz(originalDebugOverlayRefreshHz);
         NeofontrenderConfig.setAdvancedStringMode(originalAdvancedStringMode);
         NeofontrenderConfig.setSdfEnabled(originalSdfEnabled);
         NeofontrenderConfig.setSdfDistanceRange(parseInt(originalSdfDistanceRange, 4, 2, 8));
         NeofontrenderConfig.setSdfEdgeSoftness(parseFloat(originalSdfEdgeSoftness, 1.0F, 0.5F, 2.0F));
         NeofontrenderConfig.setGlyphAtlasEnabled(originalGlyphAtlasEnabled);
+        NeofontrenderConfig.setCosmicRgbaAtlas(originalCosmicRgbaAtlas);
         NeofontrenderConfig.setAdaptiveRasterScale(originalAdaptiveRasterScale);
         NeofontrenderConfig.setExcludeIntegerScale(originalExcludeIntegerScale);
         NeofontrenderConfig.setExcludeHighMagnification(originalExcludeHighMagnification);
