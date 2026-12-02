@@ -19,9 +19,10 @@ public final class VanillaMusic {
     private boolean enabled = true, paused;
     private Sound selectedTrack;
     private final Set<Object> focus = Collections.newSetFromMap(new IdentityHashMap<>());
-    private final Map<MusicTicker.MusicType, List<Sound>> overrides = new EnumMap<>(MusicTicker.MusicType.class);
-    private final Map<MusicTicker.MusicType, List<UnaryOperator<List<Sound>>>> filters = new EnumMap<>(MusicTicker.MusicType.class);
-    private final Map<MusicTicker.MusicType, Integer> cursors = new EnumMap<>(MusicTicker.MusicType.class);
+    // Forge mods can add music types after this controller is created.
+    private final Map<MusicTicker.MusicType, List<Sound>> overrides = new HashMap<>();
+    private final Map<MusicTicker.MusicType, List<UnaryOperator<List<Sound>>>> filters = new HashMap<>();
+    private final Map<MusicTicker.MusicType, Integer> cursors = new HashMap<>();
     private boolean ordered;
     private final Random random = new Random();
     public boolean enabled() { return enabled; }
