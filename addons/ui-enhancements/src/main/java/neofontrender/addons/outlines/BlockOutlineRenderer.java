@@ -240,6 +240,11 @@ public final class BlockOutlineRenderer {
         double alongNdcY = directionY * extent * 2.0D / viewportHeight;
         double acrossNdcX = perpendicularX * extent * 2.0D / viewportWidth;
         double acrossNdcY = perpendicularY * extent * 2.0D / viewportHeight;
+        // The rasterizer interpolates depth across the padded quad. Extend the depth
+        // slope by the same amount so points on the stroke match the original edge.
+        double depthA = a.z / a.w;
+        double depthB = b.z / b.w;
+        double depthPadding = (depthB - depthA) * extent / length;
 
         GL20.glUniform1f(GL20.glGetUniformLocation(shader, "uLength"), (float) length);
         float hueStart = cornerHuePhase(startCorner, rainbowDensity);
@@ -249,16 +254,11 @@ public final class BlockOutlineRenderer {
                 (float) (viewportY + (ay + 1.0D) * viewportHeight * 0.5D));
         uniform2(shader, "uDirection", (float) directionX, (float) directionY);
         GL11.glBegin(GL11.GL_QUADS);
-        vertex(a, ax - alongNdcX + acrossNdcX, ay - alongNdcY + acrossNdcY);
-        vertex(a, ax - alongNdcX - acrossNdcX, ay - alongNdcY - acrossNdcY);
-        vertex(b, bx + alongNdcX - acrossNdcX, by + alongNdcY - acrossNdcY);
-        vertex(b, bx + alongNdcX + acrossNdcX, by + alongNdcY + acrossNdcY);
+        GL11.glVertex3d(ax - alongNdcX + acrossNdcX, ay - alongNdcY + acrossNdcY, depthA - depthPadding);
+        GL11.glVertex3d(ax - alongNdcX - acrossNdcX, ay - alongNdcY - acrossNdcY, depthA - depthPadding);
+        GL11.glVertex3d(bx + alongNdcX - acrossNdcX, by + alongNdcY - acrossNdcY, depthB + depthPadding);
+        GL11.glVertex3d(bx + alongNdcX + acrossNdcX, by + alongNdcY + acrossNdcY, depthB + depthPadding);
         GL11.glEnd();
-    }
-
-    private static void vertex(ClipPoint source, double ndcX, double ndcY) {
-        if (!Double.isFinite(source.w) || Math.abs(source.w) < 1.0E-8D) return;
-        GL11.glVertex3d(ndcX, ndcY, source.z / source.w);
     }
 
     private static void drawNative(AxisAlignedBB box, BlockOutlineResolver.ResolvedOutline outline,
