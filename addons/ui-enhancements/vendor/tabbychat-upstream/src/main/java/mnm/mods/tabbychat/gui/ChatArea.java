@@ -620,6 +620,15 @@ public class ChatArea extends GuiComponent implements ReceivedChat {
             nfrUi$selecting = false;
             return;
         }
+        // Preserve click-event components such as CRT's "Click to copy" output.  The
+        // selection handler must not start a drag for the same left-click, otherwise a
+        // later release can select a nearby row and replace the component's clipboard text.
+        if (event.getType() == MouseEvent.CLICK && event.getButton() == 0
+                && interactionHit != null
+                && ChatCopyController.hasClickEvent(interactionHit.component)) {
+            nfrUi$selecting = false;
+            return;
+        }
         if (!EnhancedChatFeatures.copySelection()) return;
         if (event.getType() == MouseEvent.CLICK && event.getButton() == 1) {
             if (nfrUi$selection.hasSelection()) {

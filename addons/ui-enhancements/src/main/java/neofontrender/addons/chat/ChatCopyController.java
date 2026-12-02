@@ -106,6 +106,15 @@ public final class ChatCopyController {
         Hit hit = hit(chat, button != 0 || !pressed && dragging);
 
         if (button == 0 && pressed) {
+            // A chat component with a click event owns the click (for example CRT's
+            // "Click to copy" item output).  Starting our drag selection as well makes
+            // the subsequent mouse movement select whatever row happens to be under the
+            // pointer, and the release event can then overwrite the component's clipboard
+            // value.  Let the component handler receive the complete click gesture.
+            if (hasClickEventAt(chat)) {
+                dragging = false;
+                return;
+            }
             if (hit == null) return;
             ChatContextMenu.INSTANCE.close();
             selectedHistoryText = "";
@@ -204,6 +213,15 @@ public final class ChatCopyController {
             return clean == null ? "" : clean;
         }
         return EnhancedChatFeatures.ampersandFormatting() ? value.replace('\u00A7', '&') : value;
+    }
+
+    /** Returns whether a rendered component has an action that must receive the mouse click. */
+    public static boolean hasClickEvent(ITextComponent component) {
+        return component != null && component.getStyle().getClickEvent() != null;
+    }
+
+    private static boolean hasClickEventAt(GuiNewChat chat) {
+        return hasClickEvent(chat.getChatComponent(Mouse.getX(), Mouse.getY()));
     }
 
     static void copyPlainToClipboard(String value) {
