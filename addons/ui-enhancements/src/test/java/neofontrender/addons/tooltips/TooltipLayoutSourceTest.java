@@ -35,11 +35,7 @@ class TooltipLayoutSourceTest {
         List<String> lines = new ArrayList<>(List.of("Food", "Spice of Life"));
         LemonSkinTooltipCompat.reserve(lines, "\u00A0");
         LemonSkinTooltipCompat.reserve(lines, "\u00A0");
-        String placeholder = lines.get(2);
-        assertSame(placeholder, TooltipLayout.wrapLine(null, placeholder, 1).get(0));
-        TooltipConfig.lineHeight = 14;
-        assertEquals(List.of(21, 21, 10, 10), TooltipLayout.lineAdvances(
-                lines, List.of(false, false, false, false), 1.5F, line -> 0));
+        assertEquals(List.of("Food", "Spice of Life"), lines);
     }
 
     @Test

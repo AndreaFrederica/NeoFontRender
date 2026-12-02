@@ -10,7 +10,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 
 /** Optional, reflection-only bridge to AppleCore's public API. */
-final class AppleCoreCompat {
+public final class AppleCoreCompat {
     private static boolean attempted;
     private static Field accessorField;
     private static Method getMaxHunger;
@@ -39,7 +39,7 @@ final class AppleCoreCompat {
     }
 
     /** Returns both dynamic AppleCore food values, or null when the stack is not food. */
-    static FoodValue foodValue(ItemStack stack, EntityPlayer player) {
+    public static FoodValue foodValue(ItemStack stack, EntityPlayer player) {
         ensure();
         if (accessorField == null || stack == null || stack.isEmpty()) return null;
         try {
@@ -93,9 +93,9 @@ final class AppleCoreCompat {
         }
     }
 
-    static final class FoodValue {
-        final float hunger;
-        final float saturationModifier;
+    public static final class FoodValue {
+        public final float hunger;
+        public final float saturationModifier;
 
         private FoodValue(float hunger, float saturationModifier) {
             this.hunger = hunger;

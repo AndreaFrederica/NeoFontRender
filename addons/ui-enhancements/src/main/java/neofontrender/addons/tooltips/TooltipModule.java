@@ -59,6 +59,7 @@ public final class TooltipModule implements UiEnhancementModule {
         MinecraftForge.EVENT_BUS.register(new ItemZoomOverlay());
         MinecraftForge.EVENT_BUS.register(new AdvancedTooltipHandler());
         MinecraftForge.EVENT_BUS.register(new DurabilityTooltipHandler());
+        MinecraftForge.EVENT_BUS.register(new FoodTooltipHandler());
         MinecraftForge.EVENT_BUS.register(new RpgHudLiteTooltipCompat());
         MinecraftForge.EVENT_BUS.register(new ModernTooltipHandler());
     }

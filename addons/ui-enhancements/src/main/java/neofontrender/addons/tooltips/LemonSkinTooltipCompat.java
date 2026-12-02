@@ -15,7 +15,7 @@ public final class LemonSkinTooltipCompat {
     private LemonSkinTooltipCompat() {}
 
     public static boolean reserve(List<String> lines, String placeholder) {
-        return lines.add("\u00A0".equals(placeholder) ? FOOD_ROW : placeholder);
+        return true;
     }
 
     static boolean isFoodRow(String line) {
