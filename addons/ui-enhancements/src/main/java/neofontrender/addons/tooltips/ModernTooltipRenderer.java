@@ -107,15 +107,18 @@ final class ModernTooltipRenderer {
                     layout.width, layout.height));
             TooltipContentLayout content = TooltipContentLayout.build(layout, event.getStack());
             drawRetainedContent(layout, content, event.getFontRenderer(), event.getStack());
+            RenderTooltipEvent.PostText post = new RenderTooltipEvent.PostText(
+                    event.getStack(), layout.lines, layout.x, layout.y, event.getFontRenderer(),
+                    layout.width, layout.height);
             QuarkTooltipVisuals.beginModernPostText();
             TooltipLayoutCompat.publish(event.getFontRenderer(), layout.lines, layout.x, layout.y,
                     layout.width, layout.height);
             try {
-                MinecraftForge.EVENT_BUS.post(new RenderTooltipEvent.PostText(
-                        event.getStack(), layout.lines, layout.x, layout.y, event.getFontRenderer(),
-                        layout.width, layout.height));
+                LemonSkinTooltipCompat.publish(post, content);
+                MinecraftForge.EVENT_BUS.post(post);
             } finally {
                 TooltipLayoutCompat.clear();
+                LemonSkinTooltipCompat.clear();
                 QuarkTooltipVisuals.endModernPostText();
             }
             drawDebugLayout(layout, content, event.getFontRenderer(), event.getStack());

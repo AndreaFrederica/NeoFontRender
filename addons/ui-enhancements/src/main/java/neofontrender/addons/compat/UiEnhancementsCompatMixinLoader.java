@@ -25,6 +25,8 @@ public final class UiEnhancementsCompatMixinLoader implements ILateMixinLoader {
             "mixins.neofontrender_ui_enhancements_obscure_tooltips.json";
     static final String QUARK_CONFIG =
             "mixins.neofontrender_ui_enhancements_quark.json";
+    static final String LEMONSKIN_CONFIG =
+            "mixins.neofontrender_ui_enhancements_lemonskin.json";
     static final String SHOULDER_SURFING_CONFIG =
             "mixins.neofontrender_ui_enhancements_shouldersurfing.json";
     static final String SHOULDER_SURFING_TCONSTRUCT_CONFIG =
@@ -207,7 +209,8 @@ public final class UiEnhancementsCompatMixinLoader implements ILateMixinLoader {
 
     @Override
     public List<String> getMixinConfigs() {
-        return Arrays.asList(PREGEN_CONFIG, HEI_CONFIG, OBSCURE_TOOLTIPS_CONFIG, LEGENDARY_TOOLTIPS_CONFIG, QUARK_CONFIG,
+        return Arrays.asList(PREGEN_CONFIG, HEI_CONFIG, OBSCURE_TOOLTIPS_CONFIG, LEGENDARY_TOOLTIPS_CONFIG,
+                QUARK_CONFIG, LEMONSKIN_CONFIG,
                 SHOULDER_SURFING_CONFIG, SHOULDER_SURFING_TCONSTRUCT_CONFIG,
                 SHOULDER_SURFING_MATTER_OVERDRIVE_CONFIG, BETTER_COMBAT_CONFIG,
                 THAUMCRAFT_CONFIG, CLEANROOM_COMMAND_SUGGESTIONS_CONFIG,
@@ -240,6 +243,10 @@ public final class UiEnhancementsCompatMixinLoader implements ILateMixinLoader {
         if (QUARK_CONFIG.equals(config)) {
             return context.isModPresent("quark")
                     && classResourcePresent("vazkii/quark/client/feature/MapTooltip.class");
+        }
+        if (LEMONSKIN_CONFIG.equals(config)) {
+            return context.isModPresent("lemonskin")
+                    && classResourcePresent("ua/myxazaur/lemonskin/client/TooltipOverlayHandler.class");
         }
         if (SHOULDER_SURFING_CONFIG.equals(config)) {
             return context.isModPresent("shouldersurfing")
