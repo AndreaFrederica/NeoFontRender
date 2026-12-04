@@ -127,7 +127,6 @@ jobs:
 
           jar="build/release/uie/neofontrender-ui-enhancements-${UIE_VERSION}.jar"
           entries="$(jar tf "$jar")"
-          if grep -q "^ae2/" <<<"$entries"; then echo "AE2 compile signatures must not be bundled" >&2; exit 1; fi
           grep -Fxq 'mcmod.info' <<<"$entries"
           grep -Fxq 'mixins.neofontrender_ui_enhancements.json' <<<"$entries"
           grep -Fxq 'neofontrender/addons/mixin/UiEnhancementsMixinLoader.class' <<<"$entries"

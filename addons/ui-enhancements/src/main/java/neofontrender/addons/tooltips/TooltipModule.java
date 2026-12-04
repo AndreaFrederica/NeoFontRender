@@ -13,7 +13,6 @@ import neofontrender.addons.ui.NfrUiEnhancements;
 import neofontrender.addons.build.UiBuildFeatures;
 import neofontrender.addons.ui.UiEnhancementModule;
 import neofontrender.api.client.settings.NfrSettingsPageRegistry;
-import net.minecraftforge.fml.common.Loader;
 import org.apache.logging.log4j.Logger;
 import neofontrender.addons.notifications.CompatibilityNotificationPrompt;
 import neofontrender.addons.notifications.CompatibilityNotificationsSettingsPage;
@@ -49,9 +48,6 @@ public final class TooltipModule implements UiEnhancementModule {
         NfrSettingsPageRegistry.register(new CompatibilityNotificationsSettingsPage());
         neofontrender.api.client.tooltip.NfrTooltipApi.registerDocumentFinalizer(
                 DurabilityTooltipHandler::finalizeDocument);
-        // The public API has no AE2 dependency. Install the optional AE2 source
-        // only when that mod is present; all other visual sources remain usable.
-        if (Loader.isModLoaded("ae2")) NfrAe2TooltipApi.register();
         neofontrender.api.client.tooltip.NfrTooltipApi.registerDocumentFinalizer(
                 ModNameTooltipHandler::finalizeDocument);
         neofontrender.api.client.tooltip.NfrTooltipApi.registerDocumentProvider(
