@@ -12,7 +12,7 @@ final class ModernTooltipHandler {
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void onTooltip(RenderTooltipEvent.Pre event) {
-        // AE2 native backend owns this event; prevent UIE from consuming it or re-entering.
+        // The native backend owns this event; prevent UIE from consuming it or re-entering.
         if (neofontrender.api.client.tooltip.NfrTooltipApi.isNativeBypass()) return;
         if (!TooltipConfig.enabled || !Arc3DRuntimeSupport.isAvailable() || event.isCanceled()) return;
         if (ObscureTooltipCompat.shouldYieldToObscure()) return;

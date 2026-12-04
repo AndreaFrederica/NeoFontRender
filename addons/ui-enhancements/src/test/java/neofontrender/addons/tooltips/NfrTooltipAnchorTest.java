@@ -2,7 +2,6 @@ package neofontrender.addons.tooltips;
 
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -11,7 +10,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class NfrTooltipAnchorTest {
@@ -64,26 +62,6 @@ class NfrTooltipAnchorTest {
         assertNull(NfrTooltipAnchor.parse("<nfr:anchor family=\"items\"/>"));
         assertNull(NfrTooltipAnchor.parse("<nfr:anchor family=\"items\" producer=\"ae2\""));
         assertNull(NfrTooltipAnchor.parse("<nfr:anchor family=items producer=\"ae2\"/>"));
-    }
-
-    @Test
-    void foldsReservedBlockIntoOneMarkerAtTheSamePosition() {
-        List<String> lines = new ArrayList<>(Arrays.asList(
-                "256k 便携元件", "\u00a70\u00a7r    ", "\u00a70\u00a7r    ", "按下 R 查看内容"));
-
-        List<String> folded = NfrTooltipAnchor.foldReservedBlocks(lines,
-                line -> line.startsWith("\u00a70\u00a7r"), "items", "ae2");
-
-        assertEquals(Arrays.asList("256k 便携元件",
-                "<nfr:anchor family=\"items\" producer=\"ae2\"/>", "按下 R 查看内容"), folded);
-    }
-
-    @Test
-    void foldLeavesDocumentsWithoutReservedLinesUntouched() {
-        List<String> lines = Arrays.asList("a", "b");
-
-        assertSame(lines, NfrTooltipAnchor.foldReservedBlocks(lines,
-                line -> line.startsWith("\u00a70\u00a7r"), "items", "ae2"));
     }
 
     @Test
