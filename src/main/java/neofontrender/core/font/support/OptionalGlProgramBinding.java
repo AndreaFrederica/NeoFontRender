@@ -29,11 +29,6 @@ public final class OptionalGlProgramBinding {
     private OptionalGlProgramBinding() {
     }
 
-    /** Reads the bound program before a temporary NFR shader replaces it. */
-    public static int currentProgram() {
-        return GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
-    }
-
     public static void useProgram(int program) {
         Method method = resolve();
         if (method != null) {
@@ -48,6 +43,7 @@ public final class OptionalGlProgramBinding {
         GL20.glUseProgram(program);
     }
 
+    /** Reads the tracked program before a temporary NFR shader replaces it. */
     public static int currentProgram() {
         resolve();
         Method method = getTrackedProgram;
