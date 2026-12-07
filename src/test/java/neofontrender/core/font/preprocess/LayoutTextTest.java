@@ -79,6 +79,38 @@ class LayoutTextTest {
         assertEquals("常", layout.formattedDisplay(1, "常"));
     }
 
+    @Test
+    void overlappingStylesKeepFirstMatchPrecedenceAndRestoreGaps() {
+        StructuredText text = new StructuredText("ABCDE", "ABCDE", java.util.List.of(
+            new neofontrender.text.StyledSpan(1, 3, neofontrender.text.TextStyle.DEFAULT.withBold(true)),
+            new neofontrender.text.StyledSpan(0, 4, neofontrender.text.TextStyle.DEFAULT.withItalic(true))),
+            java.util.List.of(), java.util.List.of(), ENGINE.parse("ABCDE").sourceMap());
+        LayoutText layout = LayoutText.fromStructured(text);
+        assertTrue(layout.stateAt(0).italic());
+        assertTrue(layout.stateAt(1).bold());
+        assertFalse(layout.stateAt(1).italic());
+        assertTrue(layout.stateAt(3).italic());
+        assertFalse(layout.hasDrawState(4));
+        assertFalse(layout.hasDrawState(5));
+        StructuredText restored = ENGINE.parse(layout.formattedRange(0, 5));
+        for (int index = 0; index < 5; index++) assertEquals(text.styleAt(index), restored.styleAt(index));
+    }
+
+    @Test
+    void styleBoundaryInsideASurrogatePairTakesEffectAtTheNextCodepoint() {
+        StructuredText parsed = ENGINE.parse("\uD83D\uDE00AB");
+        StructuredText text = new StructuredText(parsed.sourceText(), parsed.plainText(), java.util.List.of(
+                new neofontrender.text.StyledSpan(1, 3, neofontrender.text.TextStyle.DEFAULT.withBold(true))),
+                java.util.List.of(), java.util.List.of(), parsed.sourceMap());
+        LayoutText layout = LayoutText.fromStructured(text);
+        assertFalse(layout.stateAt(0).bold());
+        assertFalse(layout.stateAt(1).bold());
+        assertTrue(layout.stateAt(2).bold());
+        assertFalse(layout.stateAt(3).bold());
+        assertFalse(layout.stateAt(4).bold());
+        assertEquals(text.plainText(), ENGINE.parse(layout.formattedRange(0, 4)).plainText());
+    }
+
     private static String tinkersRgb(int red, int green, int blue) {
         return new String(new char[]{
                 (char) (TinkersAntiqueSyntaxProvider.MARKER_START + red),

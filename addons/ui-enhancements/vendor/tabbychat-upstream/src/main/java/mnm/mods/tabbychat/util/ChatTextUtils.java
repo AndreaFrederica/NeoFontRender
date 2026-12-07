@@ -4,6 +4,15 @@ import com.google.common.collect.Lists;
 import mnm.mods.tabbychat.ChatMessage;
 import mnm.mods.tabbychat.TabbyChat;
 import mnm.mods.tabbychat.api.Message;
+import neofontrender.addons.chat.ChatHeadResolver;
+import neofontrender.addons.chat.ChatItemIconRenderer;
+import neofontrender.addons.chat.ChatMessageMetadata;
+import neofontrender.addons.chat.ChatMessageMetadataRegistry;
+import neofontrender.addons.chat.ChatMessageWrapCache;
+import neofontrender.addons.chat.ChatSource;
+import neofontrender.addons.cjk.CjkTypographyRenderer;
+import neofontrender.api.text.animation.TextAnimationApi;
+import neofontrender.api.text.paragraph.TextParagraphProvider;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.GuiUtilRenderComponents;
@@ -12,16 +21,11 @@ import net.minecraft.util.text.TextComponentString;
 import net.minecraft.util.text.TextComponentTranslation;
 import net.minecraft.util.text.TextFormatting;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
 import java.util.UUID;
-import neofontrender.addons.chat.ChatHeadResolver;
-import neofontrender.addons.chat.ChatItemIconRenderer;
-import neofontrender.addons.chat.ChatMessageMetadata;
-import neofontrender.addons.chat.ChatMessageMetadataRegistry;
-import neofontrender.addons.chat.ChatSource;
-import neofontrender.addons.cjk.CjkTypographyRenderer;
-import neofontrender.api.text.paragraph.TextParagraphProvider;
 
 public class ChatTextUtils {
 
@@ -40,56 +44,55 @@ public class ChatTextUtils {
     }
 
     public static List<Message> split(List<Message> list, int width, boolean privateView) {
-        if (width <= 8) // ignore, characters are larger than width
-            return Lists.newArrayList(list);
-        // prevent concurrent modification caused by chat thread
-        synchronized (list) {
-            List<Message> result = Lists.newArrayList();
-            Iterator<Message> iter = list.iterator();
-            // Cap the wrapped line cache so scrolling can reach far back into history
-            // without pathological rebuild cost on every new message.
-            while (iter.hasNext() && result.size() <= 4096) {
-                Message line = iter.next();
-                ChatMessageMetadata metadata = line instanceof ChatMessage
-                        ? ((ChatMessage) line).nfrUi$getMessageMetadata() : null;
-                ITextComponent display = line.getMessageWithOptionalTimestamp();
-                if (privateView && metadata != null && metadata.source == ChatSource.PRIVATE) {
-                    ITextComponent body = findPrivateBody(line.getMessage());
-                    if (body == null && !metadata.privateBody.isEmpty()) {
-                        body = new TextComponentString(metadata.privateBody);
-                    }
-                    if (body != null && line.getDate() != null
-                            && TabbyChat.getInstance().settings.general.timestampChat.get()) {
-                        body = new TextComponentString(
-                                TabbyChat.getInstance().settings.general.timestampColor.get()
-                                + TabbyChat.getInstance().settings.general.timestampStyle.get().format(line.getDate())
-                                + TextFormatting.RESET + " ").appendSibling(body);
-                    }
-                    if (body != null) display = body;
-                }
-                List<ITextComponent> chatlist = split(display, width);
-                UUID senderId = line instanceof ChatMessage
-                        ? ((ChatMessage) line).nfrUi$getSenderId() : ChatHeadResolver.detect(line.getMessage());
-                ChatMessage sourceMessage = line instanceof ChatMessage ? (ChatMessage) line : null;
-                for (int i = chatlist.size() - 1; i >= 0; i--) {
-                    ITextComponent chat = chatlist.get(i);
-                    ChatMessageMetadata fragmentMetadata = metadata;
-                    if (privateView && metadata != null && !metadata.outgoing
-                            && isOutgoingPrivate(line.getMessage())) {
-                        fragmentMetadata = new ChatMessageMetadata(metadata.timestamp,
-                                metadata.source, metadata.playerName, metadata.playerId,
-                                metadata.privatePeer, true, display.getUnformattedText());
-                    }
-                    ChatMessageMetadataRegistry.put(chat, fragmentMetadata);
-                    long animationInstanceId = sourceMessage == null
-                            ? neofontrender.api.text.animation.TextAnimationApi.createInstanceId()
-                            : sourceMessage.nfrUi$getFragmentAnimationInstanceId(i);
-                    result.add(new ChatMessage(line.getCounter(), chat, line.getID(), false,
-                            senderId, i == 0, animationInstanceId));
-                }
+        if (width <= 8) return Lists.newArrayList(list);
+        return new ChatMessageWrapCache<Message, Message>().update(list, 4096,
+            message -> splitMessage(message, width, privateView));
+    }
+
+    /**
+     * Wraps one source message, preserving metadata and fragment animation identity.
+     */
+    public static List<Message> splitMessage(Message line, int width, boolean privateView) {
+        if (width <= 8) return Collections.singletonList(line);
+        List<Message> result = new ArrayList<>();
+        ChatMessageMetadata metadata = line instanceof ChatMessage
+            ? ((ChatMessage) line).nfrUi$getMessageMetadata() : null;
+        ITextComponent display = line.getMessageWithOptionalTimestamp();
+        if (privateView && metadata != null && metadata.source == ChatSource.PRIVATE) {
+            ITextComponent body = findPrivateBody(line.getMessage());
+            if (body == null && !metadata.privateBody.isEmpty()) {
+                body = new TextComponentString(metadata.privateBody);
             }
-            return result;
+            if (body != null && line.getDate() != null
+                && TabbyChat.getInstance().settings.general.timestampChat.get()) {
+                body = new TextComponentString(
+                    TabbyChat.getInstance().settings.general.timestampColor.get()
+                        + TabbyChat.getInstance().settings.general.timestampStyle.get().format(line.getDate())
+                        + TextFormatting.RESET + " ").appendSibling(body);
+            }
+            if (body != null) display = body;
         }
+        List<ITextComponent> chatlist = split(display, width);
+        UUID senderId = line instanceof ChatMessage
+            ? ((ChatMessage) line).nfrUi$getSenderId() : ChatHeadResolver.detect(line.getMessage());
+        ChatMessage sourceMessage = line instanceof ChatMessage ? (ChatMessage) line : null;
+        for (int i = chatlist.size() - 1; i >= 0; i--) {
+            ITextComponent chat = chatlist.get(i);
+            ChatMessageMetadata fragmentMetadata = metadata;
+            if (privateView && metadata != null && !metadata.outgoing
+                && isOutgoingPrivate(line.getMessage())) {
+                fragmentMetadata = new ChatMessageMetadata(metadata.timestamp,
+                    metadata.source, metadata.playerName, metadata.playerId,
+                    metadata.privatePeer, true, display.getUnformattedText());
+            }
+            ChatMessageMetadataRegistry.put(chat, fragmentMetadata);
+            long animationInstanceId = sourceMessage == null
+                ? TextAnimationApi.createInstanceId()
+                : sourceMessage.nfrUi$getFragmentAnimationInstanceId(i);
+            result.add(new ChatMessage(line.getCounter(), chat, line.getID(), false,
+                senderId, i == 0, animationInstanceId));
+        }
+        return result;
     }
 
     private static ITextComponent findPrivateBody(ITextComponent component) {

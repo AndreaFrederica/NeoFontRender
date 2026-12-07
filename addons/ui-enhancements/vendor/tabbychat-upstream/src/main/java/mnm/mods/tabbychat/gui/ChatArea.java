@@ -3,10 +3,10 @@ package mnm.mods.tabbychat.gui;
 import com.google.common.collect.Lists;
 import com.google.common.eventbus.Subscribe;
 import mnm.mods.tabbychat.ChatChannel;
+import mnm.mods.tabbychat.ChatMessage;
 import mnm.mods.tabbychat.TabbyChat;
 import mnm.mods.tabbychat.api.Message;
 import mnm.mods.tabbychat.api.gui.ReceivedChat;
-import mnm.mods.tabbychat.core.GuiNewChatTC;
 import mnm.mods.tabbychat.util.ChatTextUtils;
 import mnm.mods.tabbychat.util.ChatVisibility;
 import mnm.mods.util.Color;
@@ -15,6 +15,33 @@ import mnm.mods.util.TexturedModal;
 import mnm.mods.util.gui.GuiComponent;
 import mnm.mods.util.gui.events.GuiMouseEvent;
 import mnm.mods.util.gui.events.GuiMouseEvent.MouseEvent;
+import neofontrender.addons.chat.ChatAnimationController;
+import neofontrender.addons.chat.ChatContextMenu;
+import neofontrender.addons.chat.ChatCopyController;
+import neofontrender.addons.chat.ChatFadeMath;
+import neofontrender.addons.chat.ChatHeadRenderer;
+import neofontrender.addons.chat.ChatHudWindowController;
+import neofontrender.addons.chat.ChatInlineImageInteraction;
+import neofontrender.addons.chat.ChatItemIconRenderer;
+import neofontrender.addons.chat.ChatMessageMetadata;
+import neofontrender.addons.chat.ChatMessageWrapCache;
+import neofontrender.addons.chat.ChatPixelScrollLayout;
+import neofontrender.addons.chat.ChatPlayerLinks;
+import neofontrender.addons.chat.ChatSelectionModel;
+import neofontrender.addons.chat.ChatSource;
+import neofontrender.addons.chat.ChatStyleConfig;
+import neofontrender.addons.chat.ChatStyleRenderer;
+import neofontrender.addons.chat.EnhancedChatFeatures;
+import neofontrender.addons.cjk.ChatTypographyRenderer;
+import neofontrender.addons.inline.StructuredInlineContentAdapter;
+import neofontrender.addons.scrolling.SmoothScrollConfigAccess;
+import neofontrender.addons.scrolling.SmoothScrollController;
+import neofontrender.api.text.animation.TextAnimationApi;
+import neofontrender.api.text.animation.TextAnimationScope;
+import neofontrender.api.text.route.TextInlineBounds;
+import neofontrender.api.text.route.TextRenderRouteApi;
+import neofontrender.api.text.route.TextRenderRouteLayout;
+import neofontrender.core.font.pipeline.StructuredTextRuntime;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.GuiUtilRenderComponents;
@@ -24,42 +51,14 @@ import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.text.ITextComponent;
 import net.minecraft.util.text.TextComponentString;
 import org.lwjgl.BufferUtils;
-import org.lwjgl.opengl.GL11;
-import java.nio.IntBuffer;
-import neofontrender.addons.scrolling.SmoothScrollConfigAccess;
-import neofontrender.addons.scrolling.SmoothScrollController;
-import neofontrender.addons.chat.ChatStyleConfig;
-import neofontrender.addons.chat.ChatStyleRenderer;
-import neofontrender.addons.chat.ChatAnimationController;
-import neofontrender.addons.chat.ChatHudWindowController;
-import neofontrender.addons.chat.ChatFadeMath;
-import neofontrender.addons.chat.ChatCopyController;
-import neofontrender.addons.chat.ChatContextMenu;
-import neofontrender.addons.chat.ChatHeadRenderer;
-import neofontrender.addons.chat.ChatItemIconRenderer;
-import neofontrender.addons.chat.ChatInlineImageInteraction;
-import neofontrender.addons.chat.ChatMessageMetadata;
-import neofontrender.addons.chat.ChatPlayerLinks;
-import neofontrender.addons.chat.ChatPixelScrollLayout;
-import neofontrender.addons.chat.ChatSelectionModel;
-import neofontrender.addons.chat.ChatSource;
-import neofontrender.addons.chat.EnhancedChatFeatures;
-import neofontrender.api.text.route.TextInlineBounds;
-import neofontrender.api.text.route.TextRenderRouteApi;
-import neofontrender.api.text.route.TextRenderRouteLayout;
-import neofontrender.api.text.animation.TextAnimationApi;
-import neofontrender.api.text.animation.TextAnimationScope;
-import neofontrender.addons.inline.StructuredInlineContentAdapter;
-import neofontrender.addons.cjk.ChatTypographyRenderer;
-import mnm.mods.tabbychat.ChatMessage;
 import org.lwjgl.input.Mouse;
+import org.lwjgl.opengl.GL11;
 
 import java.awt.Dimension;
 import java.awt.Point;
 import java.awt.Rectangle;
+import java.nio.IntBuffer;
 import java.util.IdentityHashMap;
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -89,8 +88,13 @@ public class ChatArea extends GuiComponent implements ReceivedChat {
     private int nfrUi$fontHeight = -1;
     private Object nfrUi$fontRenderer;
     private long nfrUi$layoutGeneration = -1L;
-    /** Source-message identity snapshot used to avoid rewrapping unchanged history. */
-    private List<Message> nfrUi$sourceSnapshot = Collections.emptyList();
+    private final ChatMessageWrapCache<Message, Message> nfrUi$wrappedMessages = new ChatMessageWrapCache<>();
+    private long nfrUi$splitGeneration = Long.MIN_VALUE;
+    private long nfrUi$splitSyntaxGeneration = Long.MIN_VALUE;
+    private Object nfrUi$splitFont;
+    private int nfrUi$splitFontHeight = -1;
+    private int nfrUi$splitFeatureMask = -1;
+    private boolean nfrUi$layoutPrivate;
 
     public ChatArea() {
         this.setMinimumSize(new Dimension(300, 160));
@@ -420,6 +424,15 @@ public class ChatArea extends GuiComponent implements ReceivedChat {
     }
 
     public void markDirty() {
+        nfrUi$wrappedMessages.clear();
+        nfrUi$rowCache.clear();
+        markMessagesDirty();
+    }
+
+    /**
+     * Message objects are complete before insertion; edits replace the affected object.
+     */
+    public void markMessagesDirty() {
         this.dirty = true;
         this.nfrUi$layoutDirty = true;
     }
@@ -448,7 +461,15 @@ public class ChatArea extends GuiComponent implements ReceivedChat {
         boolean privateView = isPrivateView();
         int width = chatTextWidth(privateView);
         boolean widthChanged = width != nfrUi$splitWidth || privateView != nfrUi$splitPrivate;
-        if (channel != null && (dirty || widthChanged)) {
+        long generation = TextRenderRouteApi.revision();
+        long syntaxGeneration = StructuredTextRuntime.revision();
+        int featureMask = nfrUi$featureMask();
+        boolean contextChanged = widthChanged || generation != nfrUi$splitGeneration
+            || syntaxGeneration != nfrUi$splitSyntaxGeneration
+            || mc.fontRenderer != nfrUi$splitFont
+            || mc.fontRenderer.FONT_HEIGHT != nfrUi$splitFontHeight
+            || featureMask != nfrUi$splitFeatureMask;
+        if (channel != null && (dirty || contextChanged)) {
             if (widthChanged && nfrUi$isResizeDragging() && !nfrUi$allowResizeReflow
                     && nfrUi$splitWidth != Integer.MIN_VALUE) {
                 // Keep the last valid wrapping while the pointer is moving. The draw pass
@@ -456,40 +477,21 @@ public class ChatArea extends GuiComponent implements ReceivedChat {
                 ensureLayoutCache();
                 return this.messages;
             }
-            this.dirty = false;
+            if (contextChanged) nfrUi$wrappedMessages.clear();
+            this.messages = nfrUi$wrappedMessages.update(channel.getMessages(), 4096,
+                message -> ChatTextUtils.splitMessage(message, width, privateView));
             this.nfrUi$splitWidth = width;
             this.nfrUi$splitPrivate = privateView;
-            List<Message> source = channel.getMessages();
-            List<Message> incremental = nfrUi$incrementalSplit(source, width, privateView);
-            this.messages = incremental != null
-                    ? incremental : ChatTextUtils.split(source, width, privateView);
-            this.nfrUi$sourceSnapshot = new ArrayList<>(source);
+            this.nfrUi$splitGeneration = generation;
+            this.nfrUi$splitSyntaxGeneration = syntaxGeneration;
+            this.nfrUi$splitFont = mc.fontRenderer;
+            this.nfrUi$splitFontHeight = mc.fontRenderer.FONT_HEIGHT;
+            this.nfrUi$splitFeatureMask = featureMask;
+            this.dirty = false;
             this.nfrUi$layoutDirty = true;
         }
         ensureLayoutCache();
         return this.messages;
-    }
-
-    /** Returns a wrapped-list update when the source history only gained a prefix. */
-    private List<Message> nfrUi$incrementalSplit(List<Message> source, int width,
-                                                   boolean privateView) {
-        if (nfrUi$sourceSnapshot.isEmpty() || source.size() < nfrUi$sourceSnapshot.size()) return null;
-        int added = source.size() - nfrUi$sourceSnapshot.size();
-        for (int index = 0; index < nfrUi$sourceSnapshot.size(); index++) {
-            if (source.get(index + added) != nfrUi$sourceSnapshot.get(index)) return null;
-        }
-        // A dirty flag with no source growth can represent settings or timestamp changes.
-        if (added == 0) return null;
-        List<Message> prefix = ChatTextUtils.split(
-                new ArrayList<>(source.subList(0, added)), width, privateView);
-        if (prefix.isEmpty()) return this.messages;
-        List<Message> result = new ArrayList<>(prefix.size() + this.messages.size());
-        result.addAll(prefix);
-        result.addAll(this.messages);
-        if (result.size() > 4096) {
-            return new ArrayList<>(result.subList(0, 4096));
-        }
-        return result;
     }
 
     private int chatTextWidth(boolean privateView) {
@@ -499,10 +501,14 @@ public class ChatArea extends GuiComponent implements ReceivedChat {
                 : Math.max(16, width - 6 - ChatHeadRenderer.textOffset());
     }
 
-    private void ensureLayoutCache() {
-        int featureMask = (EnhancedChatFeatures.goslingImageGlyphs() ? 1 : 0)
+    private int nfrUi$featureMask() {
+        return (EnhancedChatFeatures.goslingImageGlyphs() ? 1 : 0)
                 | (EnhancedChatFeatures.externalImageGlyphs() ? 2 : 0)
                 | (EnhancedChatFeatures.localImageGlyphs() ? 4 : 0);
+    }
+
+    private void ensureLayoutCache() {
+        int featureMask = nfrUi$featureMask();
         long generation = TextRenderRouteApi.revision();
         if (!nfrUi$layoutDirty && nfrUi$pixelIndex != null
                 && nfrUi$layoutFeatureMask == featureMask
@@ -512,8 +518,13 @@ public class ChatArea extends GuiComponent implements ReceivedChat {
 
         Map<Message, CachedRow> rows = new IdentityHashMap<>();
         boolean privateView = isPrivateView();
+        boolean reuse = nfrUi$layoutFeatureMask == featureMask
+            && nfrUi$layoutGeneration == generation && nfrUi$layoutPrivate == privateView
+            && nfrUi$fontRenderer == mc.fontRenderer
+            && nfrUi$fontHeight == mc.fontRenderer.FONT_HEIGHT;
         ChatPixelScrollLayout.Index pixels = ChatPixelScrollLayout.index(messages, line -> {
-            CachedRow row = measureRow(line, privateView);
+            CachedRow row = reuse ? nfrUi$rowCache.get(line) : null;
+            if (row == null) row = measureRow(line, privateView);
             rows.put(line, row);
             return row.height;
         });
@@ -523,6 +534,7 @@ public class ChatArea extends GuiComponent implements ReceivedChat {
         nfrUi$layoutGeneration = generation;
         nfrUi$fontRenderer = mc.fontRenderer;
         nfrUi$fontHeight = mc.fontRenderer.FONT_HEIGHT;
+        nfrUi$layoutPrivate = privateView;
         nfrUi$layoutDirty = false;
     }
 

@@ -10,11 +10,11 @@ import mnm.mods.tabbychat.gui.ChatArea;
 import mnm.mods.tabbychat.gui.settings.GuiSettingsChannel;
 import mnm.mods.tabbychat.util.ChannelPatterns;
 import mnm.mods.tabbychat.util.ChatTextUtils;
+import neofontrender.addons.chat.ChatMessageMetadataRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.StringUtils;
 import net.minecraft.util.text.ITextComponent;
 import net.minecraftforge.common.MinecraftForge;
-import neofontrender.addons.chat.ChatMessageMetadataRegistry;
 
 import java.util.Collections;
 import java.util.Iterator;
@@ -233,7 +233,7 @@ public class ChatChannel implements Channel {
 
     private void dirty() {
         if (this.getStatus() == ChannelStatus.ACTIVE)
-            getManager().getChatBox().getChatArea().markDirty();
+            getManager().getChatBox().getChatArea().markMessagesDirty();
     }
 
     private static ChatManager getManager() {

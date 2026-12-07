@@ -1,16 +1,21 @@
 package neofontrender.core.font.linebreak;
 
-import net.minecraft.client.gui.FontRenderer;
-import net.minecraft.util.text.TextComponentString;
 import neofontrender.api.text.StructuredTextApi;
 import neofontrender.api.text.StructuredTextRegistration;
 import neofontrender.core.font.pipeline.LayoutText;
+import neofontrender.core.font.pipeline.StructuredTextRuntime;
 import neofontrender.core.font.pipeline.builtin.HexChatStructuredMiddleware;
 import neofontrender.core.font.pipeline.builtin.TinkersAntiqueSyntaxProvider;
 import neofontrender.text.StructuredText;
 import neofontrender.text.TextStyle;
 import neofontrender.text.pipeline.StructuredTextMiddleware;
 import neofontrender.text.pipeline.TextPipelinePlugin;
+import net.minecraft.client.gui.FontRenderer;
+import net.minecraft.util.text.ITextComponent;
+import net.minecraft.util.text.TextComponentString;
+import net.minecraft.util.text.TextFormatting;
+import net.minecraft.util.text.event.ClickEvent;
+import net.minecraft.util.text.event.HoverEvent;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,7 +26,10 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class FormattedColorWrappingTest {
     private StructuredTextRegistration hex;
@@ -96,6 +104,58 @@ class FormattedColorWrappingTest {
         assertNull(FormattedColorWrapping.wrap(font, "literal #12ZZ34", 20));
     }
 
+    @Test
+    void longLiteralHashesAreMeasuredInRowSizedSlicesAndKeepLinkEvents() throws Exception {
+        Field field = Unsafe.class.getDeclaredField("theUnsafe");
+        field.setAccessible(true);
+        CountingFont counting = (CountingFont) ((Unsafe) field.get(null)).allocateInstance(CountingFont.class);
+        String record = "full_frame(@12815,{Top,Object[#11],Top,Object[#11]})\n";
+        TextComponentString source = new TextComponentString(record.repeat(512));
+        ClickEvent click = new ClickEvent(ClickEvent.Action.OPEN_URL, "https://example.test/download");
+        HoverEvent hover = new HoverEvent(HoverEvent.Action.SHOW_TEXT, new TextComponentString("download"));
+        source.getStyle().setBold(true).setColor(TextFormatting.RED)
+              .setClickEvent(click).setHoverEvent(hover).setInsertion("original");
+        List<ITextComponent> lines = CjkComponentLineWrapper.wrap(source, 280, counting, false, true);
+        List<String> formattedLines = new ArrayList<>(lines.size());
+        for (ITextComponent line : lines) formattedLines.add(line.getFormattedText());
+        assertPreserved(source.getFormattedText(), formattedLines);
+        for (ITextComponent line : lines)
+            for (ITextComponent part : line.getSiblings()) {
+                assertEquals(click, part.getStyle().getClickEvent());
+                assertEquals(hover, part.getStyle().getHoverEvent());
+                assertEquals("original", part.getStyle().getInsertion());
+            }
+        // Exponential probes stop at the first overflowing row-sized candidate.
+        assertTrue(counting.maximumVisibleCandidate <= 2 * (280 / 5) + 1,
+            "A measurement scanned the remaining paragraph instead of this row");
+        assertTrue(counting.maximumRawCandidate <= 2 * counting.maximumVisibleCandidate + 16,
+            "Legacy formatting prefixes accumulated across rows");
+    }
+
+    @Test
+    void quadruplingLiteralHashHistoryDoesNotRepeatedlyParseItsSuffixes() {
+        java.util.concurrent.atomic.AtomicLong visits = new java.util.concurrent.atomic.AtomicLong();
+        neofontrender.text.syntax.TextSyntaxProvider counter = new neofontrender.text.syntax.TextSyntaxProvider() {
+            @Override public String id() { return "test:component_wrap_visits"; }
+            @Override public int priority() { return -1000; }
+            @Override public char trigger() { return '\0'; }
+            @Override public boolean acceptsTrigger(char value) { visits.incrementAndGet(); return false; }
+            @Override public neofontrender.text.syntax.SyntaxMatch match(
+                    neofontrender.text.syntax.SyntaxCursor cursor) { return null; }
+        };
+        String record = "full_frame(@12815,{Top,Object[#11],Top,Object[#11]})\n";
+        try (StructuredTextRegistration ignored = StructuredTextRuntime.register(counter)) {
+            StructuredTextRuntime.invalidate();
+            CjkComponentLineWrapper.wrap(new TextComponentString(record.repeat(64)), 280, font, false, true);
+            long small = visits.getAndSet(0);
+            StructuredTextRuntime.invalidate();
+            CjkComponentLineWrapper.wrap(new TextComponentString(record.repeat(256)), 280, font, false, true);
+            assertTrue(small > 0);
+            assertTrue(visits.get() <= 4 * small,
+                    "Four times the input caused more than four times the syntax work");
+        }
+    }
+
     private static void assertPreserved(String source, List<String> lines) {
         assertNotNull(lines);
         StructuredText expected = StructuredTextApi.parse(source);
@@ -114,7 +174,7 @@ class FormattedColorWrappingTest {
         assertEquals(expectedStyles, actualStyles);
     }
 
-    private static final class StructuredFont extends FontRenderer {
+    private static class StructuredFont extends FontRenderer {
         private StructuredFont() { super(null, null, null, false); }
 
         @Override public int getStringWidth(String source) {
@@ -127,6 +187,18 @@ class FormattedColorWrappingTest {
             int count = Math.min(width / 5,
                     parsed.visibleText().codePointCount(0, parsed.visibleText().length()));
             return parsed.rawStartBoundary(parsed.visibleText().offsetByCodePoints(0, count));
+        }
+    }
+
+    private static final class CountingFont extends StructuredFont {
+        private int maximumVisibleCandidate;
+        private int maximumRawCandidate;
+
+        @Override
+        public int getStringWidth(String source) {
+            maximumRawCandidate = Math.max(maximumRawCandidate, source.length());
+            maximumVisibleCandidate = Math.max(maximumVisibleCandidate, LayoutText.process(source).visibleText().length());
+            return super.getStringWidth(source);
         }
     }
 }
