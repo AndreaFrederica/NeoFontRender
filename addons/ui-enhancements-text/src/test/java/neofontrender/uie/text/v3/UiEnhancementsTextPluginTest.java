@@ -1,6 +1,7 @@
 package neofontrender.uie.text.v3;
 
 import neofontrender.text.InlineSpan;
+import neofontrender.text.InlineRaster;
 import neofontrender.text.StructuredText;
 import neofontrender.text.pipeline.StructuredTextPipeline;
 import neofontrender.text.syntax.StandardSyntaxEngines;
@@ -12,10 +13,12 @@ import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -203,6 +206,53 @@ class UiEnhancementsTextPluginTest {
             assertEquals(18.0F, size.height());
             assertEquals(36.0F, size.width());
             assertFalse(content.matchLineHeight());
+        }
+    }
+
+    @Test
+    void persistsAndReusesRasterResultsAcrossPluginInstances() throws Exception {
+        Path diskCacheDir = temporary.resolve("uie-disk-cache");
+        BufferedImage localImage = new BufferedImage(12, 10, BufferedImage.TYPE_INT_ARGB);
+        localImage.setRGB(0, 0, 0xFF336699);
+        ImageIO.write(localImage, "png", temporary.resolve("badge.png").toFile());
+        Path svgFile = temporary.resolve("icon.svg");
+        Files.writeString(svgFile,
+                "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16'>"
+                        + "<rect width='16' height='16' fill='#22aa44'/></svg>");
+
+        UiEnhancementsTextPlugin.Config config = new UiEnhancementsTextPlugin.Config(
+                () -> false, () -> true, () -> true, () -> true, () -> false, () -> false,
+                temporary, 2.0F, false, () -> true, null,
+                () -> 192, () -> 24.0D, () -> {}, () -> 1.0D,
+                () -> diskCacheDir, () -> true, () -> 16L * 1024L * 1024L);
+
+        InlineRaster latexRaster;
+        InlineRaster svgRaster;
+        InlineRaster localRaster;
+        try (UiEnhancementsTextPlugin first = new UiEnhancementsTextPlugin(config)) {
+            StructuredTextPipeline pipeline = new StructuredTextPipeline(
+                    StandardSyntaxEngines.minecraftWithBrilliantDefaults(),
+                    first.structuredMiddlewares());
+            latexRaster = awaitReady(pipeline, "$a^2+b^2$").inlineSpans().get(0).content().raster();
+            svgRaster = awaitReady(pipeline, "<svg:" + svgFile + ">").inlineSpans().get(0).content().raster();
+            localRaster = awaitReady(pipeline, ":badge:").inlineSpans().get(0).content().raster();
+        }
+        try (Stream<Path> files = Files.list(diskCacheDir)) {
+            assertEquals(3L, files.filter(p -> p.toString().endsWith(".png")).count());
+        }
+
+        try (UiEnhancementsTextPlugin second = new UiEnhancementsTextPlugin(config)) {
+            StructuredTextPipeline pipeline = new StructuredTextPipeline(
+                    StandardSyntaxEngines.minecraftWithBrilliantDefaults(),
+                    second.structuredMiddlewares());
+            assertEquals(latexRaster, awaitReady(pipeline, "$a^2+b^2$").inlineSpans().get(0).content().raster());
+            assertEquals(svgRaster, awaitReady(pipeline, "<svg:" + svgFile + ">").inlineSpans().get(0).content().raster());
+            assertEquals(localRaster, awaitReady(pipeline, ":badge:").inlineSpans().get(0).content().raster());
+
+            second.clearCache();
+            try (Stream<Path> files = Files.list(diskCacheDir)) {
+                assertEquals(0L, files.filter(p -> p.toString().endsWith(".png")).count());
+            }
         }
     }
 

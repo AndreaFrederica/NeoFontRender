@@ -1,13 +1,16 @@
 package neofontrender.typst.pipeline;
 
 import neofontrender.text.InlineContent;
+import neofontrender.text.InlineRaster;
 import neofontrender.text.StructuredText;
 import neofontrender.text.pipeline.StructuredTextPipeline;
 import neofontrender.text.syntax.TextSyntaxEngine;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.stream.Stream;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -142,6 +145,39 @@ class TypstPipelinePluginTest {
                     "adaptive gutter must leave two transparent texels: "
                             + minX + "," + minY + ".." + maxX + "," + maxY
                             + " in " + width + "x" + height);
+        }
+    }
+
+    @Test
+    void persistsTypstRasterOnDiskAndSupportsClearCache() throws Exception {
+        Path diskCacheDir = temporaryDirectory.resolve("typst-disk-cache");
+        TypstPipelinePlugin.Config config = new TypstPipelinePlugin.Config(
+                () -> temporaryDirectory, () -> true, () -> 2.0D, () -> 4096, () -> {},
+                () -> 1.0D, () -> 32, () -> 8.0D,
+                () -> diskCacheDir, () -> true, () -> 16L * 1024L * 1024L);
+        String source = "<typst:$a + b = c$>";
+
+        InlineRaster firstRaster;
+        try (TypstPipelinePlugin first = new TypstPipelinePlugin(config)) {
+            StructuredTextPipeline pipeline = new StructuredTextPipeline(
+                    TextSyntaxEngine.builder().build(), first.structuredMiddlewares());
+            firstRaster = awaitStatus(pipeline, source, "ready").raster();
+            assertNotNull(firstRaster);
+        }
+        try (Stream<Path> files = Files.list(diskCacheDir)) {
+            assertEquals(1L, files.filter(p -> p.toString().endsWith(".png")).count());
+        }
+
+        try (TypstPipelinePlugin second = new TypstPipelinePlugin(config)) {
+            StructuredTextPipeline pipeline = new StructuredTextPipeline(
+                    TextSyntaxEngine.builder().build(), second.structuredMiddlewares());
+            InlineContent restored = awaitStatus(pipeline, source, "ready");
+            assertEquals(firstRaster, restored.raster());
+
+            second.clearCache();
+            try (Stream<Path> files = Files.list(diskCacheDir)) {
+                assertEquals(0L, files.filter(p -> p.toString().endsWith(".png")).count());
+            }
         }
     }
 }

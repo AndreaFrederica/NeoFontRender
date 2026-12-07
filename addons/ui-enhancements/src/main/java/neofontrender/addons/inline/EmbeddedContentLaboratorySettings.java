@@ -40,6 +40,8 @@ public final class EmbeddedContentLaboratorySettings {
         private final float latexOversample = EmbeddedContentConfig.latexOversample;
         private final int rasterCacheEntries = EmbeddedContentConfig.rasterCacheEntries;
         private final float rasterCacheMegapixels = EmbeddedContentConfig.rasterCacheMegapixels;
+        private final boolean diskCacheEnabled = EmbeddedContentConfig.diskCacheEnabled;
+        private final int diskCacheMaxMegabytes = EmbeddedContentConfig.diskCacheMaxMegabytes;
 
         @Override
         public List<IWidget> createControls(NfrSettingsPageContext context) {
@@ -96,6 +98,20 @@ public final class EmbeddedContentLaboratorySettings {
                     value -> EmbeddedContentConfig.rasterCacheMegapixels =
                             EmbeddedContentConfig.clampCacheMegapixels(value),
                     4.0F, 128.0F, 1.0F));
+            controls.add(context.controls().toggleText(
+                    () -> tr("gui.laboratory.disk_cache_enabled"),
+                    () -> tr("tooltip.laboratory.disk_cache_enabled"),
+                    () -> EmbeddedContentConfig.diskCacheEnabled,
+                    value -> EmbeddedContentConfig.diskCacheEnabled = value));
+            controls.add(context.controls().decimalSlider(
+                    () -> tr("gui.laboratory.disk_cache_max_mb"),
+                    () -> (float) EmbeddedContentConfig.diskCacheMaxMegabytes,
+                    value -> EmbeddedContentConfig.diskCacheMaxMegabytes =
+                            EmbeddedContentConfig.clampDiskCacheMegabytes(Math.round(value)),
+                    8.0F, 1024.0F, 8.0F));
+            controls.add(context.controls().action(
+                    () -> tr("gui.laboratory.clear_raster_cache"),
+                    260, 24, TextPipelineMiddleware::clearCache));
             return controls;
         }
 
@@ -104,7 +120,7 @@ public final class EmbeddedContentLaboratorySettings {
         @Override public void apply() {
             if (!EmbeddedContentConfig.svgEnabled) EmbeddedContentConfig.fullSvgEnabled = false;
             EmbeddedContentConfig.save();
-            RasterGlyphService.INSTANCE.trimToConfiguredBudget();
+            TextPipelineMiddleware.trimCache();
             TextRenderRouteApi.invalidate();
         }
 
@@ -119,6 +135,8 @@ public final class EmbeddedContentLaboratorySettings {
             EmbeddedContentConfig.latexOversample = latexOversample;
             EmbeddedContentConfig.rasterCacheEntries = rasterCacheEntries;
             EmbeddedContentConfig.rasterCacheMegapixels = rasterCacheMegapixels;
+            EmbeddedContentConfig.diskCacheEnabled = diskCacheEnabled;
+            EmbeddedContentConfig.diskCacheMaxMegabytes = diskCacheMaxMegabytes;
             TextRenderRouteApi.invalidate();
         }
     }

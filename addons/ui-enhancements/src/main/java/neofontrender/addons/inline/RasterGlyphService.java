@@ -71,6 +71,10 @@ public enum RasterGlyphService {
         evictOldTextures(EmbeddedContentConfig.rasterCacheEntries(), pixelBudget());
     }
 
+    void clear() {
+        evictOldTextures(0, 0.0F);
+    }
+
     private void rasterize(Handle handle, String key, RasterJob job) {
         try {
             BufferedImage image = job.render();
