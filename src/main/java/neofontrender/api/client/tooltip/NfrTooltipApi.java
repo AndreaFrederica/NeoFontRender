@@ -777,7 +777,7 @@ public final class NfrTooltipApi {
     /**
      * Marks the current thread as performing a modern document render. Forge
      * tooltip events posted by the renderer while this scope is active are
-     * synthetic, so native content drawers (such as AE2's PostText image pass)
+     * synthetic, so native content drawers handling PostText
      * must not draw the same content a second time.
      */
     public static void beginModernRender() { MODERN_RENDER.set(Boolean.TRUE); }

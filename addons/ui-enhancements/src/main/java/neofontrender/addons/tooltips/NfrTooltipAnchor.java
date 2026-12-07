@@ -1,17 +1,15 @@
 package neofontrender.addons.tooltips;
 
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Predicate;
 
 /**
  * Marker-line grammar for document visual anchors:
- * {@code <nfr:anchor family="items" producer="ae2" custom="..."/>}.
+ * {@code <nfr:anchor family="items" producer="mod_x" custom="..."/>}.
  * <p>
  * The marker declares which content family is drawn at its line, which mod inserted it,
  * and an optional integration-defined instance id. It is a single, self-closing line:
@@ -60,39 +58,6 @@ final class NfrTooltipAnchor {
         code = Character.toLowerCase(code);
         return code >= '0' && code <= '9' || code >= 'a' && code <= 'f'
                 || code >= 'k' && code <= 'o' || code == 'r';
-    }
-
-    static String format(String family, String producer, String custom) {
-        if (custom == null || custom.isEmpty()) {
-            return neofontrender.api.client.tooltip.NfrTooltipApi.visualAnchorLine(family, producer);
-        }
-        StringBuilder marker = new StringBuilder(PREFIX)
-                .append(" family=\"").append(family).append('"')
-                .append(" producer=\"").append(producer).append('"');
-        if (custom != null && !custom.isEmpty()) {
-            marker.append(" custom=\"").append(custom).append('"');
-        }
-        return marker.append("/>").toString();
-    }
-
-    /** Replaces every run of reserved placeholder lines with one marker at the same position. */
-    static List<String> foldReservedBlocks(List<String> lines, Predicate<String> isReserved,
-                                           String family, String producer) {
-        if (lines == null || lines.isEmpty() || isReserved == null) return lines;
-        List<String> folded = null;
-        int size = lines.size();
-        int index = 0;
-        while (index < size) {
-            if (!isReserved.test(lines.get(index))) {
-                if (folded != null) folded.add(lines.get(index));
-                index++;
-                continue;
-            }
-            if (folded == null) folded = new ArrayList<>(lines.subList(0, index));
-            folded.add(format(family, producer, null));
-            while (index < size && isReserved.test(lines.get(index))) index++;
-        }
-        return folded == null ? lines : folded;
     }
 
     static FamilyScan scanFamily(List<String> lines, String family) {
