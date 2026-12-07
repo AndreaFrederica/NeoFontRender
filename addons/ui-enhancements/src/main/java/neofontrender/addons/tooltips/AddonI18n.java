@@ -12,6 +12,7 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Properties;
 
 /** Self-contained fallback when an old resource loader misses an addon's locale during startup. */
@@ -28,6 +29,18 @@ public final class AddonI18n {
         String language = Minecraft.getMinecraft().gameSettings.language;
         if (!language.equals(loadedLanguage)) load(language);
         return fallback.getProperty(key, key);
+    }
+
+    public static String tr(String key, Object... args) {
+        if (I18n.hasKey(key)) return I18n.format(key, args);
+        String language = Minecraft.getMinecraft().gameSettings.language;
+        if (!language.equals(loadedLanguage)) load(language);
+        String pattern = fallback.getProperty(key, key);
+        try {
+            return String.format(Locale.ROOT, pattern, args);
+        } catch (IllegalArgumentException ignored) {
+            return pattern;
+        }
     }
 
     /** Supplies bundled translations to Locale through its normal resource-loading path. */
