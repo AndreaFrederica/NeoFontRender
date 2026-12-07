@@ -1,5 +1,7 @@
 package neofontrender.core.config;
 
+import it.unimi.dsi.fastutil.objects.ObjectArrayList;
+import it.unimi.dsi.fastutil.objects.ObjectLinkedOpenHashSet;
 import neofontrender.build.BuildFeatures;
 
 import com.electronwill.nightconfig.core.file.CommentedFileConfig;
@@ -14,12 +16,12 @@ import neofontrender.core.font.support.ShadowColorRemapRules;
 import neofontrender.core.font.support.ShadowColorPolicy;
 
 import java.io.*;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -34,13 +36,9 @@ public final class NeofontrenderConfig {
     private static final String DEFAULT_FONT = "neofontrender:fonts/noto_sans_sc-regular.otf";
     private static final String ENCHANTMENT_FONT = "neofontrender:fonts/sric_minecraft_words.ttf";
     private static final String DEFAULT_TEXT_COLOR_PALETTE =
-            "000000,0000AA,00AA00,00AAAA,AA0000,AA00AA,FFAA00,AAAAAA,"
-                    + "555555,5555FF,55FF55,55FFFF,FF5555,FF55FF,FFFF55,FFFFFF";
-    private static final List<String> DEFAULT_BRILLIANT_BINDINGS = Collections.unmodifiableList(Arrays.asList(
-            "g=FF986B31|FFFCE670|FFFCE670|neofontrender:textures/particles/glow.png|FFFCE670|100|200|2-4|1-360|0-1",
-            "s=FF4C5E6F|FFD5EAF8|00000000|neofontrender:textures/particles/glow.png|FFD5EAF8|100|200|2-4|1-360|0-1",
-            "q=FF60241E|FFE77B49|00000000",
-            "v=FFFFFFFF|00000000|00000000|neofontrender:textures/particles/glow_2.png|FFFF4433|20|200|1-2|0-360|0-1"));
+        "000000,0000AA,00AA00,00AAAA,AA0000,AA00AA,FFAA00,AAAAAA,"
+            + "555555,5555FF,55FF55,55FFFF,FF5555,FF55FF,FFFF55,FFFFFF";
+    private static final List<String> DEFAULT_BRILLIANT_BINDINGS = List.of("g=FF986B31|FFFCE670|FFFCE670|neofontrender:textures/particles/glow.png|FFFCE670|100|200|2-4|1-360|0-1", "s=FF4C5E6F|FFD5EAF8|00000000|neofontrender:textures/particles/glow.png|FFD5EAF8|100|200|2-4|1-360|0-1", "q=FF60241E|FFE77B49|00000000", "v=FFFFFFFF|00000000|00000000|neofontrender:textures/particles/glow_2.png|FFFF4433|20|200|1-2|0-360|0-1");
     private static Path configPath;
     private static volatile CommentedFileConfig config;
     private static volatile boolean loaded;
@@ -49,9 +47,9 @@ public final class NeofontrenderConfig {
     private static volatile boolean cachedDebugRenderStats;
     static {
         BuiltinFontRegistry.register("neofontrender:noto_sans_sc", "Noto Sans SC",
-                DEFAULT_FONT, true);
+            DEFAULT_FONT, true);
         BuiltinFontRegistry.register("neofontrender:noto_color_emoji", "Noto Color Emoji",
-                "neofontrender:fonts/noto_color_emoji_regular.ttf", true);
+            "neofontrender:fonts/noto_color_emoji_regular.ttf", true);
     }
 
     public static boolean isLoaded() {
@@ -85,7 +83,7 @@ public final class NeofontrenderConfig {
                 loaded = false;
                 earlyLoadFailed = true;
                 NeoFontRender.LOGGER.error(
-                        "Failed to load configuration during early rendering; using defaults", t);
+                    "Failed to load configuration during early rendering; using defaults", t);
                 return false;
             }
         }
@@ -110,7 +108,7 @@ public final class NeofontrenderConfig {
     }
 
     public static List<String> fontFamily() {
-        Set<String> fonts = new LinkedHashSet<>();
+        Set<String> fonts = new ObjectLinkedOpenHashSet<>();
         addFontNames(fonts, primaryFontLocation());
         fonts.addAll(fontFallbacks());
         if (builtinFallbacksEnabled()) {
@@ -121,11 +119,11 @@ public final class NeofontrenderConfig {
         if (fonts.isEmpty()) {
             fonts.add(DEFAULT_FONT);
         }
-        return Collections.unmodifiableList(new ArrayList<>(fonts));
+        return List.copyOf(fonts);
     }
 
     public static List<String> fontFallbacks() {
-        Set<String> fonts = new LinkedHashSet<>();
+        Set<String> fonts = new ObjectLinkedOpenHashSet<>();
         Object fallbackValue = config.get("font.fallbacks");
         if (fallbackValue instanceof List) {
             for (Object value : (List<?>) fallbackValue) {
@@ -138,7 +136,7 @@ public final class NeofontrenderConfig {
         }
         String primaryName = fontName();
         fonts.removeIf(font -> font.equalsIgnoreCase(primaryName));
-        return Collections.unmodifiableList(new ArrayList<>(fonts));
+        return List.copyOf(fonts);
     }
 
     public static int fontStyle() {
@@ -171,7 +169,7 @@ public final class NeofontrenderConfig {
 
     public static List<String> cosmicFaceOverrides() {
         return Collections.unmodifiableList(Arrays.asList(
-                cosmicRegularFont(), cosmicBoldFont(), cosmicItalicFont(), cosmicBoldItalicFont()));
+            cosmicRegularFont(), cosmicBoldFont(), cosmicItalicFont(), cosmicBoldItalicFont()));
     }
 
     public static float fontSize() {
@@ -195,7 +193,7 @@ public final class NeofontrenderConfig {
             return baseSize;
         }
         try {
-            net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getMinecraft();
+            Minecraft mc = Minecraft.getMinecraft();
             if (mc != null && mc.gameSettings != null) {
                 int guiScale = mc.gameSettings.guiScale;
                 if (guiScale <= 0) {
@@ -491,7 +489,7 @@ public final class NeofontrenderConfig {
         if (config == null) return DEFAULT_BRILLIANT_BINDINGS;
         Object value = config.get("brilliant.bindings");
         if (!(value instanceof List)) return DEFAULT_BRILLIANT_BINDINGS;
-        List<String> result = new ArrayList<>();
+        List<String> result = new ObjectArrayList<>();
         for (Object entry : (List<?>) value) if (entry != null && !entry.toString().trim().isEmpty()) result.add(entry.toString());
         return result.isEmpty() ? DEFAULT_BRILLIANT_BINDINGS : Collections.unmodifiableList(result);
     }
@@ -743,7 +741,7 @@ public final class NeofontrenderConfig {
             return TextColorPaletteRegistry.AUTO;
         }
         return TextColorPaletteRegistry.normalizeSelection(
-                current.getOrElse("compat.colorPalette.provider", TextColorPaletteRegistry.AUTO));
+            current.getOrElse("compat.colorPalette.provider", TextColorPaletteRegistry.AUTO));
     }
 
     /** Editable comma-separated 16/32-entry RRGGBB palette. */
@@ -764,13 +762,13 @@ public final class NeofontrenderConfig {
     }
 
     public static List<String> enchantmentFonts() {
-        Set<String> fonts = new LinkedHashSet<>();
+        Set<String> fonts = new ObjectLinkedOpenHashSet<>();
         Object value = config.get("enchantment.fonts");
         if (value instanceof List) for (Object entry : (List<?>) value) {
             if (entry != null) addFontNames(fonts, entry.toString());
         } else if (value != null) addFontNames(fonts, value.toString());
         if (fonts.isEmpty()) fonts.add(ENCHANTMENT_FONT);
-        return Collections.unmodifiableList(new ArrayList<>(fonts));
+        return List.copyOf(fonts);
     }
 
     public static boolean splashFontOverrideEnabled() {
@@ -801,8 +799,8 @@ public final class NeofontrenderConfig {
 
     public static void setFontFallbacks(List<String> value) {
         List<String> fallbacks = value == null
-                ? new ArrayList<>()
-                : new ArrayList<>(normalizeFontValues(value));
+            ? new ArrayList<>()
+            : new ArrayList<>(normalizeFontValues(value));
         String primaryName = fontName();
         fallbacks.removeIf(font -> font.equalsIgnoreCase(primaryName));
         setValue("font.fallbacks", fallbacks);
@@ -813,7 +811,7 @@ public final class NeofontrenderConfig {
     }
 
     public static void setFontVariableWeight(int value) {
-        setValue("font.variableWeight", Math.max(0, Math.min(1000, value)));
+        setValue("font.variableWeight", Math.clamp(value, 0, 1000));
     }
 
     public static void setCosmicRegularFont(String value) {
@@ -887,9 +885,9 @@ public final class NeofontrenderConfig {
     }
 
     public static void setModernShadowEnabled(boolean value) { setValue("shadow.modern", value); }
-    public static void setShadowOffsetX(float value) { setValue("shadow.offsetX", Math.max(-8.0F, Math.min(8.0F, value))); }
-    public static void setShadowOffsetY(float value) { setValue("shadow.offsetY", Math.max(-8.0F, Math.min(8.0F, value))); }
-    public static void setShadowBlurRadius(float value) { setValue("shadow.blurRadius", Math.max(0.0F, Math.min(6.0F, value))); }
+    public static void setShadowOffsetX(float value) { setValue("shadow.offsetX", Math.clamp(value, -8.0F, 8.0F)); }
+    public static void setShadowOffsetY(float value) { setValue("shadow.offsetY", Math.clamp(value, -8.0F, 8.0F)); }
+    public static void setShadowBlurRadius(float value) { setValue("shadow.blurRadius", Math.clamp(value, 0.0F, 6.0F)); }
     public static void setShadowColor(int value) { setValue("shadow.color", value); }
     public static void setShadowColorMode(String value) {
         setValue("shadow.colorMode", normalizeShadowColorMode(value));
@@ -917,7 +915,7 @@ public final class NeofontrenderConfig {
     }
     public static void setShadowMaskFonts(String value) {
         setValue("shadow.maskFonts", joinFontLocations(normalizeFontValues(
-                value == null ? Collections.emptyList() : Collections.singletonList(value))));
+            value == null ? Collections.emptyList() : Collections.singletonList(value))));
     }
     public static void setShadowMaskCodepoints(String value) { setValue("shadow.maskCodepoints", value == null ? "" : value.trim()); }
 
@@ -991,7 +989,7 @@ public final class NeofontrenderConfig {
     }
 
     public static void setLaboratoryTextAnimatorTypewriterSpeed(int value) {
-        setValue("laboratory.textAnimator.typewriterSpeed", Math.max(1, Math.min(9, value)));
+        setValue("laboratory.textAnimator.typewriterSpeed", Math.clamp(value, 1, 9));
     }
 
     public static void setLaboratoryTextAnimatorTypewriterMode(String value) {
@@ -1010,7 +1008,7 @@ public final class NeofontrenderConfig {
 
     private static float clampBrightness(float value, float minimum, float maximum) {
         if (!Float.isFinite(value)) return minimum;
-        return Math.max(minimum, Math.min(maximum, value));
+        return Math.clamp(value, minimum, maximum);
     }
 
     public static void setCompatModernSplash(boolean value) {
@@ -1039,12 +1037,12 @@ public final class NeofontrenderConfig {
 
     public static void setTextColorPaletteProvider(String value) {
         setValue("compat.colorPalette.provider",
-                TextColorPaletteRegistry.normalizeSelection(value));
+            TextColorPaletteRegistry.normalizeSelection(value));
     }
 
     public static void setCustomTextColorPalette(String value) {
         setValue("compat.colorPalette.custom", TextColorPaletteCodec.format(
-                TextColorPaletteCodec.parse(value)));
+            TextColorPaletteCodec.parse(value)));
     }
 
     public static void setCustomTextColorCodes(int[] colorCodes) {
@@ -1057,7 +1055,7 @@ public final class NeofontrenderConfig {
     public static void setEnchantmentFontBackend(String value) {
         String backend = value == null ? "vanilla" : value.trim().toLowerCase(Locale.ROOT);
         setValue("enchantment.backend", Arrays.asList("vanilla", "auto", "awt", "cosmic").contains(backend)
-                ? backend : "vanilla");
+            ? backend : "vanilla");
     }
 
     public static void setEnchantmentFonts(List<String> value) {
@@ -1179,7 +1177,7 @@ public final class NeofontrenderConfig {
     }
 
     public static void setCompatRasterScale(float value) {
-        setValue("compat.rasterScale", Math.max(1.0F, Math.min(8.0F, value)));
+        setValue("compat.rasterScale", Math.clamp(value, 1.0F, 8.0F));
     }
 
     public static void setCompatRasterFormat(String value) {
@@ -1195,7 +1193,7 @@ public final class NeofontrenderConfig {
     }
 
     public static void setSdfDistanceRange(int value) {
-        setValue("rendering.sdfDistanceRange", Math.max(2, Math.min(8, value)));
+        setValue("rendering.sdfDistanceRange", Math.clamp(value, 2, 8));
     }
 
     public static void setMsdfEnabled(boolean value) {
@@ -1203,7 +1201,7 @@ public final class NeofontrenderConfig {
     }
 
     public static void setSdfEdgeSoftness(float value) {
-        setValue("rendering.sdfEdgeSoftness", Math.max(0.5F, Math.min(2.0F, value)));
+        setValue("rendering.sdfEdgeSoftness", Math.clamp(value, 0.5F, 2.0F));
     }
 
     public static void setGlyphAtlasEnabled(boolean value) {
@@ -1267,7 +1265,7 @@ public final class NeofontrenderConfig {
     }
 
     public static void setMonospaceCharacterCacheMaxEntries(int value) {
-        setValue("performance.monospaceCharacterCacheMaxEntries", Math.max(1, Math.min(262144, value)));
+        setValue("performance.monospaceCharacterCacheMaxEntries", Math.clamp(value, 1, 262144));
     }
 
     public static void setAsyncFontRendering(boolean value) {
@@ -1275,11 +1273,11 @@ public final class NeofontrenderConfig {
     }
 
     public static void setAsyncFallbackGlyphMaxEntries(int value) {
-        setValue("performance.asyncFallbackGlyphMaxEntries", Math.max(1, Math.min(65536, value)));
+        setValue("performance.asyncFallbackGlyphMaxEntries", Math.clamp(value, 1, 65536));
     }
 
     public static void setAsyncWorkerThreads(int value) {
-        setValue("performance.asyncWorkerThreads", Math.max(1, Math.min(8, value)));
+        setValue("performance.asyncWorkerThreads", Math.clamp(value, 1, 8));
     }
 
     public static void setMonospaceCharacterCache(boolean value) {
@@ -1301,11 +1299,11 @@ public final class NeofontrenderConfig {
 
     public static void setCacheOverlayPinned(boolean value) { setValue("debug.cacheOverlayPinned", value); }
     public static void setCacheOverlayPosition(int x, int y) {
-        setValue("debug.cacheOverlayX", Math.max(0, Math.min(16384, x)));
-        setValue("debug.cacheOverlayY", Math.max(0, Math.min(16384, y)));
+        setValue("debug.cacheOverlayX", Math.clamp(x, 0, 16384));
+        setValue("debug.cacheOverlayY", Math.clamp(y, 0, 16384));
     }
     public static void setCacheOverlayOpacity(float value) {
-        setValue("debug.cacheOverlayOpacity", Math.max(0.15F, Math.min(1.0F, value)));
+        setValue("debug.cacheOverlayOpacity", Math.clamp(value, 0.15F, 1.0F));
     }
     public static void setCacheOverlayFps(boolean value) { setValue("debug.cacheOverlayFps", value); }
 
@@ -1378,8 +1376,8 @@ public final class NeofontrenderConfig {
         repairDuplicateCompatTables(configPath);
 
         CommentedFileConfig loadedConfig = CommentedFileConfig.builder(configPath, TomlFormat.instance())
-                .preserveInsertionOrder()
-                .build();
+                                                              .preserveInsertionOrder()
+                                                              .build();
         loadedConfig.load();
         config = loadedConfig;
 
@@ -1401,7 +1399,7 @@ public final class NeofontrenderConfig {
             return;
         }
         try {
-            List<String> lines = Files.readAllLines(path, java.nio.charset.StandardCharsets.UTF_8);
+            List<String> lines = Files.readAllLines(path, StandardCharsets.UTF_8);
             List<Integer> compatHeaders = new ArrayList<>();
             for (int i = 0; i < lines.size(); i++) {
                 if ("[compat]".equals(lines.get(i).trim())) {
@@ -1412,7 +1410,7 @@ public final class NeofontrenderConfig {
                 return;
             }
 
-            int firstHeader = compatHeaders.get(0);
+            int firstHeader = compatHeaders.getFirst();
             int firstEnd = lines.size();
             for (int i = firstHeader + 1; i < lines.size(); i++) {
                 if (isTomlTableHeader(lines.get(i))) {
@@ -1456,7 +1454,7 @@ public final class NeofontrenderConfig {
             if (firstEnd == lines.size()) {
                 repaired.addAll(movedEntries);
             }
-            Files.write(path, repaired, java.nio.charset.StandardCharsets.UTF_8);
+            Files.write(path, repaired, StandardCharsets.UTF_8);
             NeoFontRender.LOGGER.warn("Repaired duplicate [compat] tables in {}", path);
         } catch (IOException e) {
             NeoFontRender.LOGGER.warn("Failed to repair duplicate [compat] tables in {}", path, e);
@@ -1472,7 +1470,7 @@ public final class NeofontrenderConfig {
         cached = Snapshot.from(config);
         cachedDebugRenderStats = BuildFeatures.RENDER_STATS && cached.debugRenderStats;
         TextColorPaletteRegistry.setCustomColorCodes(TextColorPaletteCodec.parse(
-                config.getOrElse("compat.colorPalette.custom", DEFAULT_TEXT_COLOR_PALETTE)));
+            config.getOrElse("compat.colorPalette.custom", DEFAULT_TEXT_COLOR_PALETTE)));
     }
 
     private static void setValue(String key, Object value) {
@@ -2169,15 +2167,15 @@ public final class NeofontrenderConfig {
             laboratoryTextAnimatorEnabled = config.getOrElse("laboratory.textAnimator.enabled", true);
             laboratoryTextAnimatorAnyPosition = config.getOrElse("laboratory.textAnimator.anyPosition", true);
             laboratoryTextAnimatorEffects = normalizeTextAnimatorEffects(
-                    config.getOrElse("laboratory.textAnimator.effects", "all"));
-            laboratoryTextAnimatorTypewriterSpeed = Math.max(1, Math.min(9,
-                    getInt(config, "laboratory.textAnimator.typewriterSpeed", 5)));
+                config.getOrElse("laboratory.textAnimator.effects", "all"));
+            laboratoryTextAnimatorTypewriterSpeed = Math.clamp(
+                getInt(config, "laboratory.textAnimator.typewriterSpeed", 5), 1, 9);
             laboratoryTextAnimatorTypewriterMode = normalizeTextAnimatorTypewriterMode(
-                    config.getOrElse("laboratory.textAnimator.typewriterMode", "by_char"));
+                config.getOrElse("laboratory.textAnimator.typewriterMode", "by_char"));
             laboratoryTextAnimatorPulseMinimum = getFloat(config,
-                    "laboratory.textAnimator.pulseMinimum", 0.6F);
+                "laboratory.textAnimator.pulseMinimum", 0.6F);
             laboratoryTextAnimatorPulseMaximum = Math.max(laboratoryTextAnimatorPulseMinimum,
-                    getFloat(config, "laboratory.textAnimator.pulseMaximum", 1.0F));
+                getFloat(config, "laboratory.textAnimator.pulseMaximum", 1.0F));
             compatModernSplash = config.getOrElse("compat.modernsplash.enabled", true);
             compatTinkersAntique = config.getOrElse("compat.tinkersantique.enabled", true);
             compatThaumcraftTooltip = config.getOrElse("compat.thaumcraft.tooltip.enabled", true);
@@ -2186,7 +2184,7 @@ public final class NeofontrenderConfig {
             showMainMenuBranding = config.getOrElse("ui.showMainMenuBranding", true);
             splashFontOverrideEnabled = config.getOrElse("splash.enabled", true);
             fontStyle = config.getOrElse("font.style", 0);
-            fontVariableWeight = Math.max(0, Math.min(1000, getInt(config, "font.variableWeight", 0)));
+            fontVariableWeight = Math.clamp(getInt(config, "font.variableWeight", 0), 0, 1000);
             cosmicVariantOverridesOnlySwitchFont = config.getOrElse("font.cosmic.variantOverridesOnlySwitchFont", false);
             fontSize = getFloat(config, "font.size", 8.5F);
             adaptiveFontSize = config.getOrElse("font.adaptiveSize", false);
@@ -2206,13 +2204,13 @@ public final class NeofontrenderConfig {
             shadowBlurRadius = Math.max(0.0F, getFloat(config, "shadow.blurRadius", 0.5F));
             shadowColor = getInt(config, "shadow.color", 0xFF000000);
             shadowColorMode = normalizeShadowColorMode(config.getOrElse(
-                    "shadow.colorMode", ShadowColorPolicy.COLORED));
+                "shadow.colorMode", ShadowColorPolicy.COLORED));
             shadowColoredRatio = ShadowColorPolicy.clampRatio(getFloat(config,
-                    "shadow.coloredRatio", ShadowColorPolicy.DEFAULT_COLORED_RATIO));
+                "shadow.coloredRatio", ShadowColorPolicy.DEFAULT_COLORED_RATIO));
             shadowColoredFunction = ShadowColorPolicy.normalizeColoredFunction(config.getOrElse(
-                    "shadow.coloredFunction", ShadowColorPolicy.COLORED_FUNCTION_SRGB));
+                "shadow.coloredFunction", ShadowColorPolicy.COLORED_FUNCTION_SRGB));
             shadowColorOverrides = ShadowColorRemapRules.parse(config.getOrElse(
-                    "shadow.colorOverrides", ""));
+                "shadow.colorOverrides", ""));
             shadowOpacity = getFloat(config, "shadow.opacity", 0.25F);
             shadowMode = normalizeShadowMode(config.getOrElse("shadow.mode", "mask"));
             shadowMaskFonts = config.getOrElse("shadow.maskFonts", "");
@@ -2221,9 +2219,9 @@ public final class NeofontrenderConfig {
             advancedStringMode = config.getOrElse("rendering.advancedStringMode", true);
             sdfEnabled = config.getOrElse("rendering.sdf", false);
             msdfEnabled = config.getOrElse("rendering.msdf", false);
-            sdfDistanceRange = Math.max(2, Math.min(8, getInt(config, "rendering.sdfDistanceRange", 4)));
-            sdfEdgeSoftness = Math.max(0.5F, Math.min(2.0F,
-                    getFloat(config, "rendering.sdfEdgeSoftness", 1.0F)));
+            sdfDistanceRange = Math.clamp(getInt(config, "rendering.sdfDistanceRange", 4), 2, 8);
+            sdfEdgeSoftness = Math.clamp(
+                getFloat(config, "rendering.sdfEdgeSoftness", 1.0F), 0.5F, 2.0F);
             glyphAtlasEnabled = config.getOrElse("rendering.glyphAtlas", false);
             shadowBlurBackend = "gpu".equalsIgnoreCase(config.getOrElse("shadow.blurBackend", "cpu")) ? "gpu" : "cpu";
             segmentCache = config.getOrElse("rendering.segmentCache", true);
@@ -2247,19 +2245,19 @@ public final class NeofontrenderConfig {
             smoothShadowThreshold = getFloat(config, "rendering.smoothShadowThreshold", 24.0F);
             enhancedTextPipeline = config.getOrElse("rendering.enhancedTextPipeline", false);
             shaderTextPipeline = config.getOrElse("rendering.shaderTextPipeline", false);
-            glyphBatchingMode = normalizeGlyphBatchingMode(
             gpuGlyphRasterization = config.getOrElse("rendering.gpuGlyphRasterization", false);
-                    config.getOrElse("rendering.glyphBatching", "auto"));
+            glyphBatchingMode = normalizeGlyphBatchingMode(
+                config.getOrElse("rendering.glyphBatching", "auto"));
             glyphBatchBufferMode = normalizeGlyphBatchBufferMode(
-                    config.getOrElse("rendering.glyphBatchBuffer", "adaptive"));
+                config.getOrElse("rendering.glyphBatchBuffer", "adaptive"));
             vanillaFormattingCompatibility = config.getOrElse("rendering.vanillaFormattingCompatibility", true);
             brilliantTextEnabled = config.getOrElse("brilliant.enabled", true);
             debugCacheOverlay = config.getOrElse("debug.cacheOverlay", false);
             cacheOverlayPinned = config.getOrElse("debug.cacheOverlayPinned", false);
             cacheOverlayX = Math.max(0, getInt(config, "debug.cacheOverlayX", 0));
             cacheOverlayY = Math.max(0, getInt(config, "debug.cacheOverlayY", 0));
-            cacheOverlayOpacity = Math.max(0.15F, Math.min(1.0F,
-                    getFloat(config, "debug.cacheOverlayOpacity", 0.78F)));
+            cacheOverlayOpacity = Math.clamp(
+                getFloat(config, "debug.cacheOverlayOpacity", 0.78F), 0.15F, 1.0F);
             cacheOverlayFps = config.getOrElse("debug.cacheOverlayFps", false);
             renderingBrightness = getFloat(config, "rendering.brightness", 0.0F);
             renderingBrightnessAuto = config.getOrElse("rendering.brightnessAuto", true);
@@ -2280,25 +2278,25 @@ public final class NeofontrenderConfig {
             textCacheTtlSeconds = Math.max(0.0F, getFloat(config, "performance.textCacheTtlSeconds", 300.0F));
             generationalTextCache = config.getOrElse("performance.generationalTextCache", false);
             adaptiveTextTemplateCache = config.getOrElse("performance.adaptiveTextTemplateCache", false);
-            monospaceCharacterCacheMaxEntries = Math.max(1, Math.min(262144, getInt(config, "performance.monospaceCharacterCacheMaxEntries", 16384)));
+            monospaceCharacterCacheMaxEntries = Math.clamp(getInt(config, "performance.monospaceCharacterCacheMaxEntries", 16384), 1, 262144);
             asyncFontRendering = config.getOrElse("performance.asyncFontRendering", false);
-            asyncFallbackGlyphMaxEntries = Math.max(1, Math.min(65536,
-                    getInt(config, "performance.asyncFallbackGlyphMaxEntries", 512)));
-            asyncWorkerThreads = Math.max(1, Math.min(8,
-                    getInt(config, "performance.asyncWorkerThreads", 1)));
+            asyncFallbackGlyphMaxEntries = Math.clamp(
+                getInt(config, "performance.asyncFallbackGlyphMaxEntries", 512), 1, 65536);
+            asyncWorkerThreads = Math.clamp(
+                getInt(config, "performance.asyncWorkerThreads", 1), 1, 8);
             monospaceCharacterCache = config.getOrElse("performance.monospaceCharacterCache", false);
             measureCacheMaxEntries = Math.max(1, getInt(config, "performance.measureCacheMaxEntries", 4096));
             compatRasterBackend = normalizeCompatRasterBackend(
-                    config.getOrElse("compat.rasterBackend", "awt"));
+                config.getOrElse("compat.rasterBackend", "awt"));
             debugOverlayEngine = normalizeDebugOverlayEngine(
-                    config.getOrElse("debug.overlayEngine", "inherit"));
-            compatRasterScale = Math.max(0.0F, Math.min(8.0F,
-                    getFloat(config, "compat.rasterScale", 0.0F)));
-            compatGutter = Math.max(0, Math.min(8, getInt(config, "compat.gutter", 2)));
+                config.getOrElse("debug.overlayEngine", "inherit"));
+            compatRasterScale = Math.clamp(
+                getFloat(config, "compat.rasterScale", 0.0F), 0.0F, 8.0F);
+            compatGutter = Math.clamp(getInt(config, "compat.gutter", 2), 0, 8);
             compatFilter = normalizeCompatFilter(config.getOrElse("compat.filter", "linear"));
             compatRasterFormat = normalizeCompatRasterFormat(config.getOrElse("compat.rasterFormat", "auto"));
-            compatPageCachePages = Math.max(1, Math.min(512,
-                    getInt(config, "compat.pageCachePages", 257)));
+            compatPageCachePages = Math.clamp(
+                getInt(config, "compat.pageCachePages", 257), 1, 512);
             compatDiskCache = config.getOrElse("compat.diskCache", true);
             compatDiskMaxBytes = Math.max(0, getInt(config, "compat.diskMaxBytes", 64 * 1024 * 1024));
             compatPrefetchBasicLatin = config.getOrElse("compat.prefetchBasicLatin", true);
@@ -2351,7 +2349,7 @@ public final class NeofontrenderConfig {
                 String value = normalizeSingleFont(part.trim());
                 File file = resolveFontFile(value);
                 String name = file.isFile() && isFontFileLocation(value)
-                        ? inferFontFamily(file, value) : value;
+                    ? inferFontFamily(file, value) : value;
                 if (!name.isEmpty() && !migrated.contains(name)) migrated.add(name);
             }
         }
@@ -2394,8 +2392,8 @@ public final class NeofontrenderConfig {
             return false;
         }
         List<?> currentValues = current instanceof List
-                ? (List<?>) current
-                : Collections.singletonList(current);
+            ? (List<?>) current
+            : Collections.singletonList(current);
         List<String> normalized = normalizeFontValues(currentValues);
         Object replacement = storeAsList ? normalized : joinFontLocations(normalized);
         if (replacement.equals(current)) {
@@ -2457,24 +2455,12 @@ public final class NeofontrenderConfig {
             return "on";
         }
         String mode = value.trim().toLowerCase().replace('-', '_');
-        switch (mode) {
-            case "false":
-            case "none":
-            case "off":
-                return "off";
-            case "true":
-            case "default":
-            case "on":
-                return "on";
-            case "gasp":
-            case "lcd_hrgb":
-            case "lcd_hbgr":
-            case "lcd_vrgb":
-            case "lcd_vbgr":
-                return mode;
-            default:
-                return "on";
-        }
+        return switch (mode) {
+            case "false", "none", "off" -> "off";
+            case "true", "default", "on" -> "on";
+            case "gasp", "lcd_hrgb", "lcd_hbgr", "lcd_vrgb", "lcd_vbgr" -> mode;
+            default -> "on";
+        };
     }
 
     private static String normalizeRenderingEngine(String value) {
@@ -2482,34 +2468,20 @@ public final class NeofontrenderConfig {
             return "cosmic";
         }
         String mode = value.trim().toLowerCase().replace('-', '_');
-        switch (mode) {
-            case "off":
-            case "original":
-            case "default":
-            case "minecraft":
-            case "vanilla":
-                return "vanilla";
-            case "smr":
-            case "sfr":
-            case "awt":
-                return "sfr";
-            case "cosmic_text":
-            case "cosmic":
-                return "cosmic";
-            case "compat":
-            case "compatibility":
-            case "classic":
-                return "compat";
-            default:
-                return "cosmic";
-        }
+        return switch (mode) {
+            case "off", "original", "default", "minecraft", "vanilla" -> "vanilla";
+            case "smr", "sfr", "awt" -> "sfr";
+            case "cosmic_text", "cosmic" -> "cosmic";
+            case "compat", "compatibility", "classic" -> "compat";
+            default -> "cosmic";
+        };
     }
 
     private static String normalizeDebugOverlayEngine(String value) {
         if (value == null) return "inherit";
         String mode = value.trim().toLowerCase(Locale.ROOT);
         return "vanilla".equals(mode) || "cosmic".equals(mode) || "compat".equals(mode)
-                ? mode : "inherit";
+            ? mode : "inherit";
     }
 
     private static String normalizeGlyphBatchingMode(String value) {
@@ -2563,7 +2535,7 @@ public final class NeofontrenderConfig {
         }
         String mode = value.trim().toLowerCase(Locale.ROOT);
         return "all".equals(mode) || "mask".equals(mode) || "emoji".equals(mode) || "none".equals(mode)
-                ? mode : "mask";
+            ? mode : "mask";
     }
 
     private static String normalizeShadowColorMode(String value) {
@@ -2577,7 +2549,7 @@ public final class NeofontrenderConfig {
 
     private static String normalizeTextAnimatorTypewriterMode(String value) {
         return "by_word".equals(value == null ? "" : value.trim().toLowerCase(Locale.ROOT))
-                ? "by_word" : "by_char";
+            ? "by_word" : "by_char";
     }
 
     public static void reload() {

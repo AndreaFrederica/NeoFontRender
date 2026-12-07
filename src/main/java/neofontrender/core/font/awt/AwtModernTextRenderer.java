@@ -3,8 +3,11 @@ package neofontrender.core.font.awt;
 import neofontrender.api.text.TextLayoutMeasurement;
 import neofontrender.api.text.TextVisualBounds;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.BufferBuilder;
 import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.texture.TextureManager;
+import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.client.resources.IResourceManager;
 import net.minecraft.util.ResourceLocation;
 import neofontrender.NeoFontRender;
@@ -149,6 +152,8 @@ public final class AwtModernTextRenderer implements TextRenderBackend {
         float shadowOffset = shadow ? NeofontrenderConfig.shadowLength() : 0.0F;
         return build(set, structuredRuns(text, baseArgb, shadow), fontSize, text, shadow,
                 shadowOffset, shadowOffset);
+    }
+
     @Override
     public synchronized TextLayoutMeasurement measureLayout(StructuredText text, int baseArgb, float requestedFontSize) {
         if (text == null || text.plainText().isEmpty()) return TextLayoutMeasurement.EMPTY;
@@ -206,8 +211,6 @@ public final class AwtModernTextRenderer implements TextRenderBackend {
             advance = end;
         }
         return new TextLayoutMeasurement(advance, bounds);
-    }
-
     }
 
     @Override
@@ -614,7 +617,7 @@ public final class AwtModernTextRenderer implements TextRenderBackend {
         private static boolean isBatchSafe(List<GlyphDraw> glyphs, List<EffectDraw> effects) {
             for (GlyphDraw draw : glyphs) {
                 TextAnimationSampler.Sample animation = draw.animation;
-                if (animation.glows().size() > 0 || animation.layers().size() > 1) return false;
+                if (!animation.glows().isEmpty() || animation.layers().size() > 1) return false;
                 for (TextAnimationSampler.Sample layer : animation.layers()) {
                     if (layer.rotation != 0.0 || layer.pendulumRotation != 0.0
                             || layer.scale != 1.0F || layer.x != 0.0 || layer.y != 0.0
@@ -685,8 +688,8 @@ public final class AwtModernTextRenderer implements TextRenderBackend {
             float topBase = FontRenderTuning.alignToPixel(y + glyph.getUp());
             float bottom = FontRenderTuning.alignToPixel(y + glyph.getDown());
             float top = topBase;
-            float clippedTop = Math.max(0.0F, Math.min(1.0F, maskTop));
-            float clippedBottom = Math.max(0.0F, Math.min(1.0F, maskBottom));
+            float clippedTop = Math.clamp(maskTop, 0.0F, 1.0F);
+            float clippedBottom = Math.clamp(maskBottom, 0.0F, 1.0F);
             float v0 = glyph.getV0() + (glyph.getV1() - glyph.getV0()) * clippedTop;
             float v1 = glyph.getV1() - (glyph.getV1() - glyph.getV0()) * clippedBottom;
             top += (bottom - top) * clippedTop;
@@ -773,10 +776,10 @@ public final class AwtModernTextRenderer implements TextRenderBackend {
 
     private static void drawSolidQuad(float left, float top, float right, float bottom,
                                       int argb, float alpha) {
-        net.minecraft.client.renderer.BufferBuilder buffer =
-                net.minecraft.client.renderer.Tessellator.getInstance().getBuffer();
+        BufferBuilder buffer =
+                Tessellator.getInstance().getBuffer();
         GlStateManager.disableTexture2D();
-        buffer.begin(7, net.minecraft.client.renderer.vertex.DefaultVertexFormats.POSITION_COLOR);
+        buffer.begin(7, DefaultVertexFormats.POSITION_COLOR);
         float red = (argb >> 16 & 255) / 255.0F;
         float green = (argb >> 8 & 255) / 255.0F;
         float blue = (argb & 255) / 255.0F;
@@ -784,7 +787,7 @@ public final class AwtModernTextRenderer implements TextRenderBackend {
         buffer.pos(left, top, 0).color(red, green, blue, alpha).endVertex();
         buffer.pos(left, bottom, 0).color(red, green, blue, alpha).endVertex();
         buffer.pos(right, bottom, 0).color(red, green, blue, alpha).endVertex();
-        net.minecraft.client.renderer.Tessellator.getInstance().draw();
+        Tessellator.getInstance().draw();
         GlStateManager.enableTexture2D();
     }
 

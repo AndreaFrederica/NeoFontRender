@@ -80,7 +80,15 @@
       "version": "",
       "license": "MPL-2.0",
       "source": "https://github.com/tiqian-cjk/tiqian",
-      "evidence": "META-INF/LICENSE-Tiqian.txt; NOTICE-Tiqian.md; revision d25567f3324747ee16585edeccfc9c98c69a9adb"
+      "evidence": "META-INF/LICENSE-Tiqian.txt; NOTICE-Tiqian.md; revision 0cb96910151d8eb2440c630c32e9509d2cac8256"
+    },
+    {
+      "section": "30_uie",
+      "name": "Boring runtime",
+      "version": "bb39d055f39c28aa02ccee730134f9afe67475bc",
+      "license": "MIT",
+      "source": "https://github.com/Losses/boring",
+      "evidence": "META-INF/LICENSE-Boring.txt in embedded nfr-tiqian-jvm jar"
     },
     {
       "section": "31_content",

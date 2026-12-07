@@ -1,6 +1,7 @@
 package neofontrender.core.font.support;
 
 import org.lwjgl.opengl.GL20;
+import org.lwjgl.opengl.GL11;
 
 import java.lang.reflect.Method;
 
@@ -23,6 +24,11 @@ public final class OptionalGlProgramBinding {
     private static volatile Method preserveExternalProgram;
 
     private OptionalGlProgramBinding() {
+    }
+
+    /** Reads the bound program before a temporary NFR shader replaces it. */
+    public static int currentProgram() {
+        return GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
     }
 
     public static void useProgram(int program) {
