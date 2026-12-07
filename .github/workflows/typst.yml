@@ -7,6 +7,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/typst.yml'
+      - '.github/actions/prepare-modularui/**'
       - 'engine/typst-render/**'
       - 'addons/typst-renderer/**'
       - 'addons/inline-content-showcase/**'
@@ -69,7 +70,7 @@ jobs:
             platform: macos-x86_64
             library: libneofontrender_typst.dylib
             java-arch: x64
-          - runner: macos-14
+          - runner: macos-15
             target: aarch64-apple-darwin
             platform: macos-aarch64
             library: libneofontrender_typst.dylib

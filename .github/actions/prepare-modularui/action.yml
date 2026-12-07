@@ -30,6 +30,9 @@ runs:
 
     - name: Build and install ModularUI submodule
       shell: bash
+      env:
+        # buildscript.properties overrides -P properties; the publication supports this env override.
+        ARTIFACT_GROUP_ID: io.github.andreafrederica
       run: |
         set -euo pipefail
         test -f external/ModularUI/gradlew
@@ -38,7 +41,6 @@ runs:
         external/ModularUI/gradlew \
           -p external/ModularUI \
           build publishToMavenLocal \
-          -PmavenArtifactGroup=io.github.andreafrederica \
           --no-daemon
 
     - name: Validate and stage ModularUI
@@ -50,9 +52,9 @@ runs:
         installable="external/ModularUI/build/libs/modularui-${VERSION}.jar"
         local_pom="$HOME/.m2/repository/io/github/andreafrederica/modularui/${VERSION}/modularui-${VERSION}.pom"
         local_development="$HOME/.m2/repository/io/github/andreafrederica/modularui/${VERSION}/modularui-${VERSION}-dev.jar"
-        test -s "$installable"
-        test -s "$local_pom"
-        test -s "$local_development"
+        for artifact in "$installable" "$local_pom" "$local_development"; do
+          test -s "$artifact" || { echo "Missing ModularUI artifact: $artifact" >&2; exit 1; }
+        done
         entries="$(jar tf "$installable")"
         grep -Fxq 'mcmod.info' <<<"$entries"
         grep -q '^com/cleanroommc/modularui/' <<<"$entries"
