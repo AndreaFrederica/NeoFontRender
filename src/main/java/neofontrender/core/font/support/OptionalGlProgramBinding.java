@@ -1,7 +1,7 @@
 package neofontrender.core.font.support;
 
-import org.lwjgl.opengl.GL20;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL20;
 
 import java.lang.reflect.Method;
 
@@ -16,10 +16,13 @@ import java.lang.reflect.Method;
 public final class OptionalGlProgramBinding {
     private static final String ANGELICA_STATE_MANAGER =
             "com.gtnewhorizons.angelica.glsm.GLStateManager";
+    private static final String ANGELICA_PROGRAMS =
+            "com.gtnewhorizons.angelica.glsm.GLSMPrograms";
     private static final String STREAMING_DRAW_OPTIONS =
             "com.gtnewhorizons.angelica.glsm.streaming.StreamingDrawOptions";
     private static volatile boolean resolved;
     private static volatile Method stateManagerUseProgram;
+    private static Method getTrackedProgram;
     private static volatile boolean streamingOptionsResolved;
     private static volatile Method preserveExternalProgram;
 
@@ -43,6 +46,21 @@ public final class OptionalGlProgramBinding {
             }
         }
         GL20.glUseProgram(program);
+    }
+
+    public static int currentProgram() {
+        resolve();
+        Method method = getTrackedProgram;
+        if (method != null) {
+            try {
+                // GLSM tracks zero for its emulated fixed pipeline even while a generated
+                // shader is bound in the driver. Restore that logical state after a font draw.
+                return (int) method.invoke(null);
+            } catch (ReflectiveOperationException | LinkageError ignored) {
+                // The driver query is also used when no optional renderer is installed.
+            }
+        }
+        return GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
     }
 
     /**
@@ -99,21 +117,30 @@ public final class OptionalGlProgramBinding {
             if (resolved) return stateManagerUseProgram;
             try {
                 ClassLoader contextLoader = Thread.currentThread().getContextClassLoader();
-                Class<?> type;
+                ClassLoader loader = contextLoader == null ? OptionalGlProgramBinding.class.getClassLoader()
+                        : contextLoader;
                 try {
-                    type = Class.forName(ANGELICA_STATE_MANAGER, false,
-                            contextLoader == null ? OptionalGlProgramBinding.class.getClassLoader()
-                                    : contextLoader);
-                } catch (ClassNotFoundException missingFromContext) {
-                    type = Class.forName(ANGELICA_STATE_MANAGER, false,
-                            OptionalGlProgramBinding.class.getClassLoader());
+                    Class<?> programs = loadClass(ANGELICA_PROGRAMS, loader);
+                    getTrackedProgram = programs.getMethod("getActiveProgram");
+                    stateManagerUseProgram = programs.getMethod("glUseProgram", int.class);
+                } catch (ReflectiveOperationException | LinkageError legacy) {
+                    getTrackedProgram = null;
+                    stateManagerUseProgram = loadClass(ANGELICA_STATE_MANAGER, loader)
+                            .getMethod("glUseProgram", int.class);
                 }
-                stateManagerUseProgram = type.getMethod("glUseProgram", int.class);
-            } catch (Throwable ignored) {
+            } catch (ReflectiveOperationException | LinkageError ignored) {
                 stateManagerUseProgram = null;
             }
             resolved = true;
             return stateManagerUseProgram;
+        }
+    }
+
+    private static Class<?> loadClass(String name, ClassLoader loader) throws ClassNotFoundException {
+        try {
+            return Class.forName(name, false, loader);
+        } catch (ClassNotFoundException missingFromContext) {
+            return Class.forName(name, false, OptionalGlProgramBinding.class.getClassLoader());
         }
     }
 
@@ -125,14 +152,8 @@ public final class OptionalGlProgramBinding {
                 ClassLoader contextLoader = Thread.currentThread().getContextClassLoader();
                 ClassLoader loader = contextLoader == null
                         ? OptionalGlProgramBinding.class.getClassLoader() : contextLoader;
-                Class<?> type;
-                try {
-                    type = Class.forName(STREAMING_DRAW_OPTIONS, false, loader);
-                } catch (ClassNotFoundException missingFromContext) {
-                    type = Class.forName(STREAMING_DRAW_OPTIONS, false,
-                            OptionalGlProgramBinding.class.getClassLoader());
-                }
-                preserveExternalProgram = type.getMethod("preserveExternalProgram");
+                preserveExternalProgram = loadClass(STREAMING_DRAW_OPTIONS, loader)
+                        .getMethod("preserveExternalProgram");
             } catch (Throwable ignored) {
                 preserveExternalProgram = null;
             }

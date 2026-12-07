@@ -3,6 +3,7 @@ package neofontrender.addons.tooltips;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -27,6 +28,14 @@ class TooltipLayoutSourceTest {
     void preservesItemTooltipPlaceholdersForPostTextExtensions() {
         List<String> source = Arrays.asList("Sword", "", "");
         assertSame(source, TooltipLayout.normalizedSource(source, false));
+    }
+
+    @Test
+    void lemonSkinPlaceholdersStayAtVanillaIconSpacingAfterWrappingAndScaling() {
+        List<String> lines = new ArrayList<>(List.of("Food", "Spice of Life"));
+        LemonSkinTooltipCompat.reserve(lines, "\u00A0");
+        LemonSkinTooltipCompat.reserve(lines, "\u00A0");
+        assertEquals(List.of("Food", "Spice of Life"), lines);
     }
 
     @Test

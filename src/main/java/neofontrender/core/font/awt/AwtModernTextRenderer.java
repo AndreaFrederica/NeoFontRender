@@ -17,7 +17,10 @@ import neofontrender.core.font.awt.providers.AwtTtfGlyphProvider;
 import neofontrender.core.font.awt.providers.MissingGlyphProvider;
 import neofontrender.core.font.backend.TextRenderBackend;
 import neofontrender.core.font.backend.TextRenderResult;
+import neofontrender.core.font.pipeline.StructuredTextRuntime;
 import neofontrender.core.font.support.FontRenderTuning;
+import neofontrender.core.font.support.FontRenderPipeline;
+import neofontrender.core.font.support.OptionalGlProgramBinding;
 import neofontrender.core.font.support.FramebufferAlphaBlend;
 import neofontrender.core.font.support.FontBatchingPolicy;
 import neofontrender.core.font.support.ShadowColorPolicy;
@@ -36,6 +39,11 @@ import neofontrender.text.animation.TextAnimationPlan;
 import neofontrender.text.animation.TextAnimationRenderMode;
 import neofontrender.text.animation.TextAnimationSampler;
 
+import java.awt.Font;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.geom.AffineTransform;
+import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Iterator;
@@ -51,13 +59,17 @@ import java.util.Map;
  * text API receive crisp glyphs even while the globally selected engine is SFR or vanilla.</p>
  */
 public final class AwtModernTextRenderer implements TextRenderBackend {
-    private static final int MAX_SIZE_ATLASES = 16;
+    private static final int MAX_SIZE_ATLASES = 48;
+    private static final int MAX_OVERLAY_ROWS = 128;
+    private static final int MAX_SHADOW_CACHE_PIXELS = 4_000_000;
     private final TextureManager textureManager;
     private final IResourceManager resourceManager;
     private final List<String> selectors;
     private final LinkedHashMap<SizeKey, FontSet> fontSets =
             new LinkedHashMap<>(8, 0.75F, true);
     private int nextAtlasId;
+    private final LinkedHashMap<ShadowKey, ComposedShadow> composedShadows = new LinkedHashMap<>(32, 0.75F, true);
+    private int composedShadowPixels;
     private volatile int[] legacyColorCodes = TextColorPaletteRegistry.vanillaColorCodes();
 
     public AwtModernTextRenderer(TextureManager textureManager, IResourceManager resourceManager) {
@@ -82,6 +94,7 @@ public final class AwtModernTextRenderer implements TextRenderBackend {
         int[] normalized = TextColorPaletteRegistry.normalizeColorCodes(colorCodes);
         if (!Arrays.equals(legacyColorCodes, normalized)) {
             legacyColorCodes = normalized;
+            clearComposedShadows();
         }
     }
 
@@ -99,8 +112,11 @@ public final class AwtModernTextRenderer implements TextRenderBackend {
     public TextRenderResult render(String text, int argb, boolean bold, boolean italic) {
         if (text == null || text.isEmpty()) return TextRenderResult.EMPTY;
         float size = NeofontrenderConfig.fontSize();
-        FontSet set = fontSet(size);
-        return build(set, List.of(new FormattedRun(text, normalizeAlpha(argb), bold, italic,
+        float scale = currentRasterScale();
+        int mask = styleMask(bold, italic);
+        FontSet[] sets = new FontSet[4];
+        sets[mask] = fontSet(size, scale, mask);
+        return build(sets, List.of(new FormattedRun(text, normalizeAlpha(argb), bold, italic,
                 false, false, false)), size);
     }
 
@@ -108,7 +124,6 @@ public final class AwtModernTextRenderer implements TextRenderBackend {
     public float measureStructuredAtSize(StructuredText text, int baseArgb, boolean shadow,
                                          float fontSize) {
         if (text == null || text.plainText().isEmpty()) return 0.0F;
-        FontSet set = fontSet(fontSize);
         if (!text.inlineSpans().isEmpty()) {
             float advance = 0.0F;
             int cursor = 0;
@@ -128,42 +143,34 @@ public final class AwtModernTextRenderer implements TextRenderBackend {
             }
             return advance;
         }
+        float rasterScale = currentRasterScale();
+        FontSet[] sets = new FontSet[4];
         float advance = 0.0F;
-        float sizeRatio = fontSize / Math.max(1.0F, NeofontrenderConfig.fontSize());
         for (FormattedRun run : structuredRuns(text, baseArgb, shadow)) {
-            float[] positions = layoutPositions(set, run.text, run.bold, sizeRatio);
+            int mask = styleMask(run.bold, run.italic);
+            FontSet runSet = sets[mask];
+            if (runSet == null) {
+                runSet = fontSet(fontSize, rasterScale, mask);
+                sets[mask] = runSet;
+            }
+            float[] positions = layoutPositions(runSet, run.text);
             advance += positions[positions.length - 1];
         }
         return advance;
     }
 
     @Override
-    public synchronized TextRenderResult renderStructuredAtSize(
-            StructuredText text, int baseArgb, boolean shadow, float requestedFontSize) {
-        if (text == null || text.plainText().isEmpty()) return TextRenderResult.EMPTY;
-        float fontSize = Math.max(1.0F, requestedFontSize);
-        float rasterScale = currentRasterScale();
-        FontSet set = fontSet(fontSize, rasterScale);
-        set.flushAtlas();
-        if (!text.inlineSpans().isEmpty()) {
-            return structuredWithInline(set, text, baseArgb, shadow, fontSize,
-                    ShadowRenderSpec.fromConfig());
-        }
-        float shadowOffset = shadow ? NeofontrenderConfig.shadowLength() : 0.0F;
-        return build(set, structuredRuns(text, baseArgb, shadow), fontSize, text, shadow,
-                shadowOffset, shadowOffset);
-    }
-
-    @Override
     public synchronized TextLayoutMeasurement measureLayout(StructuredText text, int baseArgb, float requestedFontSize) {
         if (text == null || text.plainText().isEmpty()) return TextLayoutMeasurement.EMPTY;
         float fontSize = Math.max(1.0F, requestedFontSize);
-        FontSet set = fontSet(fontSize);
+        float rasterScale = currentRasterScale();
+        FontSet[] sets = new FontSet[4];
         TextLayoutMeasurement result = TextLayoutMeasurement.EMPTY;
         int cursor = 0;
         for (InlineSpan inline : text.inlineSpans()) {
             if (inline.start() > cursor) {
-                result = result.append(measureLayoutRuns(set, text.slice(cursor, inline.start()), baseArgb, fontSize));
+                result = result.append(measureLayoutRuns(sets, fontSize, rasterScale,
+                        text.slice(cursor, inline.start()), baseArgb));
             }
             InlineRasterTextRenderResult object =
                     new InlineRasterTextRenderResult(inline.content(), fontSize, baseArgb, false);
@@ -171,30 +178,35 @@ public final class AwtModernTextRenderer implements TextRenderBackend {
             cursor = inline.end();
         }
         if (cursor < text.plainText().length()) {
-            result = result.append(measureLayoutRuns(set, text.slice(cursor, text.plainText().length()), baseArgb, fontSize));
+            result = result.append(measureLayoutRuns(sets, fontSize, rasterScale,
+                    text.slice(cursor, text.plainText().length()), baseArgb));
         }
         return result;
     }
 
-    private TextLayoutMeasurement measureLayoutRuns(FontSet set, StructuredText text, int argb, float fontSize) {
+    private TextLayoutMeasurement measureLayoutRuns(FontSet[] sets, float fontSize, float rasterScale,
+                                                    StructuredText text, int argb) {
         float advance = 0;
         TextVisualBounds bounds = TextVisualBounds.EMPTY;
         float sizeRatio = fontSize / Math.max(1.0F, NeofontrenderConfig.fontSize());
         for (FormattedRun run : structuredRuns(text, argb, false)) {
-            float[] positions = layoutPositions(set, run.text, run.bold, sizeRatio);
+            int mask = styleMask(run.bold, run.italic);
+            FontSet runSet = sets[mask];
+            if (runSet == null) {
+                runSet = fontSet(fontSize, rasterScale, mask);
+                sets[mask] = runSet;
+            }
+            float[] positions = layoutPositions(runSet, run.text);
             for (int index = 0; index < run.text.length(); ) {
                 int codePoint = run.text.codePointAt(index);
-                GlyphInfo info = codePoint == ' ' || codePoint == 160 ? null : set.getGlyphInfo(codePoint);
+                GlyphInfo info = codePoint == ' ' || codePoint == 160 ? null : runSet.getGlyphInfo(codePoint);
                 if (info != null) {
                     TextVisualBounds glyph = info.layoutBounds(fontSize);
                     if (!glyph.isEmpty()) {
                         float x = advance + positions[index];
-                        float slantTop = run.italic ? 1 - 0.25F * glyph.top : 0;
-                        float slantBottom = run.italic ? 1 - 0.25F * glyph.bottom : 0;
                         bounds = bounds.union(new TextVisualBounds(
-                                x + glyph.left + Math.min(slantTop, slantBottom), glyph.top,
-                                x + glyph.right + Math.max(slantTop, slantBottom) + (run.bold ? sizeRatio : 0),
-                                glyph.bottom));
+                                x + glyph.left, glyph.top,
+                                x + glyph.right, glyph.bottom));
                     }
                 }
                 index += Character.charCount(codePoint);
@@ -214,39 +226,210 @@ public final class AwtModernTextRenderer implements TextRenderBackend {
     }
 
     @Override
+    public synchronized TextRenderResult renderStructuredAtSize(
+            StructuredText text, int baseArgb, boolean shadow, float requestedFontSize) {
+        if (text == null || text.plainText().isEmpty()) return TextRenderResult.EMPTY;
+        float fontSize = Math.max(1.0F, requestedFontSize);
+        float rasterScale = currentRasterScale();
+        if (!text.inlineSpans().isEmpty()) {
+            return structuredWithInline(fontSize, rasterScale, text, baseArgb, shadow,
+                    ShadowRenderSpec.fromConfig());
+        }
+        List<FormattedRun> runs = structuredRuns(text, baseArgb, shadow);
+        FontSet[] sets = resolveFontSets(runs, fontSize, rasterScale);
+        float shadowOffset = shadow ? NeofontrenderConfig.shadowLength() : 0.0F;
+        return build(sets, runs, fontSize, text, shadow, shadowOffset, shadowOffset);
+    }
+
+    /** Opens an ordered batch using the live atlas for the current HUD transform. */
+    public synchronized OverlayBatch overlayBatch(OverlayBatch previous, float fontSize) {
+        FontSet set = fontSet(fontSize);
+        if (previous != null && previous.set == set) return previous;
+        return new OverlayBatch(set, fontSize);
+    }
+
+    public static final class OverlayBatch {
+        private final FontSet set;
+        private final float fontSize;
+        private final TextRunBatcher vertices = new TextRunBatcher();
+        private final LinkedHashMap<String, AwtRenderedText> rows =
+                new LinkedHashMap<>(MAX_OVERLAY_ROWS, 0.75F, true);
+        private StraightAlphaBlendState blend;
+
+        private OverlayBatch(FontSet set, float fontSize) {
+            this.set = set;
+            this.fontSize = fontSize;
+        }
+
+        public boolean appendPlain(String line, float x, float y) {
+            if (line.isEmpty()) return true;
+            if (line.length() > 256) return false;
+            AwtRenderedText prepared = rows.get(line);
+            if (prepared == null && !rows.containsKey(line)) {
+                StructuredText parsed = StructuredTextRuntime.parse(line);
+                if (!line.equals(parsed.plainText()) || !parsed.effects().isEmpty() || !parsed.inlineSpans().isEmpty()
+                        || parsed.styles().size() != 1 || !TextStyle.DEFAULT.equals(parsed.styles().getFirst().style())) {
+                    remember(line, null);
+                    return false;
+                }
+                FontSet[] plainSets = new FontSet[4];
+                plainSets[0] = set;
+                prepared = build(plainSets, List.of(new FormattedRun(line, 0xFFE0E0E0, false, false,
+                        false, false, false)), fontSize, null, false, 0, 0);
+                remember(line, prepared);
+                set.flushAtlas();
+            }
+            if (prepared == null) return false;
+            if (prepared.glyphs.isEmpty()) return true;
+            if (blend == null) {
+                GlStateManager.enableTexture2D();
+                GlStateManager.enableAlpha();
+                blend = new StraightAlphaBlendState();
+            }
+            for (GlyphDraw draw : prepared.glyphs) {
+                BakedGlyph glyph = draw.glyph;
+                if (glyph.getDown() <= glyph.getUp() || glyph.getV1() <= glyph.getV0()) continue;
+                vertices.addGlyph(glyph, false, x + draw.x, y,
+                        (draw.argb >>> 16 & 255) / 255.0F,
+                        (draw.argb >>> 8 & 255) / 255.0F,
+                        (draw.argb & 255) / 255.0F, 1.0F);
+            }
+            return true;
+        }
+
+        private void remember(String line, AwtRenderedText row) {
+            rows.put(line, row);
+            if (rows.size() > MAX_OVERLAY_ROWS) rows.pollFirstEntry();
+        }
+
+        public void flush() {
+            if (blend == null) return;
+            try {
+                vertices.flush();
+            } finally {
+                blend.close();
+                blend = null;
+            }
+        }
+    }
+
+    @Override
     public synchronized TextRenderResult renderStructuredShadowSourceAtSize(
             StructuredText text, int baseArgb, float requestedFontSize, ShadowRenderSpec spec) {
         if (text == null || text.plainText().isEmpty()) return TextRenderResult.EMPTY;
         float fontSize = Math.max(1.0F, requestedFontSize);
         float rasterScale = currentRasterScale();
-        FontSet set = fontSet(fontSize, rasterScale);
-        set.flushAtlas();
         if (!text.inlineSpans().isEmpty()) {
-            return structuredWithInline(set, text, baseArgb, true, fontSize,
+            return structuredWithInline(fontSize, rasterScale, text, baseArgb, true,
                     spec == null ? ShadowRenderSpec.fromConfig() : spec);
         }
         ShadowRenderSpec effectiveSpec = spec == null ? ShadowRenderSpec.fromConfig() : spec;
-        return build(set, structuredRuns(text, baseArgb, true, effectiveSpec), fontSize, text, true,
+        List<FormattedRun> runs = structuredRuns(text, baseArgb, true, effectiveSpec);
+        FontSet[] sets = resolveFontSets(runs, fontSize, rasterScale);
+        return build(sets, runs, fontSize, text, true,
                 effectiveSpec.offsetX, effectiveSpec.offsetY);
+    }
+
+    @Override
+    public synchronized TextRenderResult renderStructuredModernShadowAtSize(
+            StructuredText text, int baseArgb, float requestedFontSize, ShadowRenderSpec spec) {
+        if (text == null || text.plainText().isEmpty()) return TextRenderResult.EMPTY;
+        if (text.plainText().length() > 256 || text.styles().size() > 32 || text.animated()
+                || !text.effects().isEmpty() || !text.inlineSpans().isEmpty()) return null;
+        float size = Math.max(1.0F, requestedFontSize);
+        float scale = currentRasterScale();
+        float sizeRatio = size / Math.max(1.0F, NeofontrenderConfig.fontSize());
+        ShadowRenderSpec settings = spec == null ? ShadowRenderSpec.fromConfig() : spec;
+        List<FormattedRun> runs = structuredRuns(text, baseArgb, false, settings);
+        ShadowKey key = new ShadowKey(runs, size, scale, sizeRatio, settings.profileHash());
+        ComposedShadow cached = composedShadows.get(key);
+        if (cached != null) return cached;
+
+        FontSet[] sets = resolveFontSets(runs, size, scale);
+        List<AwtShadowComposition.Layer> layers = new ArrayList<>();
+        float advance = 0;
+        for (FormattedRun run : runs) {
+            FontSet runSet = sets[styleMask(run.bold, run.italic)];
+            AwtRenderedText prepared = build(sets, List.of(run), size, null, false, 0, 0);
+            if (!prepared.glyphs.isEmpty() || !prepared.effects.isEmpty()) {
+                int left = (int) Math.floor((advance + prepared.visualLeft) * scale) - 2;
+                int right = (int) Math.ceil((advance + prepared.visualRight) * scale) + 2;
+                int top = (int) Math.floor(prepared.visualTop * scale) - 2;
+                int bottom = (int) Math.ceil(prepared.visualBottom * scale) + 2;
+                if (!AwtShadowComposition.fits(right - left, bottom - top)) return null;
+                BufferedImage raster = rasterizeRun(runSet, prepared, advance, scale, left, top, right - left, bottom - top);
+                int shadowColor = ShadowColorPolicy.modernColor(run.argb | 0xFF000000,
+                        settings.color, settings.colorMode, settings.colorOverrides, legacyColorCodes,
+                        settings.coloredRatio, settings.coloredFunction);
+                layers.add(new AwtShadowComposition.Layer(raster, left, top, shadowColor));
+            }
+            advance += prepared.advance;
+        }
+        AwtShadowComposition.Raster raster = AwtShadowComposition.compose(layers, scale, sizeRatio, settings);
+        if (raster == null) return null;
+        ComposedShadow result = new ComposedShadow(raster, advance, scale);
+        composedShadows.put(key, result);
+        composedShadowPixels += result.pixels();
+        while (composedShadows.size() > 64 || composedShadowPixels > MAX_SHADOW_CACHE_PIXELS) {
+            composedShadowPixels -= composedShadows.pollFirstEntry().getValue().pixels();
+        }
+        return result;
+    }
+
+    private static BufferedImage rasterizeRun(FontSet set, AwtRenderedText run, float advance, float scale,
+                                               int left, int top, int width, int height) {
+        BufferedImage raster = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D graphics = raster.createGraphics();
+        try {
+            graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            graphics.translate(-left, -top);
+            graphics.scale(scale, scale);
+            for (GlyphDraw draw : run.glyphs) {
+                BakedGlyph glyph = draw.glyph;
+                BufferedImage image = set.glyphRaster(glyph, draw.argb & 0xFFFFFF);
+                if (image == null) continue;
+                float originX = advance + draw.x + glyph.getLeft();
+                float glyphHeight = glyph.getDown() - glyph.getUp();
+                AffineTransform transform = new AffineTransform(
+                        (glyph.getRight() - glyph.getLeft()) / image.getWidth(), 0,
+                        0, glyphHeight / image.getHeight(),
+                        originX, glyph.getUp());
+                graphics.drawImage(image, transform, null);
+            }
+            for (EffectDraw effect : run.effects) {
+                graphics.setColor(new java.awt.Color(effect.argb | 0xFF000000, true));
+                graphics.fill(new java.awt.geom.Rectangle2D.Float(advance + effect.left, effect.top,
+                        effect.right - effect.left, effect.bottom - effect.top));
+            }
+        } finally {
+            graphics.dispose();
+        }
+        return raster;
+    }
+
+    private void clearComposedShadows() {
+        composedShadows.clear();
+        composedShadowPixels = 0;
     }
 
     private float measurePlainAtSize(String text, boolean bold, boolean italic, float fontSize) {
         if (text == null || text.isEmpty()) return 0.0F;
-        float sizeRatio = fontSize / Math.max(1.0F, NeofontrenderConfig.fontSize());
-        float[] positions = layoutPositions(fontSet(fontSize), text, bold, sizeRatio);
+        FontSet set = fontSet(fontSize, currentRasterScale(), styleMask(bold, italic));
+        float[] positions = layoutPositions(set, text);
         return positions[positions.length - 1];
     }
 
     private FontSet fontSet(float fontSize) {
-        return fontSet(fontSize, currentRasterScale());
+        return fontSet(fontSize, currentRasterScale(), Font.PLAIN);
     }
 
-    private synchronized FontSet fontSet(float requestedFontSize, float rasterScale) {
+    private synchronized FontSet fontSet(float requestedFontSize, float rasterScale, int styleMask) {
         float fontSize = Math.max(1.0F, requestedFontSize);
-        SizeKey key = new SizeKey(fontSize, rasterScale);
+        SizeKey key = new SizeKey(fontSize, rasterScale, styleMask);
         FontSet cached = fontSets.get(key);
         if (cached != null) return cached;
 
+        int style = NeofontrenderConfig.fontStyle() | styleMask;
         List<GlyphProvider> providers = new ArrayList<>();
         float ratio = fontSize / Math.max(1.0F, NeofontrenderConfig.fontSize());
         for (String selector : selectors) {
@@ -259,7 +442,7 @@ public final class AwtModernTextRenderer implements TextRenderBackend {
                         NeofontrenderConfig.fontAntialias(),
                         NeofontrenderConfig.fontAntialiasMode(),
                         NeofontrenderConfig.fontFractionalMetrics(),
-                        NeofontrenderConfig.fontStyle(),
+                        style,
                         NeofontrenderConfig.fontVariableWeight(), false);
                 if (provider != null) providers.add(provider);
             } catch (Exception error) {
@@ -278,7 +461,7 @@ public final class AwtModernTextRenderer implements TextRenderBackend {
                         NeofontrenderConfig.fontAntialias(),
                         NeofontrenderConfig.fontAntialiasMode(),
                         NeofontrenderConfig.fontFractionalMetrics(),
-                        NeofontrenderConfig.fontStyle(),
+                        style,
                         NeofontrenderConfig.fontVariableWeight(), true);
                 if (fallback != null) providers.add(fallback);
             } catch (Exception error) {
@@ -301,25 +484,55 @@ public final class AwtModernTextRenderer implements TextRenderBackend {
         return created;
     }
 
-    private static TextRenderResult build(FontSet set, List<FormattedRun> runs, float fontSize) {
-        return build(set, runs, fontSize, null);
+    private FontSet[] resolveFontSets(List<FormattedRun> runs, float fontSize, float rasterScale) {
+        FontSet[] sets = new FontSet[4];
+        for (FormattedRun run : runs) {
+            int mask = styleMask(run.bold, run.italic);
+            if (sets[mask] == null) {
+                FontSet set = fontSet(fontSize, rasterScale, mask);
+                set.flushAtlas();
+                sets[mask] = set;
+            }
+        }
+        return sets;
     }
 
-    private static TextRenderResult build(FontSet set, List<FormattedRun> runs, float fontSize,
+    private static int styleMask(boolean bold, boolean italic) {
+        return (bold ? Font.BOLD : 0) | (italic ? Font.ITALIC : 0);
+    }
+
+    private static FontSet[] compactFontSets(FontSet[] sets) {
+        int count = 0;
+        for (FontSet set : sets) {
+            if (set != null) count++;
+        }
+        FontSet[] used = new FontSet[count];
+        int index = 0;
+        for (FontSet set : sets) {
+            if (set != null) used[index++] = set;
+        }
+        return used;
+    }
+
+    private static TextRenderResult build(FontSet[] sets, List<FormattedRun> runs, float fontSize) {
+        return build(sets, runs, fontSize, null);
+    }
+
+    private static TextRenderResult build(FontSet[] sets, List<FormattedRun> runs, float fontSize,
                                           StructuredText structuredText) {
-        return build(set, runs, fontSize, structuredText, false);
+        return build(sets, runs, fontSize, structuredText, false);
     }
 
-    private static TextRenderResult build(FontSet set, List<FormattedRun> runs, float fontSize,
+    private static TextRenderResult build(FontSet[] sets, List<FormattedRun> runs, float fontSize,
                                           StructuredText structuredText, boolean shadowPass) {
         float shadowOffset = shadowPass ? NeofontrenderConfig.shadowLength() : 0.0F;
-        return build(set, runs, fontSize, structuredText, shadowPass,
+        return build(sets, runs, fontSize, structuredText, shadowPass,
                 shadowOffset, shadowOffset);
     }
 
-    private static TextRenderResult build(FontSet set, List<FormattedRun> runs, float fontSize,
-                                          StructuredText structuredText, boolean shadowPass,
-                                          float shadowOffsetX, float shadowOffsetY) {
+    private static AwtRenderedText build(FontSet[] sets, List<FormattedRun> runs, float fontSize,
+                                         StructuredText structuredText, boolean shadowPass,
+                                         float shadowOffsetX, float shadowOffsetY) {
         List<GlyphDraw> glyphs = new ArrayList<>();
         List<EffectDraw> effects = new ArrayList<>();
         float x = 0.0F;
@@ -336,13 +549,14 @@ public final class AwtModernTextRenderer implements TextRenderBackend {
         TextAnimationSampler sampler = new TextAnimationSampler();
         int plainIndex = 0;
         for (FormattedRun run : runs) {
+            FontSet runSet = sets[styleMask(run.bold, run.italic)];
             float runStart = x;
-            float[] positions = layoutPositions(set, run.text, run.bold, sizeRatio);
+            float[] positions = layoutPositions(runSet, run.text);
             for (int index = 0; index < run.text.length(); ) {
                 int codePoint = run.text.codePointAt(index);
                 int next = index + Character.charCount(codePoint);
                 TextAnimationSampler.Sample animation = animationFrame.glyphs().isEmpty()
-                        ? new TextAnimationSampler.Sample()
+                        ? new TextAnimationSampler.Sample(run.argb)
                         : sampler.sample(animationFrame.glyphs().get(Math.min(plainIndex,
                                 animationFrame.glyphs().size() - 1)),
                         animationFrame.timeMillis(), shadowPass, shadowOffsetX, shadowOffsetY,
@@ -365,7 +579,7 @@ public final class AwtModernTextRenderer implements TextRenderBackend {
                     }
                 }
                 if (codePoint != ' ' && codePoint != 160) {
-                    BakedGlyph glyph = set.getGlyph(codePoint);
+                    BakedGlyph glyph = runSet.getGlyph(codePoint);
                     if (glyph != null) {
                         float glyphX = runStart + positions[index];
                         if (!animation.visible) {
@@ -373,21 +587,16 @@ public final class AwtModernTextRenderer implements TextRenderBackend {
                             plainIndex += Character.charCount(codePoint);
                             continue;
                         }
-                        GlyphInfo info = set.getGlyphInfo(codePoint);
-                        glyphs.add(new GlyphDraw(glyph, glyphX, run.argb, run.bold, run.italic,
-                                sizeRatio, run.obfuscated ? set : null,
+                        GlyphInfo info = runSet.getGlyphInfo(codePoint);
+                        glyphs.add(new GlyphDraw(glyph, glyphX, run.argb,
+                                run.obfuscated ? runSet : null,
                                 info == null ? 0.0F : info.getAdvance(false), fontSize, animation));
                         for (TextAnimationSampler.Sample layer : animation.layers()) {
                             if (!layer.visible) continue;
-                            float slantTop = run.italic ? 1.0F - 0.25F * glyph.visualTop() : 0;
-                            float slantBottom = run.italic ? 1.0F - 0.25F * glyph.visualBottom() : 0;
                             visualLeft = Math.min(visualLeft,
-                                    glyphX + glyph.visualLeft() + (float) layer.x
-                                            + Math.min(slantTop, slantBottom));
+                                    glyphX + glyph.visualLeft() + (float) layer.x);
                             visualRight = Math.max(visualRight,
-                                    glyphX + glyph.visualRight() + (float) layer.x
-                                            + (run.bold ? sizeRatio : 0.0F)
-                                            + Math.max(slantTop, slantBottom));
+                                    glyphX + glyph.visualRight() + (float) layer.x);
                             visualTop = Math.min(visualTop,
                                     glyph.visualTop() + (float) layer.y);
                             visualBottom = Math.max(visualBottom,
@@ -422,7 +631,11 @@ public final class AwtModernTextRenderer implements TextRenderBackend {
         if (!Float.isFinite(visualLeft)) {
             visualLeft = visualRight = visualTop = visualBottom = 0;
         }
-        return new AwtRenderedText(glyphs, effects, x, visualLeft, visualRight,
+        FontSet[] usedSets = compactFontSets(sets);
+        for (FontSet set : usedSets) {
+            set.flushAtlas();
+        }
+        return new AwtRenderedText(usedSets, glyphs, effects, x, visualLeft, visualRight,
                 visualTop, visualBottom);
     }
 
@@ -430,15 +643,17 @@ public final class AwtModernTextRenderer implements TextRenderBackend {
         return structuredRuns(text, baseArgb, shadow, ShadowRenderSpec.fromConfig());
     }
 
-    private TextRenderResult structuredWithInline(FontSet set, StructuredText text, int baseArgb,
-                                                   boolean shadow, float fontSize,
-                                                   ShadowRenderSpec spec) {
+    private TextRenderResult structuredWithInline(float fontSize, float rasterScale,
+                                                   StructuredText text, int baseArgb,
+                                                   boolean shadow, ShadowRenderSpec spec) {
         List<TextRenderResult> pieces = new ArrayList<>();
         int cursor = 0;
         for (InlineSpan inline : text.inlineSpans()) {
             if (inline.start() > cursor) {
                 StructuredText segment = text.slice(cursor, inline.start());
-                pieces.add(build(set, structuredRuns(segment, baseArgb, shadow, spec), fontSize,
+                List<FormattedRun> runs = structuredRuns(segment, baseArgb, shadow, spec);
+                FontSet[] sets = resolveFontSets(runs, fontSize, rasterScale);
+                pieces.add(build(sets, runs, fontSize,
                         segment, shadow, shadow ? spec.offsetX : 0.0F,
                         shadow ? spec.offsetY : 0.0F));
             }
@@ -448,7 +663,9 @@ public final class AwtModernTextRenderer implements TextRenderBackend {
         }
         if (cursor < text.plainText().length()) {
             StructuredText segment = text.slice(cursor, text.plainText().length());
-            pieces.add(build(set, structuredRuns(segment, baseArgb, shadow, spec), fontSize,
+            List<FormattedRun> runs = structuredRuns(segment, baseArgb, shadow, spec);
+            FontSet[] sets = resolveFontSets(runs, fontSize, rasterScale);
+            pieces.add(build(sets, runs, fontSize,
                     segment, shadow, shadow ? spec.offsetX : 0.0F,
                     shadow ? spec.offsetY : 0.0F));
         }
@@ -488,24 +705,8 @@ public final class AwtModernTextRenderer implements TextRenderBackend {
         return result;
     }
 
-    /**
-     * FontSet's legacy bold advance is fixed at one GUI unit. Native-size API layouts scale that
-     * synthetic bold stroke with the requested font size, so its advance must scale as well.
-     */
-    private static float[] layoutPositions(
-            FontSet set, String text, boolean bold, float boldOffset) {
-        float[] positions = set.layoutPositions(text, false);
-        if (!bold || text.isEmpty()) return positions;
-        float accumulated = 0.0F;
-        for (int index = 0; index < text.length(); ) {
-            int next = index + Character.charCount(text.codePointAt(index));
-            accumulated += boldOffset;
-            for (int boundary = index + 1; boundary <= next; boundary++) {
-                positions[boundary] += accumulated;
-            }
-            index = next;
-        }
-        return positions;
+    private static float[] layoutPositions(FontSet set, String text) {
+        return set.layoutPositions(text, false);
     }
 
     private static int normalizeAlpha(int argb) {
@@ -521,9 +722,44 @@ public final class AwtModernTextRenderer implements TextRenderBackend {
     public synchronized void close() {
         for (FontSet set : fontSets.values()) set.close();
         fontSets.clear();
+        clearComposedShadows();
+    }
+
+    private record ShadowKey(List<FormattedRun> runs, float size, float scale, float sizeRatio, int profile) {}
+
+    private record ComposedShadow(AwtShadowComposition.Raster raster, float advance, float scale)
+            implements TextRenderResult {
+        private int pixels() { return raster.image().width() * raster.image().height(); }
+        @Override public float visualLeft() { return raster.x() / scale; }
+        @Override public float visualTop() { return raster.y() / scale; }
+        @Override public float visualRight() { return (raster.x() + raster.image().width()) / scale; }
+        @Override public float visualBottom() { return (raster.y() + raster.image().height()) / scale; }
+
+        @Override
+        public void draw(float x, float y, float alpha) {
+            GlStateManager.enableTexture2D();
+            ResourceLocation texture = InlineRasterTextRenderResult.textureForRaster(raster.image());
+            Minecraft.getMinecraft().getTextureManager().bindTexture(texture);
+            FontRenderTuning.applyBoundTextureFilter(scale, false);
+            try (StraightAlphaBlendState blend = new StraightAlphaBlendState();
+                 FontRenderPipeline.State state = FontRenderPipeline.begin(scale, false);
+                 OptionalGlProgramBinding.ExternalProgramScope ignored = state.preserveExternalProgram()) {
+                float left = x + visualLeft(), right = x + visualRight();
+                float top = y + visualTop(), bottom = y + visualBottom();
+                Tessellator tessellator = Tessellator.getInstance();
+                BufferBuilder buffer = tessellator.getBuffer();
+                buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_COLOR);
+                buffer.pos(left, top, 0).tex(0, 0).color(1, 1, 1, alpha).endVertex();
+                buffer.pos(left, bottom, 0).tex(0, 1).color(1, 1, 1, alpha).endVertex();
+                buffer.pos(right, bottom, 0).tex(1, 1).color(1, 1, 1, alpha).endVertex();
+                buffer.pos(right, top, 0).tex(1, 0).color(1, 1, 1, alpha).endVertex();
+                tessellator.draw();
+            }
+        }
     }
 
     private static final class AwtRenderedText implements TextRenderResult {
+        private final FontSet[] fontSets;
         private final List<GlyphDraw> glyphs;
         private final List<EffectDraw> effects;
         private final float advance;
@@ -533,9 +769,11 @@ public final class AwtModernTextRenderer implements TextRenderBackend {
         private final float visualBottom;
         private final boolean batchSafe;
 
-        private AwtRenderedText(List<GlyphDraw> glyphs, List<EffectDraw> effects, float advance,
+        private AwtRenderedText(FontSet[] fontSets, List<GlyphDraw> glyphs,
+                                List<EffectDraw> effects, float advance,
                                 float visualLeft, float visualRight,
                                 float visualTop, float visualBottom) {
+            this.fontSets = fontSets;
             this.glyphs = glyphs;
             this.effects = effects;
             this.advance = advance;
@@ -554,6 +792,9 @@ public final class AwtModernTextRenderer implements TextRenderBackend {
 
         @Override
         public void draw(float x, float y, float alpha) {
+            for (FontSet set : fontSets) {
+                set.flushAtlas();
+            }
             Minecraft mc = Minecraft.getMinecraft();
             GlStateManager.enableTexture2D();
             TextRunBatcher batcher = FontBatchingPolicy.useAwtBatching(glyphs.size(), batchSafe)
@@ -641,14 +882,9 @@ public final class AwtModernTextRenderer implements TextRenderBackend {
             float localX = transformed ? -pivotX : x;
             float localY = transformed ? -pivotY : y;
 
-            appendGlyphQuad(batcher, glyph, draw.italic, localX, localY,
+            appendGlyphQuad(batcher, glyph, localX, localY,
                     originX, originY, radians, layer.scale,
                     red, green, blue, alpha, layer.maskTop, layer.maskBottom);
-            if (draw.bold) {
-                appendGlyphQuad(batcher, glyph, draw.italic, localX + draw.boldOffset, localY,
-                        originX, originY, radians, layer.scale,
-                        red, green, blue, alpha, layer.maskTop, layer.maskBottom);
-            }
 
             if (TextAnimationFrame.neonOverdrawSuppressed()) return;
             for (TextAnimationSampler.Glow glow : animation.glows()) {
@@ -665,21 +901,15 @@ public final class AwtModernTextRenderer implements TextRenderBackend {
                     float glowOriginX = transformed ? glowX + pivotX : 0.0F;
                     float glowOriginY = transformed ? glowY + pivotY : 0.0F;
                     float glowAlpha = alpha * glow.alphaMultiplier;
-                    appendGlyphQuad(batcher, glyph, draw.italic, glowLocalX, glowLocalY,
+                    appendGlyphQuad(batcher, glyph, glowLocalX, glowLocalY,
                             glowOriginX, glowOriginY, radians, layer.scale,
                             red, green, blue, glowAlpha, 0.0F, 0.0F);
-                    if (draw.bold) {
-                        appendGlyphQuad(batcher, glyph, draw.italic,
-                                glowLocalX + draw.boldOffset, glowLocalY,
-                                glowOriginX, glowOriginY, radians, layer.scale,
-                                red, green, blue, glowAlpha, 0.0F, 0.0F);
-                    }
                 }
             }
         }
 
         private static void appendGlyphQuad(TextRunBatcher batcher, BakedGlyph glyph,
-                                            boolean italic, float x, float y,
+                                            float x, float y,
                                             float originX, float originY, double radians,
                                             float scale, float red, float green, float blue,
                                             float alpha, float maskTop, float maskBottom) {
@@ -695,17 +925,15 @@ public final class AwtModernTextRenderer implements TextRenderBackend {
             top += (bottom - top) * clippedTop;
             bottom -= (bottom - topBase) * clippedBottom;
             if (bottom <= top || v1 <= v0) return;
-            float slantTop = italic ? 1.0F - 0.25F * glyph.getUp() : 0.0F;
-            float slantBottom = italic ? 1.0F - 0.25F * glyph.getDown() : 0.0F;
             double cosine = Math.cos(radians) * scale;
             double sine = Math.sin(radians) * scale;
-            float x0 = left + slantTop;
+            float x0 = left;
             float y0 = top;
-            float x1 = left + slantBottom;
+            float x1 = left;
             float y1 = bottom;
-            float x2 = right + slantBottom;
+            float x2 = right;
             float y2 = bottom;
-            float x3 = right + slantTop;
+            float x3 = right;
             float y3 = top;
             float tx0 = originX + (float) (x0 * cosine - y0 * sine);
             float ty0 = originY + (float) (x0 * sine + y0 * cosine);
@@ -735,17 +963,12 @@ public final class AwtModernTextRenderer implements TextRenderBackend {
                 GlStateManager.translate(x + pivotX, y + pivotY, 0.0F);
                 GlStateManager.rotate((float) Math.toDegrees(radians), 0.0F, 0.0F, 1.0F);
                 GlStateManager.scale(animation.scale, animation.scale, 1.0F);
-                glyph.renderClipped(draw.italic, -pivotX, -pivotY, red, green, blue, alpha,
+                glyph.renderClipped(false, -pivotX, -pivotY, red, green, blue, alpha,
                         maskTop, maskBottom);
-                if (draw.bold) glyph.renderClipped(draw.italic,
-                        -pivotX + draw.boldOffset, -pivotY,
-                        red, green, blue, alpha, maskTop, maskBottom);
                 GlStateManager.popMatrix();
             } else {
-                glyph.renderClipped(draw.italic, x, y, red, green, blue, alpha,
+                glyph.renderClipped(false, x, y, red, green, blue, alpha,
                         maskTop, maskBottom);
-                if (draw.bold) glyph.renderClipped(draw.italic, x + draw.boldOffset, y,
-                        red, green, blue, alpha, maskTop, maskBottom);
             }
         }
     }
@@ -795,27 +1018,21 @@ public final class AwtModernTextRenderer implements TextRenderBackend {
         private final BakedGlyph glyph;
         private final float x;
         private final int argb;
-        private final boolean bold;
-        private final boolean italic;
-        private final float boldOffset;
         private final FontSet obfuscatedSet;
         private final float obfuscatedAdvance;
         private final float lineHeight;
         private final TextAnimationSampler.Sample animation;
 
-        private GlyphDraw(BakedGlyph glyph, float x, int argb, boolean bold, boolean italic,
-                          float boldOffset, FontSet obfuscatedSet, float obfuscatedAdvance,
+        private GlyphDraw(BakedGlyph glyph, float x, int argb,
+                          FontSet obfuscatedSet, float obfuscatedAdvance,
                           float lineHeight, TextAnimationSampler.Sample animation) {
             this.glyph = glyph;
             this.x = x;
             this.argb = argb;
-            this.bold = bold;
-            this.italic = italic;
-            this.boldOffset = boldOffset;
             this.obfuscatedSet = obfuscatedSet;
             this.obfuscatedAdvance = obfuscatedAdvance;
             this.lineHeight = lineHeight;
-            this.animation = animation == null ? new TextAnimationSampler.Sample() : animation;
+            this.animation = animation == null ? new TextAnimationSampler.Sample(argb) : animation;
         }
     }
 
@@ -842,45 +1059,31 @@ public final class AwtModernTextRenderer implements TextRenderBackend {
         }
     }
 
-    private static final class FormattedRun {
-        private final String text;
-        private final int argb;
-        private final boolean bold;
-        private final boolean italic;
-        private final boolean underline;
-        private final boolean strikethrough;
-        private final boolean obfuscated;
-
-        private FormattedRun(String text, int argb, boolean bold, boolean italic,
-                             boolean underline, boolean strikethrough, boolean obfuscated) {
-            this.text = text;
-            this.argb = argb;
-            this.bold = bold;
-            this.italic = italic;
-            this.underline = underline;
-            this.strikethrough = strikethrough;
-            this.obfuscated = obfuscated;
-        }
-    }
+    private record FormattedRun(String text, int argb, boolean bold, boolean italic,
+                                boolean underline, boolean strikethrough, boolean obfuscated) {}
 
     private static final class SizeKey {
         private final int size;
         private final int rasterScale;
+        private final int styleMask;
 
-        private SizeKey(float size, float rasterScale) {
+        private SizeKey(float size, float rasterScale, int styleMask) {
             this.size = Float.floatToIntBits(size);
             this.rasterScale = Float.floatToIntBits(rasterScale);
+            this.styleMask = styleMask;
         }
 
         @Override
         public boolean equals(Object object) {
-            return object instanceof SizeKey && size == ((SizeKey) object).size
-                    && rasterScale == ((SizeKey) object).rasterScale;
+            if (!(object instanceof SizeKey)) return false;
+            SizeKey other = (SizeKey) object;
+            return size == other.size && rasterScale == other.rasterScale && styleMask == other.styleMask;
         }
 
         @Override
         public int hashCode() {
-            return 31 * size + rasterScale;
+            int hash = 31 * size + rasterScale;
+            return 31 * hash + styleMask;
         }
     }
 

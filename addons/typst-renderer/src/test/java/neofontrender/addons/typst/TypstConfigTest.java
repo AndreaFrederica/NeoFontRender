@@ -19,4 +19,12 @@ class TypstConfigTest {
         assertTrue(directory.isDirectory());
         assertTrue(new File(directory, "packages").isDirectory());
     }
+
+    @Test
+    void placesTypstDiskCacheUnderSharedCacheDirectory() {
+        File nfrDirectory = new File("build/test-typst-game/neofontrender").getAbsoluteFile();
+
+        assertEquals(nfrDirectory.toPath().resolve("cache").resolve("typst-raster").normalize(),
+                TypstConfig.diskCacheDirectory(nfrDirectory).toAbsolutePath().normalize());
+    }
 }

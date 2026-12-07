@@ -1,0 +1,11 @@
+{
+  "required": false,
+  "minVersion": "0.8.5",
+  "package": "neofontrender.addons.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "target": "@env(DEFAULT)",
+  "client": [
+    "compat.MixinLemonSkinTooltipHelper",
+    "compat.MixinLemonSkinTooltipOverlay"
+  ]
+}

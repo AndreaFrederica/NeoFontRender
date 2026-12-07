@@ -9,7 +9,7 @@ import neofontrender.api.client.settings.NfrSettingsSectionSession;
 import neofontrender.api.text.StructuredTextApi;
 import neofontrender.api.text.route.TextRenderRouteApi;
 
-import java.util.Collections;
+import java.util.ArrayList;
 import java.util.List;
 
 /** Exposes the optional Typst syntax provider in NFR's laboratory settings. */
@@ -27,24 +27,57 @@ final class TypstLaboratorySettings {
 
     private static final class Session implements NfrSettingsSectionSession {
         private final boolean enabled = TypstConfig.enabled();
+        private final int memoryCacheEntries = TypstConfig.memoryCacheEntries();
+        private final float memoryCacheMegapixels = TypstConfig.memoryCacheMegapixels();
+        private final boolean diskCacheEnabled = TypstConfig.diskCacheEnabled();
+        private final int diskCacheMaxMegabytes = TypstConfig.diskCacheMaxMegabytes();
 
         @Override
         public List<IWidget> createControls(NfrSettingsPageContext context) {
-            return Collections.singletonList(context.controls().toggleText(
+            List<IWidget> controls = new ArrayList<>();
+            controls.add(context.controls().toggleText(
                     () -> TypstI18n.tr("neofontrender_typst_renderer.gui.laboratory.enabled"),
                     () -> TypstI18n.tr("neofontrender_typst_renderer.tooltip.laboratory.enabled"),
                     TypstConfig::enabled, TypstConfig::setEnabled, TypstLaboratorySettings::invalidate));
+            controls.add(context.controls().decimalSlider(
+                    () -> TypstI18n.tr("neofontrender_typst_renderer.gui.laboratory.memory_cache_entries"),
+                    () -> (float) TypstConfig.memoryCacheEntries(),
+                    value -> TypstConfig.setMemoryCacheEntries(Math.round(value)),
+                    16.0F, 1024.0F, 16.0F));
+            controls.add(context.controls().decimalSlider(
+                    () -> TypstI18n.tr("neofontrender_typst_renderer.gui.laboratory.memory_cache_megapixels"),
+                    TypstConfig::memoryCacheMegapixels,
+                    TypstConfig::setMemoryCacheMegapixels,
+                    4.0F, 128.0F, 1.0F));
+            controls.add(context.controls().toggleText(
+                    () -> TypstI18n.tr("neofontrender_typst_renderer.gui.laboratory.disk_cache_enabled"),
+                    () -> TypstI18n.tr("neofontrender_typst_renderer.tooltip.laboratory.disk_cache_enabled"),
+                    TypstConfig::diskCacheEnabled, TypstConfig::setDiskCacheEnabled));
+            controls.add(context.controls().decimalSlider(
+                    () -> TypstI18n.tr("neofontrender_typst_renderer.gui.laboratory.disk_cache_max_mb"),
+                    () -> (float) TypstConfig.diskCacheMaxMegabytes(),
+                    value -> TypstConfig.setDiskCacheMaxMegabytes(Math.round(value)),
+                    8.0F, 1024.0F, 8.0F));
+            controls.add(context.controls().action(
+                    () -> TypstI18n.tr("neofontrender_typst_renderer.gui.laboratory.clear_cache"),
+                    260, 24, TypstMiddleware::clearCache));
+            return controls;
         }
 
         @Override public void preview() { invalidate(); }
 
         @Override public void apply() {
             TypstConfig.save();
+            TypstMiddleware.trimCache();
             invalidate();
         }
 
         @Override public void cancel() {
             TypstConfig.setEnabled(enabled);
+            TypstConfig.setMemoryCacheEntries(memoryCacheEntries);
+            TypstConfig.setMemoryCacheMegapixels(memoryCacheMegapixels);
+            TypstConfig.setDiskCacheEnabled(diskCacheEnabled);
+            TypstConfig.setDiskCacheMaxMegabytes(diskCacheMaxMegabytes);
             invalidate();
         }
     }

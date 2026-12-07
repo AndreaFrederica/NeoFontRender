@@ -4,6 +4,8 @@ import neofontrender.addons.ui.UiEnhancementsConfig;
 import neofontrender.api.config.NfrConfigFile;
 import neofontrender.text.InlineRenderDefaults;
 
+import java.nio.file.Path;
+
 /** Experimental formula and vector-content switches hosted in NFR's Laboratory page. */
 public final class EmbeddedContentConfig {
     static boolean latexEnabled;
@@ -16,6 +18,8 @@ public final class EmbeddedContentConfig {
     static float latexOversample;
     static int rasterCacheEntries = 192;
     static float rasterCacheMegapixels = 24.0F;
+    static boolean diskCacheEnabled = true;
+    static int diskCacheMaxMegabytes = 64;
 
     private EmbeddedContentConfig() {}
 
@@ -40,7 +44,11 @@ public final class EmbeddedContentConfig {
                 .define("embeddedContent.rasterCacheEntries", 192,
                         "Maximum number of rasterized LaTeX/SVG entries kept by the LRU cache (16-1024).")
                 .define("embeddedContent.rasterCacheMegapixels", 24.0D,
-                        "Maximum decoded texture pixels kept by the raster cache (4-128 megapixels).");
+                        "Maximum decoded texture pixels kept by the raster cache (4-128 megapixels).")
+                .define("embeddedContent.diskCacheEnabled", true,
+                        "Persist rasterized LaTeX, SVG, and local image results to disk across restarts.")
+                .define("embeddedContent.diskCacheMaxMegabytes", 64,
+                        "Maximum disk space used by the UIE inline raster cache (8-1024 MB).");
         latexEnabled = file.getBoolean("embeddedContent.latex", false);
         svgEnabled = file.getBoolean("embeddedContent.svg", false);
         fullSvgEnabled = file.getBoolean("embeddedContent.fullSvg", false);
@@ -55,6 +63,9 @@ public final class EmbeddedContentConfig {
                 16, 1024));
         rasterCacheMegapixels = clampCacheMegapixels(file.getDouble(
                 "embeddedContent.rasterCacheMegapixels", 24.0D, 4.0D, 128.0D));
+        diskCacheEnabled = file.getBoolean("embeddedContent.diskCacheEnabled", true);
+        diskCacheMaxMegabytes = clampDiskCacheMegabytes(file.getInt(
+                "embeddedContent.diskCacheMaxMegabytes", 64, 8, 1024));
         file.save();
     }
 
@@ -70,6 +81,8 @@ public final class EmbeddedContentConfig {
                 .set("embeddedContent.latexOversample", latexOversample)
                 .set("embeddedContent.rasterCacheEntries", rasterCacheEntries)
                 .set("embeddedContent.rasterCacheMegapixels", rasterCacheMegapixels)
+                .set("embeddedContent.diskCacheEnabled", diskCacheEnabled)
+                .set("embeddedContent.diskCacheMaxMegabytes", diskCacheMaxMegabytes)
                 .save();
         InlineRenderDefaults.setRasterOversample(latexOversample);
     }
@@ -84,6 +97,14 @@ public final class EmbeddedContentConfig {
     public static float latexOversample() { return latexOversample; }
     public static int rasterCacheEntries() { return rasterCacheEntries; }
     public static float rasterCacheMegapixels() { return rasterCacheMegapixels; }
+    public static boolean diskCacheEnabled() { return diskCacheEnabled; }
+    public static int diskCacheMaxMegabytes() { return diskCacheMaxMegabytes; }
+    public static long diskCacheMaxBytes() { return (long) diskCacheMaxMegabytes * 1024L * 1024L; }
+
+    public static Path diskCacheDirectory(Path gameDirectory) {
+        return gameDirectory.resolve("neofontrender").resolve("cache").resolve("uie-raster");
+    }
+
     static float clampOversample(double value) {
         return (float) Math.max(1.0D, Math.min(8.0D, value));
     }
@@ -94,5 +115,9 @@ public final class EmbeddedContentConfig {
 
     static float clampCacheMegapixels(double value) {
         return (float) Math.max(4.0D, Math.min(128.0D, value));
+    }
+
+    static int clampDiskCacheMegabytes(int value) {
+        return Math.max(8, Math.min(1024, value));
     }
 }

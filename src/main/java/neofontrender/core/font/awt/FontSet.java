@@ -208,6 +208,10 @@ public class FontSet implements AutoCloseable {
         atlas.flushIfDirty();
     }
 
+    java.awt.image.BufferedImage glyphRaster(BakedGlyph glyph, int rgb) {
+        return atlas.glyphRaster(glyph, rgb);
+    }
+
     /** Compares exact GlyphVector layout with the shaping-validated fixed-run path. */
     public synchronized BenchmarkResult benchmarkCharacterLayout(int iterations) {
         int count = Math.max(100, Math.min(20_000, iterations));

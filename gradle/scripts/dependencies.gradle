@@ -10,10 +10,8 @@ dependencies {
     compileOnly "com.cleanroommc:sponge-mixin:${nfrVersion('sponge_mixin_version')}"
     if (enable_lwjglx.toBoolean()) compileOnly 'com.cleanroommc:lwjglx:1.0.0'
 
-    // NightConfig must be private: LibraryEx/Reagenchant embeds 3.6.0 under the upstream package,
-    // and Cleanroom rejects the duplicate core modules before JsonFormat can load.
-    relocate 'com.electronwill.night-config:core:3.8.3'
-    relocate 'com.electronwill.night-config:toml:3.8.3'
+    // TOML / JSON5 / JSON configuration backends are provided privately by ModularUI
+    // under cc.sirrus.modernconfig.* so NFR, UIE, ModularUI, and Actinium share one runtime copy.
     // Shared LGPL component. Keep the upstream icyllis.arc3d packages intact and expose the
     // complete upstream API transitively to addon developers. The contained copy remains the
     // single runtime provider, so addons must not embed another Arc3D JAR.

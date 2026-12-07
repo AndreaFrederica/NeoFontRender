@@ -3,18 +3,24 @@ package neofontrender.addons.inline;
 import neofontrender.addons.ui.NfrUiEnhancements;
 import neofontrender.addons.build.UiBuildFeatures;
 import neofontrender.api.text.StructuredTextApi;
+import neofontrender.api.text.route.TextRenderRouteApi;
 import neofontrender.uie.text.v3.UiEnhancementsTextPlugin;
+import net.minecraft.client.Minecraft;
+
+import java.nio.file.Path;
 
 /** Registers UIE-owned providers while leaving the registry open to third-party providers. */
 public final class TextPipelineMiddleware {
     private static boolean initialized;
+    private static UiEnhancementsTextPlugin plugin;
 
     private TextPipelineMiddleware() {}
 
     public static synchronized void initialize() {
         if (initialized) return;
         initialized = true;
-        StructuredTextApi.register(new UiEnhancementsTextPlugin(
+        Path gameDirectory = Minecraft.getMinecraft().gameDir.toPath();
+        plugin = new UiEnhancementsTextPlugin(
                 new UiEnhancementsTextPlugin.Config(
                         EmbeddedContentConfig::markdownEnabled,
                         EmbeddedContentConfig::latexEnabled,
@@ -22,8 +28,7 @@ public final class TextPipelineMiddleware {
                         neofontrender.addons.chat.EnhancedChatFeatures::localImageGlyphs,
                         neofontrender.addons.chat.EnhancedChatFeatures::externalImageGlyphs,
                         neofontrender.addons.chat.EnhancedChatFeatures::goslingImageGlyphs,
-                        LocalImageCatalog.galleryRoot(
-                                net.minecraft.client.Minecraft.getMinecraft().gameDir.toPath()),
+                        LocalImageCatalog.galleryRoot(gameDirectory),
                         EmbeddedContentConfig.latexOversample(),
                         EmbeddedContentConfig.fullSvgEnabled(),
                         EmbeddedContentConfig::latexMatchLineHeight,
@@ -31,7 +36,11 @@ public final class TextPipelineMiddleware {
                         EmbeddedContentConfig::rasterCacheEntries,
                         EmbeddedContentConfig::rasterCacheMegapixels,
                         neofontrender.api.text.route.TextRenderRouteApi::invalidate,
-                        TextPipelineMiddleware::minecraftGuiScale)));
+                        TextPipelineMiddleware::minecraftGuiScale,
+                        () -> EmbeddedContentConfig.diskCacheDirectory(gameDirectory),
+                        EmbeddedContentConfig::diskCacheEnabled,
+                        EmbeddedContentConfig::diskCacheMaxBytes));
+        StructuredTextApi.register(plugin);
         StructuredTextApi.register(UiEInlineContentResolver.INSTANCE);
         LocalImageCatalog.INSTANCE.initialize();
         if (UiBuildFeatures.DIAGNOSTIC_LOGS) {
@@ -40,6 +49,20 @@ public final class TextPipelineMiddleware {
                     EmbeddedContentConfig.latexEnabled(), EmbeddedContentConfig.svgEnabled(),
                     EmbeddedContentConfig.fullSvgEnabled(), EmbeddedContentConfig.markdownEnabled());
         }
+    }
+
+    public static void trimCache() {
+        UiEnhancementsTextPlugin current = plugin;
+        if (current != null) current.trimCache();
+        RasterGlyphService.INSTANCE.trimToConfiguredBudget();
+    }
+
+    public static void clearCache() {
+        UiEnhancementsTextPlugin current = plugin;
+        if (current != null) current.clearCache();
+        RasterGlyphService.INSTANCE.clear();
+        StructuredTextApi.invalidate();
+        TextRenderRouteApi.invalidate();
     }
 
     private static java.util.List<String> latexFontSelectors() {

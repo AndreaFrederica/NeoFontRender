@@ -9,6 +9,8 @@ plugins {
 }
 
 import org.jetbrains.gradle.ext.Gradle
+import java.util.jar.JarFile
+import java.util.zip.ZipFile
 
 ext.access_transformer_locations = "${mod_id}_at.cfg"
 
@@ -104,12 +106,72 @@ configurations {
 // project extension property rather than a local `def` variable.
 ext.remapTaskName = enable_shadow.toBoolean() ? 'remapShadowJar' : 'remapJar'
 
+def devAccessTransformer = use_access_transformer.toBoolean()
+        ? file("src/main/resources/${access_transformer_locations}") : null
+def devModsDir = file(providers.gradleProperty('cleanroom_dev_mods_dir').getOrElse('run/client/mods'))
+def actiniumJars = fileTree(devModsDir) {
+    include 'Actinium-*.jar', '*/Actinium-*.jar'
+    exclude '**/*-sources.jar', '**/*-dev.jar', '**/*-thin.jar'
+}.files
+if (actiniumJars.size() > 1) {
+    throw new GradleException("Found multiple Actinium jars in ${devModsDir}")
+}
+if (!actiniumJars.isEmpty()) {
+    // Cleanroom dev launches use a prepatched Minecraft jar. Include the AT from
+    // the same Actinium jar the client loads so updated releases supply their own rules.
+    def actiniumAt = new JarFile(actiniumJars.first()).withCloseable { jar ->
+        def name = jar.manifest?.mainAttributes?.getValue('FMLAT')
+        def entry = name == null ? null : jar.getJarEntry("META-INF/${name}")
+        if (entry == null) {
+            throw new GradleException("Actinium's FMLAT is missing from ${jar.name}")
+        }
+        jar.getInputStream(entry).withCloseable { it.getText('UTF-8') }
+    }
+    // Published AT files use SRG member names. Unimined applies user ATs to the
+    // MCP-mapped Minecraft jar, so translate those members with the same MCP version.
+    repositories.maven {
+        url = 'https://maven.minecraftforge.net/'
+        content { includeGroup 'de.oceanlabs.mcp' }
+        metadataSources { artifact() }
+    }
+    def channel = nfrVersion('minecraft_mappings_channel')
+    def mappingsVersion = nfrVersion('minecraft_mappings_version')
+    def mappingsZip = configurations.detachedConfiguration(
+            dependencies.create("de.oceanlabs.mcp:mcp_${channel}:${mappingsVersion}@zip")
+    ).singleFile
+    def memberNames = [:]
+    new ZipFile(mappingsZip).withCloseable { zip ->
+        ['fields.csv', 'methods.csv'].each { csv ->
+            zip.getInputStream(zip.getEntry(csv)).withReader('UTF-8') { reader ->
+                reader.readLine()
+                reader.eachLine { line ->
+                    def entry = line =~ /^((?:field|func)_\w+),(\w+),/
+                    if (entry.find()) {
+                        memberNames[entry.group(1)] = entry.group(2)
+                    }
+                }
+            }
+        }
+    }
+    def mappedActiniumAt = actiniumAt.replaceAll(
+            /(?m)^(\S+[^\S\r\n]+\S+[^\S\r\n]+)((?:field|func)_\w+)/) { line, prefix, member ->
+        prefix + memberNames.getOrDefault(member, member)
+    }
+    def combinedAt = layout.buildDirectory.file('unimined/dev-actinium-at.cfg').get().asFile
+    combinedAt.parentFile.mkdirs()
+    def rules = (devAccessTransformer == null ? '' : devAccessTransformer.getText('UTF-8') + '\n') + mappedActiniumAt
+    if (!combinedAt.isFile() || combinedAt.getText('UTF-8') != rules) {
+        combinedAt.setText(rules, 'UTF-8')
+    }
+    devAccessTransformer = combinedAt
+}
+
 unimined.minecraft {
     version nfrVersion('minecraft_version')
     mappings { mcp(nfrVersion('minecraft_mappings_channel'), nfrVersion('minecraft_mappings_version')) }
     cleanroom {
-        if (use_access_transformer.toBoolean()) {
-            accessTransformer "${rootProject.projectDir}/src/main/resources/$access_transformer_locations"
+        if (devAccessTransformer != null) {
+            accessTransformer devAccessTransformer
         }
         loader nfrVersion('cleanroom_version')
         runs.preLaunch('client', ':addons:ui-enhancements:prepareCombinedClientRun')
@@ -219,7 +281,6 @@ shadowJar {
     dependsOn ':engine:text-core:jar'
     configurations = [project.configurations.relocate]
     archiveClassifier = 'shadow'
-    relocate 'com.electronwill.nightconfig', 'neofontrender.internal.nightconfig'
     if (project.configurations.contain.size() > 0) {
         from { project.configurations.contain.collect { zipTree(it) } }
     }

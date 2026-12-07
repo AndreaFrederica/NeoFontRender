@@ -1,6 +1,7 @@
 package neofontrender.api.text;
 
 import neofontrender.core.font.backend.TextRenderResult;
+import neofontrender.core.font.cosmic.CosmicTextRenderer;
 import neofontrender.text.animation.TextAnimationFrame;
 
 import java.util.function.Supplier;
@@ -101,6 +102,11 @@ public final class ModernTextLayout {
             TextRenderResult current = dynamicResult == null ? resultForPostProcess() : dynamicResult.get();
             if (current != null) current.draw(x, y, alpha);
         }
+    }
+
+    public boolean appendCosmicOverlay(float x, float y) {
+        return dynamicResult == null
+                && CosmicTextRenderer.appendRgbaOverlay(resultForPostProcess(), x, y, alpha);
     }
 
     public void draw(float x, float y, float opacity) {

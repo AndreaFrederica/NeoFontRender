@@ -5,6 +5,7 @@ import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.common.event.FMLInitializationEvent;
 import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
+import neofontrender.addons.api.input.ControlsControllerExtensions;
 import neofontrender.addons.api.input.InputApi;
 import neofontrender.addons.api.input.InputRegistration;
 import neofontrender.addons.controller.sdl.SdlDeviceManager;
@@ -50,6 +51,7 @@ public final class ControllerAddonMod {
     public void init(FMLInitializationEvent event) {
         NfrSettingsPageRegistry.register(new ControllerSettingsPage());
         deviceManager = SdlDeviceManager.open(LOGGER);
+        ControlsControllerExtensions.register(new ControllerControlsExtensionImpl(deviceManager));
         if (deviceManager == null) return;
 
         deviceRegistration = InputApi.registerDeviceSource(

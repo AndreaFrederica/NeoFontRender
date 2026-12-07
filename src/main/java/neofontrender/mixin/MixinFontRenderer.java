@@ -24,6 +24,7 @@ import neofontrender.core.font.awt.GlyphInfo;
 import neofontrender.core.font.backend.TextRenderBackend;
 import neofontrender.core.font.compat.CompatFontEngine;
 import neofontrender.core.font.compat.VanillaAsciiSheet;
+import neofontrender.core.font.cosmic.CosmicTextRenderer;
 import neofontrender.core.config.NeofontrenderConfig;
 import neofontrender.core.font.support.FontEngineScope;
 import neofontrender.core.font.support.FontRenderTuning;
@@ -79,6 +80,7 @@ public abstract class MixinFontRenderer {
     private void sfr$onDrawString(String text, float x, float y, int color, boolean dropShadow,
                                   CallbackInfoReturnable<Integer> cir) {
         if (sfr$compatMode()) {
+            CosmicTextRenderer.flushRgbaOverlay();
             return;
         }
         // Some Forge model helpers reuse FontRenderer to build quads from a
@@ -99,12 +101,17 @@ public abstract class MixinFontRenderer {
                     FontRenderTuning.currentDrawContext());
         }
         if (!sfr$shouldHook() || text == null) {
+            CosmicTextRenderer.flushRgbaOverlay();
             return;
         }
         sfr$syncTextColorPalette();
         color = sfr$resolveEffectiveColor(color);
         TextRenderRouteLayout routed = TextRenderRouteApi.layout(
                 (FontRenderer) (Object) this, text, color, dropShadow);
+        if (CosmicTextRenderer.hasRgbaOverlay()
+                && (!routed.handled() || !"neofontrender:modern_structured".equals(routed.routeId()))) {
+            CosmicTextRenderer.flushRgbaOverlay();
+        }
         if (!routed.handled()) return;
         routed.draw(x, y);
         this.posX = x + routed.advance();

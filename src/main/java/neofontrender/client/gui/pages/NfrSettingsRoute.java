@@ -2,6 +2,7 @@ package neofontrender.client.gui.pages;
 
 /** Stable route metadata for every settings content view. */
 public enum NfrSettingsRoute {
+    SEARCH(13,"neofontrender.gui.category.search"),
     FONT(0,"neofontrender.gui.category.font"),
     GENERAL(1,"neofontrender.gui.category.general"),
     RENDERING(2,"neofontrender.gui.category.rendering"),

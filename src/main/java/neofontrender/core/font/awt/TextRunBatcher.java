@@ -5,12 +5,18 @@ import net.minecraft.client.renderer.BufferBuilder;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
+import net.minecraft.client.renderer.vertex.VertexFormat;
+import neofontrender.core.font.support.ActiniumFontStreaming;
 import net.minecraft.util.ResourceLocation;
 import neofontrender.core.font.support.FontRenderPipeline;
 import neofontrender.core.font.support.FontRenderPerfStats;
 import neofontrender.core.font.support.FontRenderTuning;
 import neofontrender.core.font.support.OptionalGlProgramBinding;
 import neofontrender.core.font.support.CleanroomFontProfiler;
+import org.lwjgl.opengl.GL11;
+
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 
 /**
  * Batches multiple glyph renders into a single draw call when they share the same texture.
@@ -26,6 +32,11 @@ public class TextRunBatcher {
 
     private static final int MAX_VERTICES = 65536; // ~16384 quads, well under 2MB buffer limit
     private static final int INITIAL_VERTICES = 256;
+    private static final int PACKED_STRIDE = 24;
+    private static ByteBuffer streamingVertices;
+    private static final class TessellatorFallback {
+        private static final Tessellator TESSELLATOR = new Tessellator(1024);
+    }
 
     // x, y, u, v, r, g, b, a per vertex. Reusing this storage avoids one heap object per glyph.
     // Start small because most text draws contain only a few dozen glyphs. The old fixed-size
@@ -123,33 +134,74 @@ public class TextRunBatcher {
 
         final int flushedVertices = vertexCount;
         final long started = FontRenderPerfStats.enabled() ? System.nanoTime() : 0L;
-        Minecraft.getMinecraft().getTextureManager().bindTexture(currentTexture);
+        boolean streamed = false;
+        Minecraft minecraft = Minecraft.getMinecraft();
+        minecraft.getTextureManager().bindTexture(currentTexture);
         FontRenderTuning.applyBoundTextureFilter(currentRasterScale);
 
         try (CleanroomFontProfiler.Scope profile = CleanroomFontProfiler.section("nfr.font.batch.flush");
              FontRenderPipeline.State state = FontRenderPipeline.begin(currentRasterScale, false);
              OptionalGlProgramBinding.ExternalProgramScope ignored = state.preserveExternalProgram()) {
-            Tessellator tessellator = Tessellator.getInstance();
-            BufferBuilder buffer = tessellator.getBuffer();
-            buffer.begin(7, DefaultVertexFormats.POSITION_TEX_COLOR);
-
-            for (int vertex = 0; vertex < vertexCount; vertex++) {
-                int offset = vertex * 8;
-                buffer.pos(vertexData[offset], vertexData[offset + 1], 0.0D)
-                        .tex(vertexData[offset + 2], vertexData[offset + 3])
-                        .color(vertexData[offset + 4], vertexData[offset + 5],
-                                vertexData[offset + 6], vertexData[offset + 7])
-                        .endVertex();
+            VertexFormat format = DefaultVertexFormats.POSITION_TEX_COLOR;
+            if (minecraft.isCallingFromMinecraftThread() && ActiniumFontStreaming.canDrawImmediately()
+                    && supportsStreamingFormat(format)) {
+                int bytes = vertexCount * PACKED_STRIDE;
+                if (streamingVertices == null || streamingVertices.capacity() < bytes) {
+                    int capacity = Math.min(MAX_VERTICES, Math.max(INITIAL_VERTICES,
+                            Integer.highestOneBit(vertexCount - 1) * 2));
+                    streamingVertices = ByteBuffer.allocateDirect(capacity * PACKED_STRIDE)
+                            .order(ByteOrder.nativeOrder());
+                }
+                packStreamingVertices(streamingVertices, vertexData, vertexCount);
+                ActiniumFontStreaming.draw(streamingVertices, format, vertexCount);
+                streamed = true;
+            } else {
+                drawWithTessellator(format);
             }
-
-            tessellator.draw();
         }
         if (FontRenderPerfStats.enabled()) {
-            FontRenderPerfStats.recordBatchFlush(flushedVertices, System.nanoTime() - started);
+            FontRenderPerfStats.recordBatchFlush(flushedVertices, System.nanoTime() - started, streamed);
         }
 
         currentTexture = null;
         vertexCount = 0;
+    }
+
+    private void drawWithTessellator(VertexFormat format) {
+        Tessellator tessellator = TessellatorFallback.TESSELLATOR;
+        BufferBuilder buffer = tessellator.getBuffer();
+        buffer.begin(GL11.GL_QUADS, format);
+        for (int vertex = 0; vertex < vertexCount; vertex++) {
+            int offset = vertex * 8;
+            buffer.pos(vertexData[offset], vertexData[offset + 1], 0.0D)
+                    .tex(vertexData[offset + 2], vertexData[offset + 3])
+                    .color(vertexData[offset + 4], vertexData[offset + 5],
+                            vertexData[offset + 6], vertexData[offset + 7])
+                    .endVertex();
+        }
+        tessellator.draw();
+    }
+
+    static boolean supportsStreamingFormat(VertexFormat format) {
+        return format.getSize() == PACKED_STRIDE && format.getElementCount() == 3
+                && format.getElement(0).equals(DefaultVertexFormats.POSITION_3F)
+                && format.getElement(1).equals(DefaultVertexFormats.TEX_2F)
+                && format.getElement(2).equals(DefaultVertexFormats.COLOR_4UB);
+    }
+
+    static void packStreamingVertices(ByteBuffer packed, float[] vertices, int count) {
+        packed.clear();
+        for (int index = 0; index < count * 8; index += 8) {
+            packed.putFloat(vertices[index]).putFloat(vertices[index + 1]).putFloat(0.0F);
+            packed.putFloat(vertices[index + 2]).putFloat(vertices[index + 3]);
+            int red = (int) (vertices[index + 4] * 255.0F) & 0xFF;
+            int green = (int) (vertices[index + 5] * 255.0F) & 0xFF;
+            int blue = (int) (vertices[index + 6] * 255.0F) & 0xFF;
+            int alpha = (int) (vertices[index + 7] * 255.0F) & 0xFF;
+            // Match BufferBuilder.color(): RGBA bytes on little endian and ABGR on big endian.
+            packed.putInt(red | green << 8 | blue << 16 | alpha << 24);
+        }
+        packed.flip();
     }
 
     /**

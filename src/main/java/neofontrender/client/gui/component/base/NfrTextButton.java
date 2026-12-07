@@ -8,13 +8,16 @@ import com.cleanroommc.modularui.api.navigation.NavigationAction;
 import com.cleanroommc.modularui.api.navigation.NavigationInfo;
 import com.cleanroommc.modularui.api.navigation.NavigationRole;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Gui;
 
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 /** Shared text button with stable font drawing for ModularUI screens. */
 public class NfrTextButton extends ButtonWidget<NfrTextButton> {
     private final Supplier<String> label;
     private final boolean centered;
+    private BooleanSupplier active;
 
     public NfrTextButton(Supplier<String> label, boolean centered) {
         this.label = label;
@@ -26,9 +29,18 @@ public class NfrTextButton extends ButtonWidget<NfrTextButton> {
         NfrSettingsSearch.register(this, label, "button", "action");
     }
 
+    public NfrTextButton active(BooleanSupplier active) {
+        this.active = active;
+        return this;
+    }
+
     @Override
     public void draw(ModularGuiContext context, WidgetThemeEntry<?> widgetTheme) {
         super.draw(context, widgetTheme);
+        if (active != null && active.getAsBoolean()) {
+            Gui.drawRect(0, 0, getArea().w(), getArea().h(), 0x4422D3EE);
+            Gui.drawRect(0, Math.max(0, getArea().h() - 2), getArea().w(), getArea().h(), 0xFF38BDF8);
+        }
         Platform.setupDrawFont();
         Minecraft mc = Minecraft.getMinecraft();
         String text = label.get();

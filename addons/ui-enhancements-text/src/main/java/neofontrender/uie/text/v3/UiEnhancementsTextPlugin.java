@@ -10,6 +10,7 @@ import neofontrender.text.InlineRenderOptions;
 import neofontrender.text.InlineRenderDefaults;
 import neofontrender.text.StructuredText;
 import neofontrender.text.TextStyle;
+import neofontrender.text.cache.InlineRasterDiskCache;
 import neofontrender.text.pipeline.StructuredTextMiddleware;
 import neofontrender.text.pipeline.StructuredTextRewriter;
 import neofontrender.text.pipeline.TextPipelinePlugin;
@@ -37,6 +38,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntSupplier;
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 import java.util.function.DoubleSupplier;
 import java.util.regex.Matcher;
@@ -56,8 +58,10 @@ public final class UiEnhancementsTextPlugin implements TextPipelinePlugin, AutoC
 
     public UiEnhancementsTextPlugin(Config config) {
         this.config = Objects.requireNonNull(config, "config");
+        InlineRasterDiskCache diskCache = new InlineRasterDiskCache(
+                config.diskCacheDirectory, config.diskCacheEnabled, config.diskCacheMaxBytes);
         this.rasterCache = new RasterCache(config.rasterCacheEntries,
-                config.rasterCacheMegapixels, config.invalidation);
+                config.rasterCacheMegapixels, config.invalidation, diskCache);
         this.middleware = List.of(
                 new ExternalImageMiddleware(config),
                 new SvgMiddleware(config, rasterCache),
@@ -77,6 +81,20 @@ public final class UiEnhancementsTextPlugin implements TextPipelinePlugin, AutoC
     }
 
     public Config config() { return config; }
+
+    /** Clears both in-memory and persistent raster caches and triggers text invalidation. */
+    public void clearCache() {
+        rasterCache.clear();
+        try {
+            config.invalidation.run();
+        } catch (RuntimeException ignored) {
+        }
+    }
+
+    /** Trims both in-memory and persistent raster caches to their current budgets. */
+    public void trimCache() {
+        rasterCache.trimToConfiguredBudget();
+    }
 
     @Override public void close() { rasterCache.close(); }
 
@@ -105,6 +123,9 @@ public final class UiEnhancementsTextPlugin implements TextPipelinePlugin, AutoC
         public final float latexOversample;
         /** Current Minecraft GUI scale; used to bake enough pixels for the active UI. */
         public final DoubleSupplier guiScale;
+        public final Supplier<Path> diskCacheDirectory;
+        public final BooleanSupplier diskCacheEnabled;
+        public final LongSupplier diskCacheMaxBytes;
         public final boolean fullSvg;
 
         public Config(BooleanSupplier markdownEnabled, BooleanSupplier latexEnabled,
@@ -164,6 +185,25 @@ public final class UiEnhancementsTextPlugin implements TextPipelinePlugin, AutoC
                       IntSupplier rasterCacheEntries,
                       DoubleSupplier rasterCacheMegapixels,
                       Runnable invalidation, DoubleSupplier guiScale) {
+            this(markdownEnabled, latexEnabled, svgEnabled, localImagesEnabled,
+                    externalImagesEnabled, goslingEnabled, galleryDirectory, latexOversample,
+                    fullSvg, latexMatchLineHeight, latexFontSelectors, rasterCacheEntries,
+                    rasterCacheMegapixels, invalidation, guiScale,
+                    () -> null, () -> false, () -> 64L * 1024L * 1024L);
+        }
+
+        public Config(BooleanSupplier markdownEnabled, BooleanSupplier latexEnabled,
+                      BooleanSupplier svgEnabled, BooleanSupplier localImagesEnabled,
+                      BooleanSupplier externalImagesEnabled, BooleanSupplier goslingEnabled,
+                      Path galleryDirectory, float latexOversample, boolean fullSvg,
+                      BooleanSupplier latexMatchLineHeight,
+                      Supplier<List<String>> latexFontSelectors,
+                      IntSupplier rasterCacheEntries,
+                      DoubleSupplier rasterCacheMegapixels,
+                      Runnable invalidation, DoubleSupplier guiScale,
+                      Supplier<Path> diskCacheDirectory,
+                      BooleanSupplier diskCacheEnabled,
+                      LongSupplier diskCacheMaxBytes) {
             this.markdownEnabled = value(markdownEnabled);
             this.latexEnabled = value(latexEnabled);
             this.svgEnabled = value(svgEnabled);
@@ -178,6 +218,10 @@ public final class UiEnhancementsTextPlugin implements TextPipelinePlugin, AutoC
                     ? () -> 24.0D : rasterCacheMegapixels;
             this.invalidation = invalidation == null ? () -> {} : invalidation;
             this.guiScale = guiScale == null ? () -> 1.0D : guiScale;
+            this.diskCacheDirectory = diskCacheDirectory == null ? () -> null : diskCacheDirectory;
+            this.diskCacheEnabled = value(diskCacheEnabled);
+            this.diskCacheMaxBytes = diskCacheMaxBytes == null
+                    ? () -> 64L * 1024L * 1024L : diskCacheMaxBytes;
             this.galleryDirectory = galleryDirectory;
             this.latexOversample = Math.max(1.0F, Math.min(8.0F, latexOversample));
             this.fullSvg = fullSvg;
@@ -620,6 +664,11 @@ public final class UiEnhancementsTextPlugin implements TextPipelinePlugin, AutoC
                     && options.equals(value.options);
         }
 
+        String diskKey() {
+            return "uie:v1\u0000" + kind + "\u0000" + size + "\u0000" + modified
+                    + "\u0000" + options + "\u0000" + source;
+        }
+
         @Override public int hashCode() {
             return Objects.hash(kind, source, options, size, modified);
         }
@@ -629,6 +678,7 @@ public final class UiEnhancementsTextPlugin implements TextPipelinePlugin, AutoC
         private final IntSupplier maximumEntries;
         private final DoubleSupplier maximumMegapixels;
         private final Runnable invalidation;
+        private final InlineRasterDiskCache diskCache;
         private final ExecutorService workers = Executors.newFixedThreadPool(2, runnable -> {
             Thread thread = new Thread(runnable, "NFR UIE Rasterizer");
             thread.setDaemon(true);
@@ -637,10 +687,11 @@ public final class UiEnhancementsTextPlugin implements TextPipelinePlugin, AutoC
         private final Map<RasterKey, RasterHandle> handles = new ConcurrentHashMap<>();
 
         RasterCache(IntSupplier maximumEntries, DoubleSupplier maximumMegapixels,
-                    Runnable invalidation) {
+                    Runnable invalidation, InlineRasterDiskCache diskCache) {
             this.maximumEntries = maximumEntries;
             this.maximumMegapixels = maximumMegapixels;
             this.invalidation = invalidation;
+            this.diskCache = diskCache;
         }
 
         InlineContent content(RasterKey cacheKey, String kind, String contentKey,
@@ -654,7 +705,7 @@ public final class UiEnhancementsTextPlugin implements TextPipelinePlugin, AutoC
                 handle = raced == null ? created : raced;
                 if (raced == null) {
                     try {
-                        workers.execute(() -> rasterize(created, job));
+                        workers.execute(() -> rasterize(cacheKey, created, job));
                     } catch (RuntimeException rejected) {
                         created.failed = true;
                     }
@@ -667,10 +718,15 @@ public final class UiEnhancementsTextPlugin implements TextPipelinePlugin, AutoC
             return new InlineContent(kind, contentKey, description, tint, raster, attributes, layout);
         }
 
-        private void rasterize(RasterHandle handle, RasterJob job) {
+        private void rasterize(RasterKey key, RasterHandle handle, RasterJob job) {
             try {
-                InlineRaster raster = job.render();
-                if (raster == null) throw new IllegalArgumentException("Rasterizer returned no pixels");
+                String diskKey = key.diskKey();
+                InlineRaster raster = diskCache.read(diskKey);
+                if (raster == null) {
+                    raster = job.render();
+                    if (raster == null) throw new IllegalArgumentException("Rasterizer returned no pixels");
+                    diskCache.write(diskKey, raster);
+                }
                 handle.raster = raster;
                 trim(entryLimit(), pixelLimit());
             } catch (Throwable failure) {
@@ -681,6 +737,16 @@ public final class UiEnhancementsTextPlugin implements TextPipelinePlugin, AutoC
                 } catch (RuntimeException ignored) {
                 }
             }
+        }
+
+        void trimToConfiguredBudget() {
+            trim(entryLimit(), pixelLimit());
+            diskCache.trim();
+        }
+
+        void clear() {
+            handles.clear();
+            diskCache.clear();
         }
 
         private void trim(int maximum, long maximumPixels) {

@@ -47,13 +47,17 @@ public final class NfrSettingsDraft {
     public final String originalEngine = NeofontrenderConfig.renderingEngine();
     public final String originalCompatRasterBackend = NeofontrenderConfig.compatRasterBackend();
     public final String originalDebugOverlayEngine = NeofontrenderConfig.debugOverlayEngine();
+    public final boolean originalOptimizeDebugOverlay = NeofontrenderConfig.optimizeDebugOverlay();
+    public final int originalDebugOverlayRefreshHz = NeofontrenderConfig.debugOverlayRefreshHz();
+    public final String originalDebugOverlayStyle = NeofontrenderConfig.debugOverlayStyle();
     public final boolean originalAdvancedStringMode = NeofontrenderConfig.advancedStringMode();
     public final boolean originalSdfEnabled = NeofontrenderConfig.sdfEnabled();
     public final String originalSdfDistanceRange = Integer.toString(NeofontrenderConfig.sdfDistanceRange());
     public final String originalSdfEdgeSoftness = Float.toString(NeofontrenderConfig.sdfEdgeSoftness());
+    public final boolean originalGpuGlyphRasterization = NeofontrenderConfig.gpuGlyphRasterization();
+    public final boolean originalCosmicRgbaAtlas = NeofontrenderConfig.cosmicRgbaAtlas();
     public final boolean originalGlyphAtlasEnabled = NeofontrenderConfig.glyphAtlasEnabled();
     public final boolean originalAdaptiveRasterScale = NeofontrenderConfig.adaptiveRasterScale();
-    public final boolean originalGpuGlyphRasterization = NeofontrenderConfig.gpuGlyphRasterization();
     public final boolean originalExcludeIntegerScale = NeofontrenderConfig.excludeIntegerScale();
     public final boolean originalExcludeHighMagnification = NeofontrenderConfig.excludeHighMagnification();
     public final boolean originalAnisotropicFiltering = NeofontrenderConfig.anisotropicFiltering();
@@ -80,9 +84,9 @@ public final class NfrSettingsDraft {
     public final boolean originalModernShadow = NeofontrenderConfig.modernShadowEnabled();
     public final float originalShadowOffsetX = NeofontrenderConfig.shadowOffsetX();
     public final float originalShadowOffsetY = NeofontrenderConfig.shadowOffsetY();
+    public final String originalShadowBlurBackend = NeofontrenderConfig.shadowBlurBackend();
     public final float originalShadowBlurRadius = NeofontrenderConfig.shadowBlurRadius();
     public final int originalShadowColor = NeofontrenderConfig.shadowColor();
-    public final String originalShadowBlurBackend = NeofontrenderConfig.shadowBlurBackend();
     public final String originalShadowColorMode = NeofontrenderConfig.shadowColorMode();
     public final float originalShadowColoredRatio = NeofontrenderConfig.shadowColoredRatio();
     public final String originalShadowColoredFunction = NeofontrenderConfig.shadowColoredFunction();
@@ -136,15 +140,19 @@ public final class NfrSettingsDraft {
     public String engine = originalEngine;
     public String compatRasterBackend = originalCompatRasterBackend;
     public String debugOverlayEngine = originalDebugOverlayEngine;
+    public boolean optimizeDebugOverlay = originalOptimizeDebugOverlay;
+    public int debugOverlayRefreshHz = originalDebugOverlayRefreshHz;
+    public String debugOverlayStyle = originalDebugOverlayStyle;
     public boolean advancedStringMode = originalAdvancedStringMode;
     public boolean sdfEnabled = originalSdfEnabled;
     public String sdfDistanceRange = originalSdfDistanceRange;
     public String sdfEdgeSoftness = originalSdfEdgeSoftness;
+    public boolean gpuGlyphRasterization = originalGpuGlyphRasterization;
+    public boolean cosmicRgbaAtlas = originalCosmicRgbaAtlas;
     public boolean glyphAtlasEnabled = originalGlyphAtlasEnabled;
     public boolean adaptiveRasterScale = originalAdaptiveRasterScale;
     public boolean excludeIntegerScale = originalExcludeIntegerScale;
     public boolean excludeHighMagnification = originalExcludeHighMagnification;
-    public boolean gpuGlyphRasterization = originalGpuGlyphRasterization;
     public boolean anisotropicFiltering = originalAnisotropicFiltering;
     public boolean interpolation = originalInterpolation;
     public boolean mipmap = originalMipmap;
@@ -169,11 +177,11 @@ public final class NfrSettingsDraft {
     public boolean modernShadow = originalModernShadow;
     public float shadowOffsetX = originalShadowOffsetX;
     public float shadowOffsetY = originalShadowOffsetY;
+    public String shadowBlurBackend = originalShadowBlurBackend;
     public float shadowBlurRadius = originalShadowBlurRadius;
     public int shadowColor = originalShadowColor;
     public String shadowColorMode = originalShadowColorMode;
     public float shadowColoredRatio = originalShadowColoredRatio;
-    public String shadowBlurBackend = originalShadowBlurBackend;
     public String shadowColoredFunction = originalShadowColoredFunction;
     public String shadowColorOverrides = originalShadowColorOverrides;
     public boolean fixImeInput = originalFixImeInput;
@@ -327,6 +335,9 @@ public final class NfrSettingsDraft {
         NeofontrenderConfig.setRenderingEngine(engine);
         NeofontrenderConfig.setCompatRasterBackend(compatRasterBackend);
         NeofontrenderConfig.setDebugOverlayEngine(debugOverlayEngine);
+        NeofontrenderConfig.setOptimizeDebugOverlay(optimizeDebugOverlay);
+        NeofontrenderConfig.setDebugOverlayRefreshHz(debugOverlayRefreshHz);
+        NeofontrenderConfig.setDebugOverlayStyle(debugOverlayStyle);
         NeofontrenderConfig.setAdvancedStringMode(advancedStringMode);
         // SDF is edited on the Advanced page like Shadow: keep draft values isolated until Apply.
         if (save) {
@@ -334,13 +345,14 @@ public final class NfrSettingsDraft {
             NeofontrenderConfig.setSdfDistanceRange(parseInt(sdfDistanceRange, 4, 2, 8));
             NeofontrenderConfig.setSdfEdgeSoftness(parseFloat(sdfEdgeSoftness, 1.0F, 0.5F, 2.0F));
             NeofontrenderConfig.setGlyphAtlasEnabled(glyphAtlasEnabled);
+            NeofontrenderConfig.setGpuGlyphRasterization(gpuGlyphRasterization);
+            NeofontrenderConfig.setCosmicRgbaAtlas(cosmicRgbaAtlas);
         }
         NeofontrenderConfig.setAdaptiveRasterScale(adaptiveRasterScale);
         NeofontrenderConfig.setExcludeIntegerScale(excludeIntegerScale);
         NeofontrenderConfig.setExcludeHighMagnification(excludeHighMagnification);
         NeofontrenderConfig.setAnisotropicFiltering(anisotropicFiltering);
         NeofontrenderConfig.setRenderingInterpolation(interpolation);
-            NeofontrenderConfig.setGpuGlyphRasterization(gpuGlyphRasterization);
         NeofontrenderConfig.setRenderingMipmap(mipmap);
         NeofontrenderConfig.setEnhancedTextPipeline(enhancedTextPipeline);
         NeofontrenderConfig.setShaderTextPipeline(shaderTextPipeline);
@@ -364,13 +376,13 @@ public final class NfrSettingsDraft {
             NeofontrenderConfig.setModernShadowEnabled(modernShadow);
             NeofontrenderConfig.setShadowOffsetX(shadowOffsetX);
             NeofontrenderConfig.setShadowOffsetY(shadowOffsetY);
+            NeofontrenderConfig.setShadowBlurBackend(shadowBlurBackend);
             NeofontrenderConfig.setShadowBlurRadius(shadowBlurRadius);
             NeofontrenderConfig.setShadowColor(shadowColor);
             NeofontrenderConfig.setShadowColorMode(shadowColorMode);
             NeofontrenderConfig.setShadowColoredRatio(shadowColoredRatio);
             NeofontrenderConfig.setShadowColoredFunction(shadowColoredFunction);
             NeofontrenderConfig.setShadowColorOverrides(shadowColorOverrides);
-            NeofontrenderConfig.setShadowBlurBackend(shadowBlurBackend);
         }
         NeofontrenderConfig.setFixImeInput(fixImeInput);
         NeofontrenderConfig.setFixUnicodeTextDeletion(fixUnicodeTextDeletion);
@@ -442,11 +454,16 @@ public final class NfrSettingsDraft {
         NeofontrenderConfig.setRenderingEngine(originalEngine);
         NeofontrenderConfig.setCompatRasterBackend(originalCompatRasterBackend);
         NeofontrenderConfig.setDebugOverlayEngine(originalDebugOverlayEngine);
+        NeofontrenderConfig.setOptimizeDebugOverlay(originalOptimizeDebugOverlay);
+        NeofontrenderConfig.setDebugOverlayRefreshHz(originalDebugOverlayRefreshHz);
+        NeofontrenderConfig.setDebugOverlayStyle(originalDebugOverlayStyle);
         NeofontrenderConfig.setAdvancedStringMode(originalAdvancedStringMode);
         NeofontrenderConfig.setSdfEnabled(originalSdfEnabled);
         NeofontrenderConfig.setSdfDistanceRange(parseInt(originalSdfDistanceRange, 4, 2, 8));
         NeofontrenderConfig.setSdfEdgeSoftness(parseFloat(originalSdfEdgeSoftness, 1.0F, 0.5F, 2.0F));
         NeofontrenderConfig.setGlyphAtlasEnabled(originalGlyphAtlasEnabled);
+        NeofontrenderConfig.setGpuGlyphRasterization(originalGpuGlyphRasterization);
+        NeofontrenderConfig.setCosmicRgbaAtlas(originalCosmicRgbaAtlas);
         NeofontrenderConfig.setAdaptiveRasterScale(originalAdaptiveRasterScale);
         NeofontrenderConfig.setExcludeIntegerScale(originalExcludeIntegerScale);
         NeofontrenderConfig.setExcludeHighMagnification(originalExcludeHighMagnification);
@@ -455,7 +472,6 @@ public final class NfrSettingsDraft {
         NeofontrenderConfig.setRenderingMipmap(originalMipmap);
         NeofontrenderConfig.setEnhancedTextPipeline(originalEnhancedTextPipeline);
         NeofontrenderConfig.setShaderTextPipeline(originalShaderTextPipeline);
-        NeofontrenderConfig.setGpuGlyphRasterization(originalGpuGlyphRasterization);
         NeofontrenderConfig.setGlyphBatchingMode(originalGlyphBatchingMode);
         NeofontrenderConfig.setVanillaFormattingCompatibility(originalVanillaFormattingCompatibility);
         NeofontrenderConfig.setBrilliantTextEnabled(originalBrilliantTextEnabled);
@@ -474,6 +490,7 @@ public final class NfrSettingsDraft {
         NeofontrenderConfig.setModernShadowEnabled(originalModernShadow);
         NeofontrenderConfig.setShadowOffsetX(originalShadowOffsetX);
         NeofontrenderConfig.setShadowOffsetY(originalShadowOffsetY);
+        NeofontrenderConfig.setShadowBlurBackend(originalShadowBlurBackend);
         NeofontrenderConfig.setShadowBlurRadius(originalShadowBlurRadius);
         NeofontrenderConfig.setShadowColor(originalShadowColor);
         NeofontrenderConfig.setShadowColorMode(originalShadowColorMode);
@@ -482,7 +499,6 @@ public final class NfrSettingsDraft {
         NeofontrenderConfig.setShadowColorOverrides(originalShadowColorOverrides);
         NeofontrenderConfig.setFixImeInput(originalFixImeInput);
         NeofontrenderConfig.setFixUnicodeTextDeletion(originalFixUnicodeTextDeletion);
-        NeofontrenderConfig.setShadowBlurBackend(originalShadowBlurBackend);
         NeofontrenderConfig.setFixCjkLineBreak(originalFixCjkLineBreak);
         NeofontrenderConfig.setRelaxedObfuscation(originalRelaxedObfuscation);
         NeofontrenderConfig.setAllowSignPaste(originalAllowSignPaste);

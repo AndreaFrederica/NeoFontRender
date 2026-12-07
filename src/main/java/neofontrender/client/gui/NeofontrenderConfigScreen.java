@@ -1,12 +1,19 @@
 package neofontrender.client.gui;
 
+import cc.sirrus.modernconfig.ui.widget.LayerSwitchPill;
 import com.cleanroommc.modularui.api.drawable.IKey;
+import com.cleanroommc.modularui.api.layout.ILayoutWidget;
 import com.cleanroommc.modularui.api.widget.IWidget;
 import com.cleanroommc.modularui.factory.ClientGUI;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.screen.ModularScreen;
 import com.cleanroommc.modularui.utils.Alignment;
 import com.cleanroommc.modularui.widgets.TextWidget;
+import com.cleanroommc.modularui.widgets.textfield.TextFieldWidget;
+import neofontrender.NeoFontRender;
+import neofontrender.api.config.NfrConfigFile;
+import neofontrender.client.gui.component.base.NfrSettingsSearch;
+import neofontrender.client.gui.component.base.NfrStringValue;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.ScaledResolution;
@@ -30,6 +37,7 @@ import neofontrender.client.gui.views.NfrCompatibilitySettingsView;
 import neofontrender.client.gui.views.NfrFixesSettingsView;
 import neofontrender.client.gui.views.NfrFontSettingsView;
 import neofontrender.client.gui.views.NfrGeneralSettingsView;
+import neofontrender.client.gui.views.NfrGlobalSearchView;
 import neofontrender.client.gui.views.NfrLaboratorySettingsView;
 import neofontrender.client.gui.views.NfrLicensesSettingsView;
 import neofontrender.client.gui.views.NfrPerformanceSettingsView;
@@ -136,15 +144,47 @@ public final class NeofontrenderConfigScreen {
         NfrSettingsFooter footer = new NfrSettingsFooter(auxiliary,
                 controls.action("neofontrender.gui.button.apply", 80, 20, () -> {
                     apply(session);
+                    NfrSettingsSearch.query("");
                     closeToParent();
                 }),
                 controls.action("neofontrender.gui.button.cancel", 80, 20, () -> {
                     draft.restoreOriginal();
                     session.cancelExtensions();
+                    NfrSettingsSearch.query("");
                     reloadFontManager();
                     closeToParent();
                 }));
-        return new NfrSettingsLayout(title, tabsPane, view, footer, tabs::preferredHeight, draft.categoryScroll);
+        final NfrSettingsLayout[] holder = new NfrSettingsLayout[1];
+        TextFieldWidget searchField = new TextFieldWidget()
+                .hintText(I18n.format("modernconfig.search.hint").equals("modernconfig.search.hint")
+                        ? "Search..." : I18n.format("modernconfig.search.hint"))
+                .value(new NfrStringValue(
+                        NfrSettingsSearch::query,
+                        q -> {
+                            NfrSettingsSearch.query(q);
+                            if (holder[0] != null) relayoutSubtree(holder[0]);
+                        }));
+        LayerSwitchPill layerSwitch = new LayerSwitchPill(
+                NfrConfigFile::activeLayer,
+                layer -> {
+                    NfrConfigFile.setActiveLayer(layer);
+                    openRoute(session, route);
+                },
+                NfrConfigFile::activePathFor);
+        NfrSettingsLayout layout = new NfrSettingsLayout(title, searchField, layerSwitch,
+                tabsPane, view, footer, tabs::preferredHeight, draft.categoryScroll);
+        holder[0] = layout;
+        return layout;
+    }
+
+    private static void relayoutSubtree(IWidget widget) {
+        if (widget == null) return;
+        if (widget instanceof ILayoutWidget) {
+            ((ILayoutWidget) widget).layoutWidgets();
+        }
+        for (IWidget child : widget.getChildren()) {
+            relayoutSubtree(child);
+        }
     }
 
     private static IWidget view(ScreenSession screen, Route selected, NfrSettingsControls controls) {
@@ -158,6 +198,8 @@ public final class NeofontrenderConfigScreen {
         }
         NfrSettingsRoute route = selected.builtin;
         switch (route) {
+            case SEARCH:
+                return buildGlobalSearchView(screen, controls);
             case FONT:
                 return new NfrFontSettingsView(draft, controls, () -> preview(draft),
                         () -> reloadAndOpen(screen, NfrSettingsRoute.FONT),
@@ -193,6 +235,28 @@ public final class NeofontrenderConfigScreen {
         }
     }
 
+    private static IWidget buildGlobalSearchView(ScreenSession screen, NfrSettingsControls controls) {
+        List<NfrGlobalSearchView.PageSource> sources = new ArrayList<>();
+        for (NfrSettingsRoute route : NfrSettingsRoute.values()) {
+            if (route == NfrSettingsRoute.SEARCH || route == NfrSettingsRoute.FONT
+                    || route == NfrSettingsRoute.BENCHMARK || route == NfrSettingsRoute.ABOUT
+                    || route == NfrSettingsRoute.LICENSES) {
+                continue;
+            }
+            sources.add(new NfrGlobalSearchView.PageSource(
+                    tr(route.titleKey), view(screen, Route.builtin(route), controls)));
+        }
+        for (neofontrender.api.client.settings.NfrSettingsPage page : screen.extensionPages) {
+            try {
+                sources.add(new NfrGlobalSearchView.PageSource(
+                        page.title(), view(screen, Route.extension(page), controls)));
+            } catch (Throwable error) {
+                NeoFontRender.LOGGER.warn("Global search skipped extension page '{}'", page.id(), error);
+            }
+        }
+        return new NfrGlobalSearchView(sources);
+    }
+
     private static NfrSettingsTabs tabs(ScreenSession session, Route selected) {
         List<NfrSettingsTabs.Tab> items = new ArrayList<>();
         for (NfrSettingsRoute route : NfrSettingsRoute.values()) {
@@ -216,7 +280,11 @@ public final class NeofontrenderConfigScreen {
     }
 
     private static ModularScreen createScreen(ModularPanel panel) {
-        return new ParentBackgroundScreen(panel).useTheme("neofontrender_modern").pausesGame(false);
+        return createScreen(panel, true);
+    }
+
+    private static ModularScreen createScreen(ModularPanel panel, boolean pausesGame) {
+        return new ParentBackgroundScreen(panel).useTheme("neofontrender_modern").pausesGame(pausesGame);
     }
 
     private static void configureRootBackground(ModularPanel panel) {
@@ -420,7 +488,7 @@ public final class NeofontrenderConfigScreen {
 
         @Override
         public boolean doesGuiPauseGame() {
-            return false;
+            return target.doesPauseGame();
         }
     }
 }

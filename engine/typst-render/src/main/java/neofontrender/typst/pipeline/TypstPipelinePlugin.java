@@ -5,6 +5,7 @@ import neofontrender.text.InlineLayout;
 import neofontrender.text.InlineRaster;
 import neofontrender.text.InlineRenderOptions;
 import neofontrender.text.StructuredText;
+import neofontrender.text.cache.InlineRasterDiskCache;
 import neofontrender.text.pipeline.StructuredTextMiddleware;
 import neofontrender.text.pipeline.StructuredTextRewriter;
 import neofontrender.text.pipeline.TextPipelinePlugin;
@@ -25,6 +26,7 @@ import java.util.concurrent.Executors;
 import java.util.function.BooleanSupplier;
 import java.util.function.DoubleSupplier;
 import java.util.function.IntSupplier;
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
 /** Complete Minecraft-free Typst contribution for the structured-text pipeline. */
@@ -47,7 +49,10 @@ public final class TypstPipelinePlugin implements TextPipelinePlugin, AutoClosea
     public TypstPipelinePlugin(Config config) {
         this.config = Objects.requireNonNull(config, "config");
         this.session = new EngineSession();
-        this.cache = new RasterCache(config.invalidation);
+        InlineRasterDiskCache diskCache = new InlineRasterDiskCache(
+                config.diskCacheDirectory, config.diskCacheEnabled, config.diskCacheMaxBytes);
+        this.cache = new RasterCache(config.memoryCacheEntries, config.memoryCacheMegapixels,
+                config.invalidation, diskCache);
     }
 
     @Override public String id() { return ID; }
@@ -83,7 +88,7 @@ public final class TypstPipelinePlugin implements TextPipelinePlugin, AutoClosea
                     session.open(directory).installPackage(spec);
                 }
                 failures.add(new TypstEvent(delete ? "deleted" : "installed", spec, 0, -1, ""));
-                cache.handles.clear();
+                cache.clear();
                 config.invalidation.run();
             } catch (Exception error) {
                 failures.add(new TypstEvent(delete ? "delete_failed" : "download_failed", spec, 0, -1,
@@ -96,6 +101,20 @@ public final class TypstPipelinePlugin implements TextPipelinePlugin, AutoClosea
     public void retryFailed() {
         cache.handles.entrySet().removeIf(entry -> entry.getValue().failed);
         config.invalidation.run();
+    }
+
+    /** Clears both in-memory and persistent raster caches and triggers text invalidation. */
+    public void clearCache() {
+        cache.clear();
+        try {
+            config.invalidation.run();
+        } catch (RuntimeException ignored) {
+        }
+    }
+
+    /** Trims both in-memory and persistent raster caches to their current budgets. */
+    public void trimCache() {
+        cache.trimToConfiguredBudget();
     }
 
     @Override
@@ -111,22 +130,34 @@ public final class TypstPipelinePlugin implements TextPipelinePlugin, AutoClosea
         private final DoubleSupplier guiScale;
         private final IntSupplier maximumTokenLength;
         private final Runnable invalidation;
+        private final IntSupplier memoryCacheEntries;
+        private final DoubleSupplier memoryCacheMegapixels;
+        private final Supplier<Path> diskCacheDirectory;
+        private final BooleanSupplier diskCacheEnabled;
+        private final LongSupplier diskCacheMaxBytes;
 
         public Config(Supplier<Path> libraryDirectory, BooleanSupplier enabled,
                       DoubleSupplier oversample, IntSupplier maximumTokenLength,
                       Runnable invalidation) {
-            this.libraryDirectory = Objects.requireNonNull(libraryDirectory, "libraryDirectory");
-            this.enabled = Objects.requireNonNull(enabled, "enabled");
-            this.oversample = Objects.requireNonNull(oversample, "oversample");
-            this.maximumTokenLength = Objects.requireNonNull(
-                    maximumTokenLength, "maximumTokenLength");
-            this.invalidation = Objects.requireNonNull(invalidation, "invalidation");
-            this.guiScale = () -> 1.0D;
+            this(libraryDirectory, enabled, oversample, maximumTokenLength, invalidation,
+                    () -> 1.0D, () -> 256, () -> 32.0D,
+                    () -> null, () -> false, () -> 64L * 1024L * 1024L);
         }
 
         public Config(Supplier<Path> libraryDirectory, BooleanSupplier enabled,
                       DoubleSupplier oversample, IntSupplier maximumTokenLength,
                       Runnable invalidation, DoubleSupplier guiScale) {
+            this(libraryDirectory, enabled, oversample, maximumTokenLength, invalidation,
+                    guiScale, () -> 256, () -> 32.0D,
+                    () -> null, () -> false, () -> 64L * 1024L * 1024L);
+        }
+
+        public Config(Supplier<Path> libraryDirectory, BooleanSupplier enabled,
+                      DoubleSupplier oversample, IntSupplier maximumTokenLength,
+                      Runnable invalidation, DoubleSupplier guiScale,
+                      IntSupplier memoryCacheEntries, DoubleSupplier memoryCacheMegapixels,
+                      Supplier<Path> diskCacheDirectory, BooleanSupplier diskCacheEnabled,
+                      LongSupplier diskCacheMaxBytes) {
             this.libraryDirectory = Objects.requireNonNull(libraryDirectory, "libraryDirectory");
             this.enabled = Objects.requireNonNull(enabled, "enabled");
             this.oversample = Objects.requireNonNull(oversample, "oversample");
@@ -134,6 +165,13 @@ public final class TypstPipelinePlugin implements TextPipelinePlugin, AutoClosea
                     "maximumTokenLength");
             this.invalidation = Objects.requireNonNull(invalidation, "invalidation");
             this.guiScale = guiScale == null ? () -> 1.0D : guiScale;
+            this.memoryCacheEntries = memoryCacheEntries == null ? () -> 256 : memoryCacheEntries;
+            this.memoryCacheMegapixels = memoryCacheMegapixels == null
+                    ? () -> 32.0D : memoryCacheMegapixels;
+            this.diskCacheDirectory = diskCacheDirectory == null ? () -> null : diskCacheDirectory;
+            this.diskCacheEnabled = diskCacheEnabled == null ? () -> false : diskCacheEnabled;
+            this.diskCacheMaxBytes = diskCacheMaxBytes == null
+                    ? () -> 64L * 1024L * 1024L : diskCacheMaxBytes;
         }
     }
 
@@ -266,9 +304,12 @@ public final class TypstPipelinePlugin implements TextPipelinePlugin, AutoClosea
     }
 
     private static final class RasterCache implements AutoCloseable {
-        private static final int MAX_ENTRIES = 256;
-        private static final long MAX_PIXELS = 32L * 1024L * 1024L;
+        private static final int DEFAULT_MAX_ENTRIES = 256;
+        private static final long DEFAULT_MAX_PIXELS = 32L * 1024L * 1024L;
+        private final IntSupplier maximumEntries;
+        private final DoubleSupplier maximumMegapixels;
         private final Runnable invalidation;
+        private final InlineRasterDiskCache diskCache;
         private final ExecutorService workers = Executors.newSingleThreadExecutor(runnable -> {
             Thread thread = new Thread(runnable, "NFR Typst Rasterizer");
             thread.setDaemon(true);
@@ -276,17 +317,23 @@ public final class TypstPipelinePlugin implements TextPipelinePlugin, AutoClosea
         });
         private final Map<String, Handle> handles = new ConcurrentHashMap<>();
 
-        RasterCache(Runnable invalidation) { this.invalidation = invalidation; }
+        RasterCache(IntSupplier maximumEntries, DoubleSupplier maximumMegapixels,
+                    Runnable invalidation, InlineRasterDiskCache diskCache) {
+            this.maximumEntries = maximumEntries;
+            this.maximumMegapixels = maximumMegapixels;
+            this.invalidation = invalidation;
+            this.diskCache = diskCache;
+        }
 
         InlineContent content(String key, String description, boolean tint, InlineLayout layout,
                               float supersample, RasterJob job) {
             Handle handle = handles.get(key);
             if (handle == null) {
-                trim(MAX_ENTRIES - 1, MAX_PIXELS);
+                trim(entryLimit() - 1, pixelLimit());
                 Handle created = new Handle();
                 Handle raced = handles.putIfAbsent(key, created);
                 handle = raced == null ? created : raced;
-                if (raced == null) workers.execute(() -> rasterize(created, job));
+                if (raced == null) workers.execute(() -> rasterize(key, created, job));
             }
             handle.lastAccess = System.nanoTime();
             InlineRaster raster = handle.raster;
@@ -297,12 +344,17 @@ public final class TypstPipelinePlugin implements TextPipelinePlugin, AutoClosea
             return new InlineContent("typst", key, description, tint, raster, attributes, layout);
         }
 
-        private void rasterize(Handle handle, RasterJob job) {
+        private void rasterize(String key, Handle handle, RasterJob job) {
             try {
-                InlineRaster raster = job.render();
-                if (raster == null) throw new IllegalArgumentException("Typst returned no raster");
+                String diskKey = "typst:v1\u0000" + key;
+                InlineRaster raster = diskCache.read(diskKey);
+                if (raster == null) {
+                    raster = job.render();
+                    if (raster == null) throw new IllegalArgumentException("Typst returned no raster");
+                    diskCache.write(diskKey, raster);
+                }
                 handle.raster = raster;
-                trim(MAX_ENTRIES, MAX_PIXELS);
+                trim(entryLimit(), pixelLimit());
             } catch (Throwable failure) {
                 handle.error = failure.toString();
                 handle.failed = true;
@@ -314,8 +366,19 @@ public final class TypstPipelinePlugin implements TextPipelinePlugin, AutoClosea
             }
         }
 
+        void trimToConfiguredBudget() {
+            trim(entryLimit(), pixelLimit());
+            diskCache.trim();
+        }
+
+        void clear() {
+            handles.clear();
+            diskCache.clear();
+        }
+
         private void trim(int maximumEntries, long maximumPixels) {
-            while (handles.size() > maximumEntries || pixels() > maximumPixels) {
+            int entryMaximum = Math.max(1, maximumEntries);
+            while (handles.size() > entryMaximum || pixels() > maximumPixels) {
                 Map.Entry<String, Handle> oldest = null;
                 for (Map.Entry<String, Handle> entry : handles.entrySet()) {
                     if (entry.getValue().raster == null && !entry.getValue().failed) continue;
@@ -325,6 +388,24 @@ public final class TypstPipelinePlugin implements TextPipelinePlugin, AutoClosea
                     }
                 }
                 if (oldest == null || !handles.remove(oldest.getKey(), oldest.getValue())) return;
+            }
+        }
+
+        private int entryLimit() {
+            try {
+                return Math.max(8, Math.min(4096, maximumEntries.getAsInt()));
+            } catch (RuntimeException ignored) {
+                return DEFAULT_MAX_ENTRIES;
+            }
+        }
+
+        private long pixelLimit() {
+            try {
+                double value = maximumMegapixels.getAsDouble();
+                if (!Double.isFinite(value)) return DEFAULT_MAX_PIXELS;
+                return (long) (Math.max(1.0D, Math.min(512.0D, value)) * 1024D * 1024D);
+            } catch (RuntimeException ignored) {
+                return DEFAULT_MAX_PIXELS;
             }
         }
 

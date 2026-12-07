@@ -13,6 +13,7 @@ import neofontrender.addons.ui.NfrUiEnhancements;
 import neofontrender.addons.build.UiBuildFeatures;
 import neofontrender.addons.ui.UiEnhancementModule;
 import neofontrender.api.client.settings.NfrSettingsPageRegistry;
+import net.minecraftforge.fml.client.config.GuiUtils;
 import org.apache.logging.log4j.Logger;
 import neofontrender.addons.notifications.CompatibilityNotificationPrompt;
 import neofontrender.addons.notifications.CompatibilityNotificationsSettingsPage;
@@ -59,6 +60,7 @@ public final class TooltipModule implements UiEnhancementModule {
         MinecraftForge.EVENT_BUS.register(new ItemZoomOverlay());
         MinecraftForge.EVENT_BUS.register(new AdvancedTooltipHandler());
         MinecraftForge.EVENT_BUS.register(new DurabilityTooltipHandler());
+        MinecraftForge.EVENT_BUS.register(new FoodTooltipHandler());
         MinecraftForge.EVENT_BUS.register(new RpgHudLiteTooltipCompat());
         MinecraftForge.EVENT_BUS.register(new ModernTooltipHandler());
     }
@@ -66,10 +68,23 @@ public final class TooltipModule implements UiEnhancementModule {
     /** Preserve the original Mica source immediately before the current GuiScreen is drawn. */
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void captureOriginalMicaScene(GuiScreenEvent.DrawScreenEvent.Pre event) {
+        GuiUtils.postItemToolTip();
         if (!TooltipConfig.micaSampleUi
                 && !TooltipConfig.lowBrightnessMicaEnhancement && isMicaEnabled()) {
             MicaBackdrop.captureScene();
         }
+    }
+
+    /** Clear any leaked Forge cachedTooltipStack before DrawScreenEvent.Post tooltips render. */
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public void clearStaleTooltipStackBeforePostDraw(GuiScreenEvent.DrawScreenEvent.Post event) {
+        GuiUtils.postItemToolTip();
+    }
+
+    /** Clear any leaked Forge cachedTooltipStack after all DrawScreenEvent.Post tooltips finish. */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void clearStaleTooltipStackAfterPostDraw(GuiScreenEvent.DrawScreenEvent.Post event) {
+        GuiUtils.postItemToolTip();
     }
 
     /** Preserve world and HUD before UIE's screen gradient for low-brightness enhancement. */
@@ -83,6 +98,7 @@ public final class TooltipModule implements UiEnhancementModule {
 
     @SubscribeEvent
     public void screenChanged(GuiOpenEvent event) {
+        GuiUtils.postItemToolTip();
         MicaBackdrop.invalidateScene();
         ItemZoomOverlay.reset();
     }

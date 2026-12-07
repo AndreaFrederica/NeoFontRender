@@ -36,6 +36,8 @@ public final class NfrAdvancedSettingsView extends NfrContentView<NfrAdvancedSet
                         () -> d.shaderTextPipeline, value -> d.shaderTextPipeline = value))
                 .add(c.glyphBatching())
                 .add(c.glyphBatchBuffer())
+                .add(c.toggle("neofontrender.gui.option.cosmic_rgba_atlas", "neofontrender.tooltip.cosmic_rgba_atlas",
+                        () -> d.cosmicRgbaAtlas, value -> d.cosmicRgbaAtlas = value, draftOnly))
                 .add(c.toggle("neofontrender.gui.option.vanilla_formatting", "neofontrender.tooltip.vanilla_formatting",
                         () -> d.vanillaFormattingCompatibility,
                         value -> d.vanillaFormattingCompatibility = value));

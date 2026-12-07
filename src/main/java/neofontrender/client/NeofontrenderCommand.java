@@ -284,10 +284,10 @@ public final class NeofontrenderCommand extends CommandBase {
                 FontRenderPerfStats.Snapshot stats = FontRenderPerfStats.snapshot();
                 String path = stats.glyphDraws() > 0 ? "legacy" : FontBatchingPolicy.activePath();
                 message(sender, TextFormatting.WHITE, String.format(java.util.Locale.ROOT,
-                        "  %s/%s (%s): %.2f ms, %.2f us/draw, batches=%d (%.2f ms CPU), glyphs=%d (%.2f ms CPU), sdf=%d",
+                        "  %s/%s (%s): %.2f ms, %.2f us/draw, batches=%d (%.2f ms CPU, Actinium direct=%d), glyphs=%d (%.2f ms CPU), sdf=%d",
                         mode, storageMode, path, millis,
                         millis * 1000.0 / iterations, stats.batchFlushes(), stats.batchMillis(),
-                        stats.glyphDraws(), stats.glyphMillis(), stats.sdfDraws()));
+                        stats.actiniumDirectFlushes(), stats.glyphDraws(), stats.glyphMillis(), stats.sdfDraws()));
                 if (profile) {
                     for (net.minecraft.profiler.Profiler.Result entry
                             : CleanroomFontProfiler.snapshot("nfr.font.draw")) {

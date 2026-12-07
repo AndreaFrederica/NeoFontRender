@@ -27,10 +27,17 @@ import java.nio.charset.StandardCharsets;
  */
 public final class BlockOutlineRenderer {
     private static final String SHADER_ROOT = "/assets/neofontrender_ui_enhancements/shaders/";
-    private static final int[][] EDGES = {
-            {0, 1}, {1, 3}, {3, 2}, {2, 0},
-            {4, 5}, {5, 7}, {7, 6}, {6, 4},
-            {0, 4}, {1, 5}, {2, 6}, {3, 7}
+    private record Edge(int start, int end, int leftFaceCorner, int rightFaceCorner) {}
+
+    // The additional corners identify the two adjacent faces using outward winding.
+    // At a front-facing face its corner projects to the indicated side of the edge.
+    private static final Edge[] EDGES = {
+            new Edge(0, 1, 5, 2), new Edge(1, 3, 7, 0),
+            new Edge(3, 2, 6, 1), new Edge(2, 0, 4, 3),
+            new Edge(4, 5, 7, 0), new Edge(5, 7, 6, 1),
+            new Edge(7, 6, 4, 3), new Edge(6, 4, 5, 2),
+            new Edge(0, 4, 6, 1), new Edge(1, 5, 4, 3),
+            new Edge(2, 6, 7, 0), new Edge(3, 7, 5, 2)
     };
     private static final float[][] LOCAL_CORNERS = {
             {0.0F, 0.0F, 0.0F}, {1.0F, 0.0F, 0.0F},
@@ -151,11 +158,10 @@ public final class BlockOutlineRenderer {
         float previousPolygonOffsetFactor = GL11.glGetFloat(GL11.GL_POLYGON_OFFSET_FACTOR);
         float previousPolygonOffsetUnits = GL11.glGetFloat(GL11.GL_POLYGON_OFFSET_UNITS);
         try {
-            // The screen-space quad grows across the selected block's face while retaining the
-            // edge's depth. A small polygon offset prevents that face from self-occluding the
-            // inward half of a thick stroke without disabling normal world-depth occlusion.
+            // Each half of the stroke follows its adjacent visible face. Use a
+            // small fixed bias for depth-buffer rounding, independent of face slope.
             GL11.glEnable(GL11.GL_POLYGON_OFFSET_FILL);
-            GL11.glPolygonOffset(-1.0F, -10.0F);
+            GL11.glPolygonOffset(0.0F, -10.0F);
             GL20.glUseProgram(shader);
             uniform1(shader, "uHalfWidth", MathUtil.clamp(outline.lineWidth, 0.5F, 64.0F) * 0.5F);
             uniform1(shader, "uFeather", BlockOutlineConfig.antialias
@@ -205,17 +211,16 @@ public final class BlockOutlineRenderer {
     private static void drawEdges(int shader, ClipPoint[] clip,
                                   int viewportX, int viewportY, int viewportWidth, int viewportHeight,
                                   float width, float feather, float glowRadius, float rainbowDensity) {
-        for (int[] edge : EDGES) {
-            drawEdge(shader, edge[0], edge[1], clip[edge[0]], clip[edge[1]], viewportX, viewportY,
+        for (Edge edge : EDGES) {
+            drawEdge(shader, edge, clip, viewportX, viewportY,
                     viewportWidth, viewportHeight, width, feather, glowRadius, rainbowDensity);
         }
     }
 
-    private static void drawEdge(int shader, int startCorner, int endCorner,
-                                  ClipPoint originalA, ClipPoint originalB,
+    private static void drawEdge(int shader, Edge edge, ClipPoint[] clip,
                                   int viewportX, int viewportY, int viewportWidth, int viewportHeight,
                                   float width, float feather, float glowRadius, float rainbowDensity) {
-        ClipPoint[] clipped = clipToFrustum(originalA, originalB);
+        ClipPoint[] clipped = clipToFrustum(clip[edge.start], clip[edge.end]);
         if (clipped == null) return;
         ClipPoint a = clipped[0];
         ClipPoint b = clipped[1];
@@ -240,25 +245,57 @@ public final class BlockOutlineRenderer {
         double alongNdcY = directionY * extent * 2.0D / viewportHeight;
         double acrossNdcX = perpendicularX * extent * 2.0D / viewportWidth;
         double acrossNdcY = perpendicularY * extent * 2.0D / viewportHeight;
+        // The rasterizer interpolates depth across the padded quad. Extend the depth
+        // slope by the same amount so points on the stroke match the original edge.
+        double depthA = a.z / a.w;
+        double depthB = b.z / b.w;
+        double alongDepth = (depthB - depthA) / length;
+        double depthPadding = alongDepth * extent;
+        double leftDepth = faceDepthOffset(clip[edge.leftFaceCorner], a, directionX, directionY,
+                viewportWidth, viewportHeight, alongDepth, extent);
+        double rightDepth = faceDepthOffset(clip[edge.rightFaceCorner], a, directionX, directionY,
+                viewportWidth, viewportHeight, alongDepth, -extent);
 
         GL20.glUniform1f(GL20.glGetUniformLocation(shader, "uLength"), (float) length);
-        float hueStart = cornerHuePhase(startCorner, rainbowDensity);
+        float hueStart = cornerHuePhase(edge.start, rainbowDensity);
         uniform1(shader, "uHueStart", hueStart);
-        uniform1(shader, "uHueDelta", cornerHuePhase(endCorner, rainbowDensity) - hueStart);
+        uniform1(shader, "uHueDelta", cornerHuePhase(edge.end, rainbowDensity) - hueStart);
         uniform2(shader, "uStart", (float) (viewportX + (ax + 1.0D) * viewportWidth * 0.5D),
                 (float) (viewportY + (ay + 1.0D) * viewportHeight * 0.5D));
         uniform2(shader, "uDirection", (float) directionX, (float) directionY);
-        GL11.glBegin(GL11.GL_QUADS);
-        vertex(a, ax - alongNdcX + acrossNdcX, ay - alongNdcY + acrossNdcY);
-        vertex(a, ax - alongNdcX - acrossNdcX, ay - alongNdcY - acrossNdcY);
-        vertex(b, bx + alongNdcX - acrossNdcX, by + alongNdcY - acrossNdcY);
-        vertex(b, bx + alongNdcX + acrossNdcX, by + alongNdcY + acrossNdcY);
+        ax -= alongNdcX;
+        ay -= alongNdcY;
+        bx += alongNdcX;
+        by += alongNdcY;
+        depthA -= depthPadding;
+        depthB += depthPadding;
+        GL11.glBegin(GL11.GL_QUAD_STRIP);
+        GL11.glVertex3d(ax - acrossNdcX, ay - acrossNdcY, depthA + rightDepth);
+        GL11.glVertex3d(bx - acrossNdcX, by - acrossNdcY, depthB + rightDepth);
+        GL11.glVertex3d(ax, ay, depthA);
+        GL11.glVertex3d(bx, by, depthB);
+        GL11.glVertex3d(ax + acrossNdcX, ay + acrossNdcY, depthA + leftDepth);
+        GL11.glVertex3d(bx + acrossNdcX, by + acrossNdcY, depthB + leftDepth);
         GL11.glEnd();
     }
 
-    private static void vertex(ClipPoint source, double ndcX, double ndcY) {
-        if (!Double.isFinite(source.w) || Math.abs(source.w) < 1.0E-8D) return;
-        GL11.glVertex3d(ndcX, ndcY, source.z / source.w);
+    private static double faceDepthOffset(ClipPoint faceCorner, ClipPoint start,
+                                          double directionX, double directionY,
+                                          int viewportWidth, int viewportHeight,
+                                          double alongDepth, double extent) {
+        // Work in homogeneous coordinates so a face that crosses the near plane
+        // still gives the correct projected slope.
+        double x = (faceCorner.x - start.x / start.w * faceCorner.w) * viewportWidth * 0.5D;
+        double y = (faceCorner.y - start.y / start.w * faceCorner.w) * viewportHeight * 0.5D;
+        double across = -directionY * x + directionX * y;
+        double along = directionX * x + directionY * y;
+        double depth = faceCorner.z - start.z / start.w * faceCorner.w;
+        return transverseDepthOffset(across, depth - alongDepth * along, extent);
+    }
+
+    static double transverseDepthOffset(double faceAcross, double faceDepth, double extent) {
+        if (faceAcross * Math.signum(extent) <= 1.0E-6D) return 0.0D;
+        return faceDepth * extent / faceAcross;
     }
 
     private static void drawNative(AxisAlignedBB box, BlockOutlineResolver.ResolvedOutline outline,
@@ -291,9 +328,9 @@ public final class BlockOutlineRenderer {
         double[][] corners = corners(box);
         BufferBuilder buffer = Tessellator.getInstance().getBuffer();
         buffer.begin(GL11.GL_LINES, DefaultVertexFormats.POSITION_COLOR);
-        for (int[] edge : EDGES) {
-            double[] start = corners[edge[0]];
-            double[] end = corners[edge[1]];
+        for (Edge edge : EDGES) {
+            double[] start = corners[edge.start];
+            double[] end = corners[edge.end];
             buffer.pos(start[0], start[1], start[2]).color(red, green, blue, alpha).endVertex();
             buffer.pos(end[0], end[1], end[2]).color(red, green, blue, alpha).endVertex();
         }

@@ -139,6 +139,7 @@ class UiEnhancementsMixinConfigTest {
         assertTrue(config.contains("\"MixinGuiButtonCursor\""));
         assertTrue(config.contains("\"MixinGuiButtonExtHover\""));
         assertTrue(config.contains("\"MixinForgeGuiUtilsButtonAlpha\""));
+        assertTrue(config.contains("\"MixinForgeGuiUtilsTooltipStack\""));
         assertTrue(config.contains("\"MixinForgeGuiConfirmationModern\""));
         assertTrue(config.contains("\"MixinForgeGuiNotificationModern\""));
         assertTrue(config.contains("\"MixinGuiContainerSlotHover\""));

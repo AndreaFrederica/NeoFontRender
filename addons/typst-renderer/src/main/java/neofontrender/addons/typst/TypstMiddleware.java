@@ -2,6 +2,7 @@ package neofontrender.addons.typst;
 
 import neofontrender.api.text.StructuredTextApi;
 import neofontrender.api.text.StructuredTextRegistration;
+import neofontrender.api.text.route.TextRenderRouteApi;
 import neofontrender.typst.pipeline.TypstPipelinePlugin;
 
 /** Idempotent registration point matching UIE's middleware lifecycle. */
@@ -15,12 +16,27 @@ final class TypstMiddleware {
 
     static TypstPipelinePlugin plugin() { return plugin; }
 
+    static void trimCache() {
+        TypstPipelinePlugin current = plugin;
+        if (current != null) current.trimCache();
+    }
+
+    static void clearCache() {
+        TypstPipelinePlugin current = plugin;
+        if (current != null) current.clearCache();
+        StructuredTextApi.invalidate();
+        TextRenderRouteApi.invalidate();
+    }
+
     static synchronized void initialize() {
         if (initialized) return;
         TypstPipelinePlugin created = new TypstPipelinePlugin(new TypstPipelinePlugin.Config(
                 () -> TypstConfig.libraryDirectory().toPath(), TypstConfig::enabled,
                 () -> TypstConfig.oversample(), TypstConfig::maxToken,
-                StructuredTextApi::invalidate, TypstMiddleware::minecraftGuiScale));
+                StructuredTextApi::invalidate, TypstMiddleware::minecraftGuiScale,
+                TypstConfig::memoryCacheEntries, () -> TypstConfig.memoryCacheMegapixels(),
+                TypstConfig::diskCacheDirectory, TypstConfig::diskCacheEnabled,
+                TypstConfig::diskCacheMaxBytes));
         try {
             registration = StructuredTextApi.register(created);
             plugin = created;

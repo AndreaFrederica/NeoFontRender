@@ -1,9 +1,12 @@
 package neofontrender.addons.tooltips;
 
+import com.cleanroommc.modularui.api.layout.ILayoutWidget;
 import com.cleanroommc.modularui.api.widget.IWidget;
+import com.cleanroommc.modularui.widget.ParentWidget;
 import neofontrender.api.client.settings.NfrSettingsPage;
 import neofontrender.api.client.settings.NfrSettingsPageContext;
 import neofontrender.api.client.settings.NfrSettingsPageSession;
+import neofontrender.client.gui.component.base.NfrLayout;
 import neofontrender.client.gui.component.base.NfrOptionsGrid;
 import neofontrender.client.gui.component.base.NfrLabeledTextField;
 import neofontrender.client.gui.component.base.NfrStringValue;
@@ -20,6 +23,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.function.IntConsumer;
 import java.util.function.IntSupplier;
+import java.util.function.Supplier;
 
 final class ModernTooltipSettingsPage implements NfrSettingsPage {
     @Override public String id() { return NfrUiEnhancements.MOD_ID + ":tooltips"; }
@@ -55,6 +59,10 @@ final class ModernTooltipSettingsPage implements NfrSettingsPage {
                     .add(c.decimalSlider(() -> tr("gui.text_scale"),
                             () -> TooltipConfig.profile(profileId).textScale,
                             value -> TooltipConfig.profile(profileId).textScale = value,
+                            0.5F, 2.0F, 0.05F))
+                    .add(c.decimalSlider(() -> tr("gui.title_scale"),
+                            () -> TooltipConfig.profile(profileId).titleScale,
+                            value -> TooltipConfig.profile(profileId).titleScale = value,
                             0.5F, 2.0F, 0.05F))
                     .add(c.decimalSlider(() -> tr("gui.text_offset_x"),
                             () -> TooltipConfig.profile(profileId).offsetX,
@@ -499,8 +507,7 @@ final class ModernTooltipSettingsPage implements NfrSettingsPage {
                             value -> TooltipConfig.textColor = value))
                     .add(colorPicker(c, "tooltip_title_color", "gui.title_color", () -> TooltipConfig.titleColor,
                             value -> TooltipConfig.titleColor = value));
-            return new PageView(profileSelector,
-                    new ModernTooltipPreview(() -> profileId, () -> previewItemId),
+            return new PageView(profileSelector, () -> profileId, () -> previewItemId,
                     typography, isTextProfile(profileId), grid);
         }
 
@@ -554,11 +561,83 @@ final class ModernTooltipSettingsPage implements NfrSettingsPage {
         }
     }
 
-    private static final class PageView extends NfrContentView<PageView> {
-        private PageView(NfrOptionsGrid profileSelector, ModernTooltipPreview preview,
+    private static final class PageView extends ParentWidget<PageView>
+            implements ILayoutWidget {
+        private static boolean floating;
+        private static int floatX = Integer.MIN_VALUE;
+        private static int floatY = Integer.MIN_VALUE;
+
+        private final NfrContentView<?> content;
+        private final ModernTooltipPreview inlinePreview;
+        private final ModernTooltipPreview floatingPreview;
+
+        private PageView(NfrOptionsGrid profileSelector,
+                         Supplier<String> profileId,
+                         Supplier<String> previewItemId,
                          NfrOptionsGrid typography, boolean showTypography,
                          NfrOptionsGrid grid) {
-            super(sections(profileSelector, preview, typography, showTypography, grid));
+            this.inlinePreview = new ModernTooltipPreview(profileId, previewItemId,
+                    () -> false, this::toggleFloat, null);
+            this.floatingPreview = new ModernTooltipPreview(profileId, previewItemId,
+                    () -> true, this::toggleFloat, this::dragFloating);
+            this.content = new ContentHost(sections(profileSelector, inlinePreview, typography, showTypography, grid));
+            child(content);
+            child(floatingPreview);
+            syncPreviewVisibility();
+        }
+
+        private void toggleFloat() {
+            floating = !floating;
+            syncPreviewVisibility();
+            layoutWidgets();
+        }
+
+        private void dragFloating(int dx, int dy) {
+            int width = getArea().w();
+            int height = getArea().h();
+            int fw = floatingWidth(width);
+            int fh = floatingHeight(height);
+            if (floatX == Integer.MIN_VALUE) floatX = Math.max(4, width - fw - 12);
+            if (floatY == Integer.MIN_VALUE) floatY = 8;
+            floatX = Math.max(4, Math.min(Math.max(4, width - fw - 4), floatX + dx));
+            floatY = Math.max(4, Math.min(Math.max(4, height - fh - 4), floatY + dy));
+            NfrLayout.place(floatingPreview, floatX, floatY, fw, fh);
+        }
+
+        private void syncPreviewVisibility() {
+            inlinePreview.setEnabled(!floating);
+            floatingPreview.setEnabled(floating);
+        }
+
+        private static int floatingWidth(int viewWidth) {
+            return Math.min(300, Math.max(200, viewWidth * 2 / 5));
+        }
+
+        private static int floatingHeight(int viewHeight) {
+            return Math.min(180, Math.max(132, viewHeight / 2));
+        }
+
+        @Override
+        public boolean layoutWidgets() {
+            int width = getArea().w();
+            int height = getArea().h();
+            syncPreviewVisibility();
+            NfrLayout.place(content, 0, 0, width, height);
+            content.layoutWidgets();
+            if (floating) {
+                int fw = floatingWidth(width);
+                int fh = floatingHeight(height);
+                int x = floatX == Integer.MIN_VALUE ? Math.max(4, width - fw - 12) : floatX;
+                int y = floatY == Integer.MIN_VALUE ? 8 : floatY;
+                x = Math.max(4, Math.min(Math.max(4, width - fw - 4), x));
+                y = Math.max(4, Math.min(Math.max(4, height - fh - 4), y));
+                floatX = x;
+                floatY = y;
+                NfrLayout.place(floatingPreview, x, y, fw, fh);
+            } else {
+                NfrLayout.place(floatingPreview, 0, 0, 0, 0);
+            }
+            return true;
         }
 
         private static NfrContentView.Section[] sections(NfrOptionsGrid profileSelector,
@@ -567,16 +646,22 @@ final class ModernTooltipSettingsPage implements NfrSettingsPage {
                                                          boolean showTypography,
                                                          NfrOptionsGrid grid) {
             if (showTypography) return new NfrContentView.Section[]{
-                    section(profileSelector, profileSelector::preferredHeight),
-                    section(preview, width -> preview.preferredHeight()),
-                    section(typography, typography::preferredHeight),
-                    section(grid, grid::preferredHeight)
+                    NfrContentView.section(profileSelector, profileSelector::preferredHeight),
+                    NfrContentView.section(preview, width -> floating ? 0 : preview.preferredHeight()),
+                    NfrContentView.section(typography, typography::preferredHeight),
+                    NfrContentView.section(grid, grid::preferredHeight)
             };
             return new NfrContentView.Section[]{
-                    section(profileSelector, profileSelector::preferredHeight),
-                    section(preview, width -> preview.preferredHeight()),
-                    section(grid, grid::preferredHeight)
+                    NfrContentView.section(profileSelector, profileSelector::preferredHeight),
+                    NfrContentView.section(preview, width -> floating ? 0 : preview.preferredHeight()),
+                    NfrContentView.section(grid, grid::preferredHeight)
             };
+        }
+
+        private static final class ContentHost extends NfrContentView<ContentHost> {
+            private ContentHost(Section... sections) {
+                super(sections);
+            }
         }
     }
 

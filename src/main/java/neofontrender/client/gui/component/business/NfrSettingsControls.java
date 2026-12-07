@@ -197,6 +197,34 @@ public final class NfrSettingsControls {
             ? mode : "inherit";
     }
 
+    public IWidget debugOverlayRefreshRate() {
+        List<String> rates = java.util.stream.IntStream.rangeClosed(0, 60).mapToObj(Integer::toString).toList();
+        return tooltip(dropdown("overlay_refresh", "neofontrender.gui.option.overlay_refresh",
+                () -> Integer.toString(draft.debugOverlayRefreshHz),
+                value -> draft.debugOverlayRefreshHz = Integer.parseInt(value),
+                rates, value -> "0".equals(value) ? tr("neofontrender.gui.overlay_refresh.every_frame") : value + " Hz")
+                .size(260, 24), "neofontrender.tooltip.overlay_refresh");
+    }
+
+    public IWidget debugOverlayStyle() {
+        List<String> styles = Arrays.asList("panel", "vanilla", "cards", "minimal");
+        return tooltip(dropdown("overlay_style", "neofontrender.gui.option.overlay_style",
+                () -> NeofontrenderConfig.normalizeDebugOverlayStyle(draft.debugOverlayStyle), value -> {
+                    draft.debugOverlayStyle = value;
+                    NeofontrenderConfig.setDebugOverlayStyle(value);
+                }, styles, NfrSettingsControls::overlayStyleName).size(260, 24),
+                "neofontrender.tooltip.overlay_style");
+    }
+
+    public static String overlayStyleName(String value) {
+        switch (NeofontrenderConfig.normalizeDebugOverlayStyle(value)) {
+            case "vanilla": return tr("neofontrender.gui.overlay_style.vanilla");
+            case "cards": return tr("neofontrender.gui.overlay_style.cards");
+            case "minimal": return tr("neofontrender.gui.overlay_style.minimal");
+            default: return tr("neofontrender.gui.overlay_style.panel");
+        }
+    }
+
     public static String overlayEngineName(String value) {
         return switch (normalizeOverlayEngine(value)) {
             case "vanilla" -> tr("neofontrender.gui.overlay_engine.vanilla");
@@ -239,25 +267,25 @@ public final class NfrSettingsControls {
             "neofontrender.tooltip.shadow_mode");
     }
 
+    public IWidget shadowBlurBackend() {
+        return tooltip(dropdown("shadow_blur_backend", "neofontrender.gui.option.shadow_blur_backend",
+                () -> draft.shadowBlurBackend, value -> draft.shadowBlurBackend = value,
+                Arrays.asList("cpu", "gpu"), value -> value.toUpperCase(Locale.ROOT)).size(260, 24),
+                "neofontrender.tooltip.shadow_blur_backend");
+    }
+
     public IWidget shadowValue(boolean opacity) {
         List<String> values = opacity
             ? Arrays.asList("0.0", "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "1.0")
             : Arrays.asList("0.0", "0.5", "1.0", "1.5", "2.0", "2.5", "3.0", "3.5", "4.0");
         return dropdown("shadow_" + (opacity ? "opacity" : "length"),
-            opacity ? "neofontrender.gui.option.shadow_opacity" : "neofontrender.gui.option.shadow_length",
-            () -> String.format(Locale.ROOT, "%.1f", opacity ? draft.shadowOpacity : draft.shadowLength),
-            value -> {
-                if (opacity) draft.shadowOpacity = Float.parseFloat(value);
-                else draft.shadowLength = Float.parseFloat(value);
-                preview.run();
-            }, values, value -> value).size(260, 24);
-    }
-
-    public IWidget shadowBlurBackend() {
-        return tooltip(dropdown("shadow_blur_backend", "neofontrender.gui.option.shadow_blur_backend",
-                () -> draft.shadowBlurBackend, value -> draft.shadowBlurBackend = value,
-                Arrays.asList("cpu", "gpu"), value -> value.toUpperCase(Locale.ROOT)).size(260, 24),
-            "neofontrender.tooltip.shadow_blur_backend");
+                opacity ? "neofontrender.gui.option.shadow_opacity" : "neofontrender.gui.option.shadow_length",
+                () -> String.format(Locale.ROOT, "%.1f", opacity ? draft.shadowOpacity : draft.shadowLength),
+                value -> {
+                    if (opacity) draft.shadowOpacity = Float.parseFloat(value);
+                    else draft.shadowLength = Float.parseFloat(value);
+                    preview.run();
+                }, values, value -> value).size(260, 24);
     }
 
     public IWidget decimalSlider(String labelKey, Supplier<Float> getter, Consumer<Float> setter,

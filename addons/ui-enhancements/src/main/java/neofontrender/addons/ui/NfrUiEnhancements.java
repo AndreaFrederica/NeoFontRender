@@ -27,6 +27,7 @@ import neofontrender.addons.flight.FlightRollModule;
 import neofontrender.addons.hover.HoverEffectsModule;
 import neofontrender.addons.cjk.CjkTypographyModule;
 import neofontrender.addons.camera.CameraModule;
+import neofontrender.addons.controls.ControlsModule;
 import neofontrender.addons.navigation.UiNavigationModule;
 import neofontrender.addons.outlines.BlockOutlinesModule;
 import neofontrender.addons.inline.EmbeddedContentFonts;
@@ -78,6 +79,7 @@ public final class NfrUiEnhancements {
             new HoverEffectsModule(),
             new MainMenuModule(),
             new CreateWorldModule(),
+            new ControlsModule(),
             new HudBarsModule(),
             new EnhancedChatModule(),
             new TooltipModule(),

@@ -16,7 +16,6 @@ import org.lwjgl.opengl.GL20;
  */
 public final class FontRenderPipeline {
 
-    private static final int GL_CURRENT_PROGRAM = 0x8B8D;
     private static int program;
     private static int colorBiasUniform = -1;
     private static int textureUniform = -1;
@@ -212,7 +211,11 @@ public final class FontRenderPipeline {
             this.dstRgb = getInteger(GL14.GL_BLEND_DST_RGB, GL11.GL_ONE_MINUS_SRC_ALPHA);
             this.srcAlpha = getInteger(GL14.GL_BLEND_SRC_ALPHA, GL11.GL_ONE);
             this.dstAlpha = getInteger(GL14.GL_BLEND_DST_ALPHA, GL11.GL_ZERO);
-            this.previousProgram = getInteger(GL_CURRENT_PROGRAM, 0);
+            try {
+                this.previousProgram = OptionalGlProgramBinding.currentProgram();
+            } catch (RuntimeException | LinkageError ignored) {
+                this.previousProgram = 0;
+            }
         }
 
         @Override

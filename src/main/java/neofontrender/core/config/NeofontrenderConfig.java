@@ -4,8 +4,8 @@ import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import it.unimi.dsi.fastutil.objects.ObjectLinkedOpenHashSet;
 import neofontrender.build.BuildFeatures;
 
-import com.electronwill.nightconfig.core.file.CommentedFileConfig;
-import com.electronwill.nightconfig.toml.TomlFormat;
+import cc.sirrus.modernconfig.internal.nightconfig.core.file.CommentedFileConfig;
+import cc.sirrus.modernconfig.internal.nightconfig.toml.TomlFormat;
 import net.minecraft.client.Minecraft;
 import neofontrender.NeoFontRender;
 import neofontrender.api.color.TextColorPaletteCodec;
@@ -320,6 +320,12 @@ public final class NeofontrenderConfig {
     }
 
     /** Use the experimental shared Cosmic glyph atlas for SDF text. */
+    public static boolean cosmicRgbaAtlas() { return cached.cosmicRgbaAtlas; }
+
+    public static void setCosmicRgbaAtlas(boolean value) {
+        setValue("rendering.cosmicRgbaAtlas", value);
+    }
+
     public static boolean gpuGlyphRasterization() { return cached.gpuGlyphRasterization; }
 
     public static boolean glyphAtlasEnabled() {
@@ -358,6 +364,18 @@ public final class NeofontrenderConfig {
     /** Text engine used by the F3 debug overlay only. */
     public static String debugOverlayEngine() {
         return cached.debugOverlayEngine;
+    }
+
+    public static boolean optimizeDebugOverlay() {
+        return cached.optimizeDebugOverlay;
+    }
+
+    public static int debugOverlayRefreshHz() {
+        return cached.debugOverlayRefreshHz;
+    }
+
+    public static String debugOverlayStyle() {
+        return cached.debugOverlayStyle;
     }
 
     public static float compatRasterScale() {
@@ -888,6 +906,9 @@ public final class NeofontrenderConfig {
     public static void setShadowOffsetX(float value) { setValue("shadow.offsetX", Math.clamp(value, -8.0F, 8.0F)); }
     public static void setShadowOffsetY(float value) { setValue("shadow.offsetY", Math.clamp(value, -8.0F, 8.0F)); }
     public static void setShadowBlurRadius(float value) { setValue("shadow.blurRadius", Math.clamp(value, 0.0F, 6.0F)); }
+    public static void setShadowBlurBackend(String value) {
+        setValue("shadow.blurBackend", "gpu".equalsIgnoreCase(value) ? "gpu" : "cpu");
+    }
     public static void setShadowColor(int value) { setValue("shadow.color", value); }
     public static void setShadowColorMode(String value) {
         setValue("shadow.colorMode", normalizeShadowColorMode(value));
@@ -895,10 +916,6 @@ public final class NeofontrenderConfig {
     public static void setShadowColoredRatio(float value) {
         setValue("shadow.coloredRatio", ShadowColorPolicy.clampRatio(value));
     }
-    public static void setShadowBlurBackend(String value) {
-        setValue("shadow.blurBackend", "gpu".equalsIgnoreCase(value) ? "gpu" : "cpu");
-    }
-
     public static void setShadowColoredFunction(String value) {
         setValue("shadow.coloredFunction", ShadowColorPolicy.normalizeColoredFunction(value));
     }
@@ -1176,6 +1193,25 @@ public final class NeofontrenderConfig {
         setValue("debug.overlayEngine", normalizeDebugOverlayEngine(value));
     }
 
+    public static void setOptimizeDebugOverlay(boolean value) {
+        setValue("debug.optimizeOverlay", value);
+    }
+
+    public static void setDebugOverlayRefreshHz(int value) {
+        setValue("debug.overlayRefreshHz", Math.clamp(value, 0, 60));
+    }
+
+    public static void setDebugOverlayStyle(String value) {
+        setValue("debug.overlayStyle", normalizeDebugOverlayStyle(value));
+    }
+
+    public static String normalizeDebugOverlayStyle(String value) {
+        if (value == null) return "panel";
+        String style = value.trim().toLowerCase(Locale.ROOT);
+        return "vanilla".equals(style) || "panel".equals(style) || "cards".equals(style) || "minimal".equals(style)
+                ? style : "panel";
+    }
+
     public static void setCompatRasterScale(float value) {
         setValue("compat.rasterScale", Math.clamp(value, 1.0F, 8.0F));
     }
@@ -1204,6 +1240,10 @@ public final class NeofontrenderConfig {
         setValue("rendering.sdfEdgeSoftness", Math.clamp(value, 0.5F, 2.0F));
     }
 
+    public static void setGpuGlyphRasterization(boolean value) {
+        setValue("rendering.gpuGlyphRasterization", value);
+    }
+
     public static void setGlyphAtlasEnabled(boolean value) {
         setValue("rendering.glyphAtlas", value);
     }
@@ -1218,10 +1258,6 @@ public final class NeofontrenderConfig {
 
     public static void setSegmentCacheMaxRunCodePoints(int value) {
         setValue("rendering.segmentCacheMaxRunCodePoints", value);
-    }
-
-    public static void setGpuGlyphRasterization(boolean value) {
-        setValue("rendering.gpuGlyphRasterization", value);
     }
 
     public static void setSegmentCacheMaxSegments(int value) {
@@ -1551,6 +1587,7 @@ public final class NeofontrenderConfig {
             w.write("offsetX = 1.0\n");
             w.write("offsetY = 1.0\n");
             w.write("blurRadius = 0.5\n");
+            w.write("blurBackend = \"cpu\"\n");
             w.write("color = -16777216\n");
             w.write("colorMode = \"colored\"\n");
             w.write("coloredRatio = 0.25\n");
@@ -1567,9 +1604,9 @@ public final class NeofontrenderConfig {
             w.write("sdf = false\n");
             w.write("msdf = false\n");
             w.write("sdfDistanceRange = 4\n");
-            w.write("blurBackend = \"cpu\"\n");
             w.write("sdfEdgeSoftness = 1.0\n");
             w.write("glyphAtlas = false\n");
+            w.write("cosmicRgbaAtlas = false\n");
             w.write("segmentCache = true\n");
             w.write("segmentCacheMinRunLength = 8\n");
             w.write("segmentCacheMaxRunCodePoints = 24\n");
@@ -1718,6 +1755,7 @@ public final class NeofontrenderConfig {
         config.setComment("shadow.modern", "Bake a colored soft shadow into the modern backend texture for a single foreground submission.");
         config.setComment("shadow.offsetX", "Modern shadow horizontal offset in pixels.");
         config.setComment("shadow.offsetY", "Modern shadow vertical offset in pixels.");
+        config.setComment("shadow.blurBackend", "Cosmic modern shadow blur backend: cpu or gpu.");
         config.setComment("shadow.blurRadius", "Modern shadow blur radius in pixels.");
         config.setComment("shadow.color", "Modern shadow ARGB color stored as a signed 32-bit integer.");
         config.setComment("shadow.colorMode", "Shadow color mode: vanilla (Minecraft palette), colored (darken each run), or solid (one configured color).");
@@ -1734,7 +1772,6 @@ public final class NeofontrenderConfig {
         config.setComment("fix.relaxedObfuscation", "Use the vanilla obfuscation character set without filtering by width in the Cosmic and AWT renderers.");
         config.setComment("fix.protocolWrap", "Master switch for protocol-aware wrapping: every wrapped line is rebuilt from the parsed draw state, so color tokens (#RRGGBB gradients, TiC PUA) are never split and gradients keep their phase.");
         config.setComment("fix.protocolWrapScopes.chat", "Use protocol-aware wrapping for chat, books and component-based text.");
-        config.setComment("shadow.blurBackend", "Cosmic modern shadow blur backend: cpu or gpu.");
         config.setComment("fix.protocolWrapScopes.tooltip", "Use protocol-aware wrapping for tooltips and their inline content.");
         config.setComment("fix.protocolWrapScopes.sign", "Use protocol-aware distribution when pasting text into signs. Disabled means pasted lines are written as-is without automatic wrapping.");
         config.setComment("fix.protocolWrapScopes.other", "Use protocol-aware wrapping for third-party callers of FontRenderer#listFormattedStringToWidth.");
@@ -1834,6 +1871,9 @@ public final class NeofontrenderConfig {
         config.setComment("debug", "Debug logging options.");
         config.setComment("debug.imeInput", "Log IME input fix details to game log (for diagnosing emoji input issues).");
         config.setComment("debug.overlayEngine", "Text engine for the F3 debug overlay only: inherit (follow the main engine), vanilla, cosmic, or compat.");
+        config.setComment("debug.optimizeOverlay", "Use the optimized F3 text and background renderer.");
+        config.setComment("debug.overlayRefreshHz", "F3 text updates per second with the optimized renderer enabled. 0 updates every frame.");
+        config.setComment("debug.overlayStyle", "Visual style for the optimized F3 overlay: panel, vanilla, cards, or minimal.");
         config.setComment("debug.renderStats", "Collect high-frequency font renderer hit/miss/eviction counters, segment counters, and expensive raster pixel statistics for F3/commands. Disable for normal gameplay.");
         config.setComment("debug.cacheOverlay", "Draw an optional Arc3D cache panel while F3 is open, showing young/old generation occupancy, adaptive templates, and capacities.");
         config.setComment("debug.cacheOverlayPinned", "Keep the cache panel visible as a draggable HUD surface after F3 is closed. Hold Alt and click the title bar to drag or use the PIN button.");
@@ -1924,6 +1964,7 @@ public final class NeofontrenderConfig {
         private final float shadowOffsetX;
         private final float shadowOffsetY;
         private final float shadowBlurRadius;
+        private final String shadowBlurBackend;
         private final int shadowColor;
         private final String shadowColorMode;
         private final float shadowColoredRatio;
@@ -1940,9 +1981,10 @@ public final class NeofontrenderConfig {
         private final int sdfDistanceRange;
         private final float sdfEdgeSoftness;
         private final boolean glyphAtlasEnabled;
+        private final boolean gpuGlyphRasterization;
+        private final boolean cosmicRgbaAtlas;
         private final boolean segmentCache;
         private final int segmentCacheMinRunLength;
-        private final String shadowBlurBackend;
         private final int segmentCacheMaxRunCodePoints;
         private final int segmentCacheMaxSegments;
         private final boolean renderingInterpolation;
@@ -1959,7 +2001,6 @@ public final class NeofontrenderConfig {
         private final float overlayMipmapLodBias;
         private final boolean anisotropicFiltering;
         private final float blurReductionThreshold;
-        private final boolean gpuGlyphRasterization;
         private final float smoothShadowThreshold;
         private final boolean enhancedTextPipeline;
         private final boolean shaderTextPipeline;
@@ -2000,6 +2041,9 @@ public final class NeofontrenderConfig {
         private final int measureCacheMaxEntries;
         private final String compatRasterBackend;
         private final String debugOverlayEngine;
+        private final boolean optimizeDebugOverlay;
+        private final int debugOverlayRefreshHz;
+        private final String debugOverlayStyle;
         private final float compatRasterScale;
         private final int compatGutter;
         private final String compatFilter;
@@ -2060,6 +2104,7 @@ public final class NeofontrenderConfig {
             shadowOffsetX = 1.0F;
             shadowOffsetY = 1.0F;
             shadowBlurRadius = 0.5F;
+            shadowBlurBackend = "cpu";
             shadowColor = 0xFF000000;
             shadowColorMode = ShadowColorPolicy.COLORED;
             shadowColoredRatio = ShadowColorPolicy.DEFAULT_COLORED_RATIO;
@@ -2076,11 +2121,12 @@ public final class NeofontrenderConfig {
             sdfDistanceRange = 4;
             sdfEdgeSoftness = 1.0F;
             glyphAtlasEnabled = false;
+            gpuGlyphRasterization = false;
+            cosmicRgbaAtlas = false;
             segmentCache = true;
             segmentCacheMinRunLength = 8;
             segmentCacheMaxRunCodePoints = 24;
             segmentCacheMaxSegments = 96;
-            shadowBlurBackend = "cpu";
             renderingInterpolation = false;
             renderingMipmap = true;
             adaptiveRasterScale = true;
@@ -2097,7 +2143,6 @@ public final class NeofontrenderConfig {
             blurReductionThreshold = 10.0F;
             smoothShadowThreshold = 24.0F;
             enhancedTextPipeline = false;
-            gpuGlyphRasterization = false;
             shaderTextPipeline = false;
             glyphBatchingMode = "auto";
             glyphBatchBufferMode = "adaptive";
@@ -2136,6 +2181,9 @@ public final class NeofontrenderConfig {
             measureCacheMaxEntries = 4096;
             compatRasterBackend = "awt";
             debugOverlayEngine = "inherit";
+            optimizeDebugOverlay = false;
+            debugOverlayRefreshHz = 20;
+            debugOverlayStyle = "panel";
             compatRasterScale = 0.0F;
             compatGutter = 2;
             compatFilter = "linear";
@@ -2201,6 +2249,7 @@ public final class NeofontrenderConfig {
             modernShadow = config.getOrElse("shadow.modern", true);
             shadowOffsetX = getFloat(config, "shadow.offsetX", shadowLength);
             shadowOffsetY = getFloat(config, "shadow.offsetY", shadowLength);
+            shadowBlurBackend = "gpu".equalsIgnoreCase(config.getOrElse("shadow.blurBackend", "cpu")) ? "gpu" : "cpu";
             shadowBlurRadius = Math.max(0.0F, getFloat(config, "shadow.blurRadius", 0.5F));
             shadowColor = getInt(config, "shadow.color", 0xFF000000);
             shadowColorMode = normalizeShadowColorMode(config.getOrElse(
@@ -2223,7 +2272,8 @@ public final class NeofontrenderConfig {
             sdfEdgeSoftness = Math.clamp(
                 getFloat(config, "rendering.sdfEdgeSoftness", 1.0F), 0.5F, 2.0F);
             glyphAtlasEnabled = config.getOrElse("rendering.glyphAtlas", false);
-            shadowBlurBackend = "gpu".equalsIgnoreCase(config.getOrElse("shadow.blurBackend", "cpu")) ? "gpu" : "cpu";
+            cosmicRgbaAtlas = config.getOrElse("rendering.cosmicRgbaAtlas", false);
+            gpuGlyphRasterization = config.getOrElse("rendering.gpuGlyphRasterization", false);
             segmentCache = config.getOrElse("rendering.segmentCache", true);
             segmentCacheMinRunLength = Math.max(1, getInt(config, "rendering.segmentCacheMinRunLength", 8));
             segmentCacheMaxRunCodePoints = Math.max(1, getInt(config, "rendering.segmentCacheMaxRunCodePoints", 24));
@@ -2245,9 +2295,8 @@ public final class NeofontrenderConfig {
             smoothShadowThreshold = getFloat(config, "rendering.smoothShadowThreshold", 24.0F);
             enhancedTextPipeline = config.getOrElse("rendering.enhancedTextPipeline", false);
             shaderTextPipeline = config.getOrElse("rendering.shaderTextPipeline", false);
-            gpuGlyphRasterization = config.getOrElse("rendering.gpuGlyphRasterization", false);
             glyphBatchingMode = normalizeGlyphBatchingMode(
-                config.getOrElse("rendering.glyphBatching", "auto"));
+                    config.getOrElse("rendering.glyphBatching", "auto"));
             glyphBatchBufferMode = normalizeGlyphBatchBufferMode(
                 config.getOrElse("rendering.glyphBatchBuffer", "adaptive"));
             vanillaFormattingCompatibility = config.getOrElse("rendering.vanillaFormattingCompatibility", true);
@@ -2290,6 +2339,9 @@ public final class NeofontrenderConfig {
                 config.getOrElse("compat.rasterBackend", "awt"));
             debugOverlayEngine = normalizeDebugOverlayEngine(
                 config.getOrElse("debug.overlayEngine", "inherit"));
+            optimizeDebugOverlay = config.getOrElse("debug.optimizeOverlay", false);
+            debugOverlayRefreshHz = Math.clamp((int) config.getOrElse("debug.overlayRefreshHz", 20), 0, 60);
+            debugOverlayStyle = normalizeDebugOverlayStyle(config.getOrElse("debug.overlayStyle", "panel"));
             compatRasterScale = Math.clamp(
                 getFloat(config, "compat.rasterScale", 0.0F), 0.0F, 8.0F);
             compatGutter = Math.clamp(getInt(config, "compat.gutter", 2), 0, 8);

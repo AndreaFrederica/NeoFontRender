@@ -66,6 +66,7 @@ public class ClientProxy extends CommonProxy {
         MinecraftForge.EVENT_BUS.register(new NeofontrenderMainMenuBranding());
         MinecraftForge.EVENT_BUS.register(new NeofontrenderOptionsButtonHandler());
         ClientCommandHandler.instance.registerCommand(new NeofontrenderCommand());
+        FontPipelineBenchmark.registerStartup();
 
         // A one-shot startup benchmark makes it possible to capture render-thread timings in
         // CI/dev runs where keyboard automation is unavailable. It is opt-in and has no effect

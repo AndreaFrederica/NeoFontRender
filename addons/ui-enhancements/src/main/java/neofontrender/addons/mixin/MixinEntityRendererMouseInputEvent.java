@@ -8,6 +8,7 @@ import neofontrender.addons.api.input.InputAction;
 import neofontrender.addons.api.input.InputFrame;
 import neofontrender.addons.api.input.InputFlushReason;
 import neofontrender.addons.camera.CameraRuntime;
+import neofontrender.addons.controls.wheel.ActionWheelOverlay;
 import neofontrender.addons.input.VanillaInputBridge;
 import net.minecraftforge.common.MinecraftForge;
 import org.spongepowered.asm.mixin.Mixin;
@@ -50,6 +51,12 @@ public abstract class MixinEntityRendererMouseInputEvent {
         // The logical mouse mapping is still owned by the legacy event during this migration step.
         int rawDeltaX = mc.mouseHelper.deltaX;
         int rawDeltaY = mc.mouseHelper.deltaY;
+        if (ActionWheelOverlay.INSTANCE.isWheelOpen()) {
+            ActionWheelOverlay.INSTANCE.consumeMouseDelta(rawDeltaX, rawDeltaY);
+            mc.mouseHelper.deltaX = 0;
+            mc.mouseHelper.deltaY = 0;
+            return;
+        }
         VanillaInputBridge.capture(mc, rawDeltaX, rawDeltaY);
         InputFrame input = InputApi.beginFrame(partialTicks, mc.inGameHasFocus);
         CameraMouseInputEvent event = new CameraMouseInputEvent(

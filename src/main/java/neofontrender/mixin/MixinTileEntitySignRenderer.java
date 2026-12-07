@@ -12,6 +12,8 @@ import net.minecraft.tileentity.TileEntitySign;
 import net.minecraft.util.math.AxisAlignedBB;
 import neofontrender.core.config.NeofontrenderConfig;
 import neofontrender.core.font.support.FontRenderTuning;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -56,15 +58,15 @@ public abstract class MixinTileEntitySignRenderer {
         }
     }
 
-    @Redirect(
+    @WrapOperation(
             method = "render(Lnet/minecraft/tileentity/TileEntitySign;DDDFIF)V",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/model/ModelSign;renderSign()V")
     )
-    private void nfr$renderSignModelLod(ModelSign model) {
+    private void nfr$renderSignModelLod(ModelSign model, Operation<Void> original) {
         float lodDistance = NeofontrenderConfig.signModelLodDistance();
         if (!NeofontrenderConfig.signModelLod() || nfr$destroyStage >= 0
                 || nfr$distanceSq < lodDistance * lodDistance) {
-            model.renderSign();
+            original.call(model);
             return;
         }
         boolean standing = model.signStick.showModel;

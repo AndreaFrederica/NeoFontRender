@@ -27,6 +27,7 @@ import net.minecraft.util.text.TextFormatting;
 import net.minecraftforge.client.GuiIngameForge;
 import net.minecraftforge.event.entity.player.ItemTooltipEvent;
 import net.minecraftforge.fml.common.Loader;
+import neofontrender.addons.hud.AppleCoreCompat;
 import org.lwjgl.opengl.GL11;
 
 import java.lang.reflect.Field;
@@ -67,9 +68,15 @@ public final class QuarkTooltipVisuals {
 
     /** Quark's food handler contributes only transport whitespace, so modern mode owns it fully. */
     public static boolean replaceFoodTooltip(ItemTooltipEvent event) {
+        return captureFoodTooltip(event);
+    }
+
+    /** Captures food data for the shared renderer even when Quark is absent. */
+    public static boolean captureFoodTooltip(ItemTooltipEvent event) {
         if (!ownsModernTooltip() || event == null || event.getItemStack() == null
-                || event.getItemStack().isEmpty()
-                || !(event.getItemStack().getItem() instanceof ItemFood)) return false;
+                || event.getItemStack().isEmpty()) return false;
+        FoodValues values = FoodValues.resolve(event.getItemStack());
+        if (values == null) return false;
         capture(event.getItemStack()).food = true;
         return true;
     }
@@ -321,34 +328,53 @@ public final class QuarkTooltipVisuals {
     }
 
     private static final class FoodBlock implements TooltipVisualBlock {
+        private static final int MAX_REPEATED_ICONS = 10;
+        final float hunger;
+        final float saturation;
         final int pips;
         final int count;
         final int columns;
         final boolean poisonous;
+        final String multiplier;
+        final int multiplierWidth;
 
-        private FoodBlock(int pips, int count, int columns, boolean poisonous) {
+        private FoodBlock(float hunger, float saturation, int pips, int count, int columns, boolean poisonous,
+                          String multiplier, int multiplierWidth) {
+            this.hunger = hunger;
+            this.saturation = saturation;
             this.pips = pips;
             this.count = count;
             this.columns = columns;
             this.poisonous = poisonous;
+            this.multiplier = multiplier;
+            this.multiplierWidth = multiplierWidth;
         }
 
         static FoodBlock create(ItemStack stack, int maxWidth) {
-            if (!(stack.getItem() instanceof ItemFood)) return null;
-            ItemFood food = (ItemFood) stack.getItem();
-            int pips = food.getHealAmount(stack);
-            int count = Math.max(0, (pips + divisor() - 1) / divisor());
-            if (count == 0) return null;
+            FoodValues values = FoodValues.resolve(stack);
+            if (values == null) return null;
+            ItemFood food = stack.getItem() instanceof ItemFood ? (ItemFood) stack.getItem() : null;
+            int pips = Math.max(0, Math.round(values.hunger));
+            if (pips <= 0) return null;
+            int perIcon = divisor();
+            int count = 1 + (pips - 1) / perIcon;
+            if (count > MAX_REPEATED_ICONS) {
+                String multiplier = "x" + count;
+                int width = Minecraft.getMinecraft().fontRenderer.getStringWidth(multiplier);
+                return new FoodBlock(values.hunger, values.saturation, pips, 1, 1,
+                        food != null && isPoisonous(food), multiplier, width + 3);
+            }
             int columns = foodDimensionsFor(count, maxWidth)[0] / ICON_SIZE;
-            return new FoodBlock(pips, count, columns, isPoisonous(food));
+            return new FoodBlock(values.hunger, values.saturation, pips, count, columns,
+                    food != null && isPoisonous(food), "", 0);
         }
 
         @Override public int width() {
-            return Math.min(count, columns) * ICON_SIZE;
+            return Math.min(count, columns) * ICON_SIZE + multiplierWidth;
         }
 
         @Override public int height() {
-            return ((count + columns - 1) / columns) * ROW_HEIGHT;
+            return ((count + columns - 1) / columns) * ROW_HEIGHT + 20;
         }
 
         @Override public String debugLabel() {
@@ -373,15 +399,51 @@ public final class QuarkTooltipVisuals {
                     Gui.drawModalRectWithCustomSizedTexture(
                             iconX, iconY, backgroundU, 27, ICON_SIZE, ICON_SIZE, 256, 256);
                     int fillU = 52;
-                    if ((pips & 1) != 0 && index == 0) fillU += 9;
+                    if (multiplier.isEmpty() && (pips & 1) != 0 && index == 0) fillU += 9;
                     if (poisonous) fillU += 36;
                     Gui.drawModalRectWithCustomSizedTexture(
                             iconX, iconY, fillU, 27, ICON_SIZE, ICON_SIZE, 256, 256);
                 }
+                if (!multiplier.isEmpty()) {
+                    font.drawStringWithShadow(multiplier, x + ICON_SIZE + 2, y, 0xFFFFFFFF);
+                }
+                String hungerText = AddonI18n.tr("neofontrender_ui_enhancements.tooltip.food.hunger")
+                        + ": " + formatValue(hunger);
+                String saturationText = AddonI18n.tr("neofontrender_ui_enhancements.tooltip.food.saturation")
+                        + ": " + formatValue(saturation);
+                font.drawStringWithShadow(hungerText, x, y + height() - 20, 0xFFFFD580);
+                font.drawStringWithShadow(saturationText, x, y + height() - 10, 0xFFB8D8FF);
             } finally {
                 GlStateManager.popMatrix();
                 GL11.glPopAttrib();
             }
+        }
+
+        private static String formatValue(float value) {
+            return String.format(java.util.Locale.ROOT, "%.2f", value)
+                    .replaceAll("0+$", "").replaceAll("\\.$", "");
+        }
+    }
+
+    private static final class FoodValues {
+        final float hunger;
+        final float saturation;
+
+        private FoodValues(float hunger, float saturation) {
+            this.hunger = hunger;
+            this.saturation = saturation;
+        }
+
+        static FoodValues resolve(ItemStack stack) {
+            EntityPlayer player = Minecraft.getMinecraft().player;
+            AppleCoreCompat.FoodValue dynamic = AppleCoreCompat.foodValue(stack, player);
+            if (dynamic != null) {
+                return new FoodValues(dynamic.hunger, 2.0F * dynamic.hunger * dynamic.saturationModifier);
+            }
+            if (!(stack.getItem() instanceof ItemFood)) return null;
+            ItemFood food = (ItemFood) stack.getItem();
+            return new FoodValues(food.getHealAmount(stack),
+                    2.0F * food.getHealAmount(stack) * food.getSaturationModifier(stack));
         }
     }
 

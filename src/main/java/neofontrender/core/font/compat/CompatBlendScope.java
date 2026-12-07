@@ -30,6 +30,7 @@ public final class CompatBlendScope implements AutoCloseable {
 
     private final boolean blendEnabled = GL11.glIsEnabled(GL11.GL_BLEND);
     private final boolean alphaTestEnabled = GL11.glIsEnabled(GL11.GL_ALPHA_TEST);
+    private final boolean depthMaskEnabled = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
     private final int srcRgb = GL11.glGetInteger(GL14.GL_BLEND_SRC_RGB);
     private final int dstRgb = GL11.glGetInteger(GL14.GL_BLEND_DST_RGB);
     private final int srcAlpha = GL11.glGetInteger(GL14.GL_BLEND_SRC_ALPHA);
@@ -59,6 +60,8 @@ public final class CompatBlendScope implements AutoCloseable {
         GL11.glEnable(GL11.GL_TEXTURE_2D);
         GlStateManager.disableAlpha();
         GL11.glDisable(GL11.GL_ALPHA_TEST);
+        GlStateManager.depthMask(false);
+        GL11.glDepthMask(false);
         GlStateManager.enableBlend();
         GL11.glEnable(GL11.GL_BLEND);
         GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA,
@@ -94,6 +97,8 @@ public final class CompatBlendScope implements AutoCloseable {
             GlStateManager.disableBlend();
             GL11.glDisable(GL11.GL_BLEND);
         }
+        GlStateManager.depthMask(depthMaskEnabled);
+        GL11.glDepthMask(depthMaskEnabled);
         if (alphaTestEnabled) {
             GlStateManager.enableAlpha();
             GL11.glEnable(GL11.GL_ALPHA_TEST);

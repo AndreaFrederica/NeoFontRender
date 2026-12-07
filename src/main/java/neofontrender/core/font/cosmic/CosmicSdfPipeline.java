@@ -284,7 +284,7 @@ final class CosmicSdfPipeline {
             dstRgb = GL11.glGetInteger(GL14.GL_BLEND_DST_RGB);
             srcAlpha = GL11.glGetInteger(GL14.GL_BLEND_SRC_ALPHA);
             dstAlpha = GL11.glGetInteger(GL14.GL_BLEND_DST_ALPHA);
-            previousProgram = GL11.glGetInteger(0x8B8D);
+            previousProgram = OptionalGlProgramBinding.currentProgram();
         }
 
         boolean isNoop() {

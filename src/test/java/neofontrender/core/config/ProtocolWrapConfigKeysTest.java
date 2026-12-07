@@ -1,6 +1,6 @@
 package neofontrender.core.config;
 
-import com.electronwill.nightconfig.core.Config;
+import cc.sirrus.modernconfig.internal.nightconfig.core.Config;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

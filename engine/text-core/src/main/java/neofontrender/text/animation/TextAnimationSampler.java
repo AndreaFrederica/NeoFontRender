@@ -353,7 +353,7 @@ public final class TextAnimationSampler {
             this(0xFFFFFFFF);
         }
 
-        private Sample(int argb) {
+        public Sample(int argb) {
             this(argb, true);
         }
 
