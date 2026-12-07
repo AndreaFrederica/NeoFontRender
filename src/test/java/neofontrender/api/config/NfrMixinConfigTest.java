@@ -1,6 +1,8 @@
 package neofontrender.api.config;
 
-import com.electronwill.nightconfig.core.file.CommentedFileConfig;
+import cc.sirrus.modernconfig.api.ConfigFile;
+import cc.sirrus.modernconfig.api.MixinConfig;
+import cc.sirrus.modernconfig.api.ModernConfigApi;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -15,11 +17,12 @@ class NfrMixinConfigTest {
     @Test
     void createsDefaultsAndPersistsThemBeforeClose() throws Exception {
         Path path = directory.resolve("config/neofontrender-mixins.toml");
-        try (CommentedFileConfig config = NfrMixinConfig.load(path)) {
+        try (MixinConfig config = NfrMixinConfig.load(path)) {
             assertTrue(NfrMixinConfig.enabled(config, "example.MixinOne"));
             assertTrue(Files.size(path) > 0);
-            try (CommentedFileConfig saved = NfrMixinConfig.load(path)) {
-                assertEquals(Boolean.TRUE, saved.get("mixins.MixinOne"));
+            try (ConfigFile saved = ModernConfigApi.builder("test")
+                    .directory(path.getParent()).fileName(path.getFileName().toString()).open()) {
+                assertEquals(Boolean.TRUE, saved.getValue("mixins.MixinOne", null));
                 assertTrue(saved.getComment("mixins").contains("restart required"));
             }
         }
@@ -28,11 +31,12 @@ class NfrMixinConfigTest {
     @Test
     void fillsExistingEmptyFile() throws Exception {
         Path path = Files.createFile(directory.resolve("empty.toml"));
-        try (CommentedFileConfig config = NfrMixinConfig.load(path)) {
+        try (MixinConfig config = NfrMixinConfig.load(path)) {
             assertTrue(NfrMixinConfig.enabled(config, "example.MixinOne"));
         }
-        try (CommentedFileConfig config = NfrMixinConfig.load(path)) {
-            assertEquals(Boolean.TRUE, config.get("mixins.MixinOne"));
+        try (ConfigFile saved = ModernConfigApi.builder("test")
+                .directory(path.getParent()).fileName(path.getFileName().toString()).open()) {
+            assertEquals(Boolean.TRUE, saved.getValue("mixins.MixinOne", null));
         }
     }
 
@@ -42,20 +46,21 @@ class NfrMixinConfigTest {
         Files.writeString(path, "# My switches\n[mixins]\n# Keep disabled\n"
                 + "MixinOne = false\nMixinTwo = false\nUnknownMixin = false\n"
                 + "[mixins.example]\nMixinTwo = true\nMixinThree = false\n");
-        try (CommentedFileConfig config = NfrMixinConfig.load(path)) {
+        try (MixinConfig config = NfrMixinConfig.load(path)) {
             assertFalse(NfrMixinConfig.enabled(config, "example.MixinOne"));
             assertTrue(NfrMixinConfig.enabled(config, "example.MixinTwo"));
             assertFalse(NfrMixinConfig.enabled(config, "example.MixinThree"));
             assertTrue(NfrMixinConfig.enabled(config, "example.MixinNew"));
         }
-        try (CommentedFileConfig config = NfrMixinConfig.load(path)) {
-            assertEquals(Boolean.FALSE, config.get("mixins.MixinOne"));
-            assertEquals(Boolean.FALSE, config.get("mixins.MixinTwo"));
-            assertEquals(Boolean.TRUE, config.get("mixins.example.MixinTwo"));
-            assertEquals(Boolean.FALSE, config.get("mixins.UnknownMixin"));
-            assertTrue(config.getComment("mixins").contains("My switches"));
-            assertTrue(config.getComment("mixins.MixinOne").contains("Keep disabled"));
-            assertEquals(Boolean.TRUE, config.get("mixins.MixinNew"));
+        try (ConfigFile saved = ModernConfigApi.builder("test")
+                .directory(path.getParent()).fileName(path.getFileName().toString()).open()) {
+            assertEquals(Boolean.FALSE, saved.getValue("mixins.MixinOne", null));
+            assertEquals(Boolean.FALSE, saved.getValue("mixins.MixinTwo", null));
+            assertEquals(Boolean.TRUE, saved.getValue("mixins.example.MixinTwo", null));
+            assertEquals(Boolean.FALSE, saved.getValue("mixins.UnknownMixin", null));
+            assertTrue(saved.getComment("mixins").contains("My switches"));
+            assertTrue(saved.getComment("mixins.MixinOne").contains("Keep disabled"));
+            assertEquals(Boolean.TRUE, saved.getValue("mixins.MixinNew", null));
         }
     }
 
@@ -64,7 +69,7 @@ class NfrMixinConfigTest {
         Path path = directory.resolve("unchanged.toml");
         String original = "[mixins]\nMixinOne=false # custom formatting\n";
         Files.writeString(path, original);
-        try (CommentedFileConfig config = NfrMixinConfig.load(path)) {
+        try (MixinConfig config = NfrMixinConfig.load(path)) {
             assertFalse(NfrMixinConfig.enabled(config, "example.MixinOne"));
             assertFalse(NfrMixinConfig.enabled(config, "example.MixinOne"));
         }

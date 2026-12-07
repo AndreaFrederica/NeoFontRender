@@ -281,7 +281,6 @@ shadowJar {
     dependsOn ':engine:text-core:jar'
     configurations = [project.configurations.relocate]
     archiveClassifier = 'shadow'
-    relocate 'com.electronwill.nightconfig', 'neofontrender.internal.nightconfig'
     if (project.configurations.contain.size() > 0) {
         from { project.configurations.contain.collect { zipTree(it) } }
     }

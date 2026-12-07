@@ -139,8 +139,8 @@ tasks.register('verifyPackageVariants') {
                 if (entries.any { it.startsWith('com/electronwill/nightconfig/') }) {
                     throw new GradleException("${archive.name} exposes the upstream NightConfig package")
                 }
-                if (!entries.any { it.startsWith('neofontrender/internal/nightconfig/') }) {
-                    throw new GradleException("${archive.name} is missing relocated NightConfig classes")
+                if (entries.any { it.startsWith('neofontrender/internal/nightconfig/') }) {
+                    throw new GradleException("${archive.name} still bundles a duplicate NightConfig copy (provided by ModularUI ModernConfig)")
                 }
                 if (entries.any { it ==~ /(?i)(core|toml)-[0-9].*\.jar/ }) {
                     throw new GradleException("${archive.name} contains a nested NightConfig JAR")
