@@ -172,6 +172,7 @@ public class AwtTtfGlyphProvider implements GlyphProvider {
                         IResource resource = manager.getResource(location);
                         try (InputStream stream = resource.getInputStream()) {
                             baseFont = Font.createFont(Font.TRUETYPE_FONT, stream);
+                            baseFont = baseFont.deriveFont(style, 1.0F);
                         } catch (java.awt.FontFormatException e) {
                             throw new IOException("Failed to load TTF font from " + fontName, e);
                         }
@@ -199,7 +200,10 @@ public class AwtTtfGlyphProvider implements GlyphProvider {
         Map<TextAttribute, Object> attributes = new HashMap<>();
         attributes.put(TextAttribute.KERNING, TextAttribute.KERNING_ON);
         if (variableWeight > 0) {
-            attributes.put(TextAttribute.WEIGHT, Math.max(0.1F, Math.min(2.5F, variableWeight / 400.0F)));
+            int effectiveWeight = (style & Font.BOLD) != 0
+                    ? Math.min(1000, Math.max(700, variableWeight + 300))
+                    : variableWeight;
+            attributes.put(TextAttribute.WEIGHT, Math.max(0.1F, Math.min(2.5F, effectiveWeight / 400.0F)));
         }
         Font derived = baseFont.deriveFont(derivedSize).deriveFont(attributes);
         return new AwtTtfGlyphProvider(derived, size, oversample, shiftX, shiftY, baselineShift,

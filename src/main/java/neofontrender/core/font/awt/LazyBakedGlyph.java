@@ -49,6 +49,54 @@ public class LazyBakedGlyph extends BakedGlyph {
     }
 
     @Override
+    public float getU0() {
+        ensureBaked();
+        return delegate != null ? delegate.getU0() : 0.0F;
+    }
+
+    @Override
+    public float getU1() {
+        ensureBaked();
+        return delegate != null ? delegate.getU1() : 0.0F;
+    }
+
+    @Override
+    public float getV0() {
+        ensureBaked();
+        return delegate != null ? delegate.getV0() : 0.0F;
+    }
+
+    @Override
+    public float getV1() {
+        ensureBaked();
+        return delegate != null ? delegate.getV1() : 0.0F;
+    }
+
+    @Override
+    public float getLeft() {
+        ensureBaked();
+        return delegate != null ? delegate.getLeft() : 0.0F;
+    }
+
+    @Override
+    public float getRight() {
+        ensureBaked();
+        return delegate != null ? delegate.getRight() : 0.0F;
+    }
+
+    @Override
+    public float getUp() {
+        ensureBaked();
+        return delegate != null ? delegate.getUp() : 0.0F;
+    }
+
+    @Override
+    public float getDown() {
+        ensureBaked();
+        return delegate != null ? delegate.getDown() : 0.0F;
+    }
+
+    @Override
     public void render(boolean italic, float x, float y,
                        float red, float green, float blue, float alpha) {
         ensureBaked();

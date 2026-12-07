@@ -26,10 +26,36 @@ import java.util.function.Supplier;
 /** Owns the two F3 text columns inside the Forge HUD pass. */
 public final class DebugOverlayText {
     private static final int TEXT_COLOR = 0xE0E0E0;
-    private static final int BACKGROUND_COLOR = 0xC018212B;
-    private static final int SCREEN_MARGIN = 3;
-    private static final int PADDING = 4;
-    private static final int ROW_SPACING = 1;
+    private static final int PANEL_BACKGROUND_COLOR = 0xC018212B;
+    private static final int VANILLA_BACKGROUND_COLOR = 0x90505050;
+    private static final int CARD_BACKGROUND_COLOR = 0xB8141C26;
+    private static final int CARD_BORDER_COLOR = 0x557FA4C8;
+
+    private enum Style {
+        PANEL(3, 4, 1, false),
+        VANILLA(2, 0, 0, false),
+        CARDS(3, 4, 1, false),
+        MINIMAL(3, 2, 1, true);
+
+        final int margin;
+        final int padding;
+        final int rowSpacing;
+        final boolean shadow;
+
+        Style(int margin, int padding, int rowSpacing, boolean shadow) {
+            this.margin = margin;
+            this.padding = padding;
+            this.rowSpacing = rowSpacing;
+            this.shadow = shadow;
+        }
+
+        static Style fromConfig(String value) {
+            if ("vanilla".equalsIgnoreCase(value)) return VANILLA;
+            if ("cards".equalsIgnoreCase(value)) return CARDS;
+            if ("minimal".equalsIgnoreCase(value)) return MINIMAL;
+            return PANEL;
+        }
+    }
 
     private List<String> left = List.of();
     private List<String> right = List.of();
@@ -83,13 +109,14 @@ public final class DebugOverlayText {
             previousWidths.clear();
             metricsContext = context;
         }
+        Style style = Style.fromConfig(NeofontrenderConfig.debugOverlayStyle());
         FontEngineScope.callForOverlay(true, mode, () -> {
             CompatFontEngine compat = mode == FontEngineScope.Mode.VANILLA ? context.compat() : null;
-            int rowHeight = font.FONT_HEIGHT + ROW_SPACING;
-            int visibleRows = Math.max(0, (height - 2 * (SCREEN_MARGIN + PADDING)) / rowHeight);
+            int rowHeight = font.FONT_HEIGHT + style.rowSpacing;
+            int visibleRows = Math.max(0, (height - 2 * (style.margin + style.padding)) / rowHeight);
             measureColumn(font, finalLeft, compat, leftColumn, visibleRows);
             measureColumn(font, finalRight, compat, rightColumn, visibleRows);
-            drawColumns(font, width, rowHeight, finalLeft, finalRight);
+            drawColumns(font, width, rowHeight, style, finalLeft, finalRight);
             return 0;
         });
         Map<String, Integer> swap = previousWidths;
@@ -98,18 +125,19 @@ public final class DebugOverlayText {
         currentWidths.clear();
     }
 
-    private void drawColumns(FontRenderer font, int width, int rowHeight, List<String> finalLeft, List<String> finalRight) {
-        int rightEdge = width - SCREEN_MARGIN;
-        leftColumn.drawBackground(SCREEN_MARGIN, rowHeight, false);
-        rightColumn.drawBackground(rightEdge, rowHeight, true);
-        AwtModernTextRenderer.OverlayBatch batch = prepareAwtRows(font);
+    private void drawColumns(FontRenderer font, int width, int rowHeight, Style style,
+                             List<String> finalLeft, List<String> finalRight) {
+        int rightEdge = width - style.margin;
+        leftColumn.drawBackground(finalLeft, style.margin, rowHeight, font.FONT_HEIGHT, false, style);
+        rightColumn.drawBackground(finalRight, rightEdge, rowHeight, font.FONT_HEIGHT, true, style);
+        AwtModernTextRenderer.OverlayBatch batch = style.shadow ? null : prepareAwtRows(font);
         boolean cosmic = FontEngineScope.current() == FontEngineScope.Mode.COSMIC
                 || !FontEngineScope.isActive() && FontManager.INSTANCE.isCosmicActive();
-        try (var cosmicBatch = NeofontrenderConfig.cosmicRgbaAtlas() && cosmic
+        try (var cosmicBatch = !style.shadow && NeofontrenderConfig.cosmicRgbaAtlas() && cosmic
                 && font.getClass() == FontRenderer.class && hasBuiltInPipeline()
                 ? CosmicTextRenderer.openRgbaOverlay() : null) {
-            leftColumn.drawLines(font, finalLeft, SCREEN_MARGIN, rowHeight, false, batch);
-            rightColumn.drawLines(font, finalRight, rightEdge, rowHeight, true, batch);
+            leftColumn.drawLines(font, finalLeft, style.margin, rowHeight, false, style, batch);
+            rightColumn.drawLines(font, finalRight, rightEdge, rowHeight, true, style, batch);
         } finally {
             if (batch != null) batch.flush();
         }
@@ -192,32 +220,91 @@ public final class DebugOverlayText {
         private int widest;
         private int rows;
 
-        private int panelWidth() {
-            return rows == 0 ? 0 : widest + 2 * PADDING;
+        private void drawBackground(List<String> lines, int edge, int rowHeight, int fontHeight,
+                                    boolean rightAligned, Style style) {
+            if (rows == 0 || style == Style.MINIMAL) return;
+            if (style == Style.PANEL) {
+                int width = widest + 2 * style.padding;
+                int x = rightAligned ? edge - width : edge;
+                Gui.drawRect(x, style.margin, x + width, style.margin + rows * rowHeight + 2 * style.padding,
+                        PANEL_BACKGROUND_COLOR);
+                return;
+            }
+            if (style == Style.VANILLA) {
+                int row = 0;
+                for (String line : lines) {
+                    if (row == rows) break;
+                    if (line == null) continue;
+                    int lineWidth = widths[row];
+                    if (!line.isEmpty() && lineWidth > 0) {
+                        int x = rightAligned ? edge - lineWidth : edge;
+                        int y = style.margin + row * rowHeight;
+                        Gui.drawRect(x - 1, y - 1, x + lineWidth + 1, y + fontHeight - 1,
+                                VANILLA_BACKGROUND_COLOR);
+                    }
+                    row++;
+                }
+                return;
+            }
+            // CARDS: split non-empty runs into distinct framed cards.
+            int row = 0;
+            int groupStart = -1;
+            int groupWidest = 0;
+            for (String line : lines) {
+                if (row == rows) break;
+                if (line == null) continue;
+                if (line.isEmpty()) {
+                    if (groupStart >= 0) {
+                        drawCard(edge, rowHeight, rightAligned, style, groupStart, row, groupWidest);
+                        groupStart = -1;
+                        groupWidest = 0;
+                    }
+                } else {
+                    if (groupStart < 0) groupStart = row;
+                    groupWidest = Math.max(groupWidest, widths[row]);
+                }
+                row++;
+            }
+            if (groupStart >= 0) {
+                drawCard(edge, rowHeight, rightAligned, style, groupStart, row, groupWidest);
+            }
         }
 
-        private void drawBackground(int edge, int rowHeight, boolean rightAligned) {
-            if (rows == 0) return;
-            int width = panelWidth();
-            int x = rightAligned ? edge - width : edge;
-            Gui.drawRect(x, SCREEN_MARGIN, x + width, SCREEN_MARGIN + rows * rowHeight + 2 * PADDING,
-                    BACKGROUND_COLOR);
+        private void drawCard(int edge, int rowHeight, boolean rightAligned, Style style,
+                              int startRow, int endRow, int groupWidest) {
+            int pad = style.padding;
+            int width = groupWidest + 2 * pad;
+            int x0 = rightAligned ? edge - width : edge;
+            int y0 = style.margin + pad + startRow * rowHeight - 2;
+            int x1 = x0 + width;
+            int y1 = style.margin + pad + endRow * rowHeight + 2;
+            Gui.drawRect(x0, y0, x1, y1, CARD_BACKGROUND_COLOR);
+            Gui.drawRect(x0, y0, x1, y0 + 1, CARD_BORDER_COLOR);
+            Gui.drawRect(x0, y1 - 1, x1, y1, CARD_BORDER_COLOR);
+            Gui.drawRect(x0, y0 + 1, x0 + 1, y1 - 1, CARD_BORDER_COLOR);
+            Gui.drawRect(x1 - 1, y0 + 1, x1, y1 - 1, CARD_BORDER_COLOR);
         }
 
         private void drawLines(FontRenderer font, List<String> lines, int edge, int rowHeight, boolean rightAligned,
-                               AwtModernTextRenderer.OverlayBatch batch) {
+                               Style style, AwtModernTextRenderer.OverlayBatch batch) {
             int row = 0;
             for (String line : lines) {
                 if (row == rows) break;
                 if (line == null) continue;
-                int x = rightAligned ? edge - PADDING - widths[row] : edge + PADDING;
-                int y = SCREEN_MARGIN + PADDING + row * rowHeight;
-                if (batch != null && batch.appendPlain(line, x, y)) {
-                    row++;
-                    continue;
+                if (!line.isEmpty()) {
+                    int x = rightAligned ? edge - style.padding - widths[row] : edge + style.padding;
+                    int y = style.margin + style.padding + row * rowHeight;
+                    if (!style.shadow && batch != null && batch.appendPlain(line, x, y)) {
+                        row++;
+                        continue;
+                    }
+                    if (batch != null) batch.flush();
+                    if (style.shadow) {
+                        font.drawStringWithShadow(line, x, y, TEXT_COLOR);
+                    } else {
+                        font.drawString(line, x, y, TEXT_COLOR);
+                    }
                 }
-                if (batch != null) batch.flush();
-                font.drawString(line, x, y, TEXT_COLOR);
                 row++;
             }
         }

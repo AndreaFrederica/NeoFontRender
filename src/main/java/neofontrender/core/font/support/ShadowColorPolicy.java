@@ -1,5 +1,7 @@
 package neofontrender.core.font.support;
 
+import neofontrender.api.color.TextColorPaletteRegistry;
+
 /** Shared color selection for legacy two-pass and modern composed text shadows. */
 public final class ShadowColorPolicy {
     public static final String VANILLA = "vanilla";
@@ -8,6 +10,7 @@ public final class ShadowColorPolicy {
     public static final String COLORED_FUNCTION_SRGB = "srgb";
     public static final String COLORED_FUNCTION_LINEAR_LIGHT = "linear_light";
     public static final float DEFAULT_COLORED_RATIO = 0.25F;
+    private static final int[] VANILLA_PALETTE = TextColorPaletteRegistry.vanillaColorCodes();
 
     private ShadowColorPolicy() {}
 
@@ -52,9 +55,23 @@ public final class ShadowColorPolicy {
                                   ShadowColorRemapRules rules, int[] palette,
                                   float ratio, String function) {
         String normalized = normalizeMode(mode);
-        int color = SOLID.equals(normalized) ? configuredArgb
-                : darken(foregroundArgb, ratio, function);
-        return remap(foregroundArgb, color, rules, palette);
+        int[] colors = palette == null || palette.length < 32 ? VANILLA_PALETTE : palette;
+        int color = switch (normalized) {
+            case SOLID -> configuredArgb;
+            case COLORED -> darken(foregroundArgb, ratio, function);
+            default -> vanillaShadow(foregroundArgb, colors);
+        };
+        return remap(foregroundArgb, color, rules, colors);
+    }
+
+    private static int vanillaShadow(int foregroundArgb, int[] palette) {
+        int rgb = foregroundArgb & 0xFFFFFF;
+        for (int index = 0; index < 16; index++) {
+            if (palette[index] == rgb) {
+                return (foregroundArgb & 0xFF000000) | palette[index + 16];
+            }
+        }
+        return darken(foregroundArgb);
     }
 
     /** Resolves a formatted palette run's foreground or shadow color. */
@@ -68,7 +85,7 @@ public final class ShadowColorPolicy {
                                    int configuredArgb, ShadowColorRemapRules rules, int[] palette,
                                    float ratio, String function) {
         int[] colors = palette == null || palette.length < 32
-                ? neofontrender.api.color.TextColorPaletteRegistry.vanillaColorCodes() : palette;
+                ? VANILLA_PALETTE : palette;
         int foreground = (alpha & 0xFF000000) | (colors[foregroundIndex & 15] & 0xFFFFFF);
         if (!shadow) return foreground;
         String normalized = normalizeMode(mode);

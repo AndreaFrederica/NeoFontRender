@@ -20,6 +20,17 @@ final class ShadowColorPolicyTest {
     }
 
     @Test
+    void vanillaUsesShadowPaletteEvenWhenColoredRatioIsDifferent() {
+        assertEquals(0xFF3F3F3F, ShadowColorPolicy.modernColor(
+                0xFFFFFFFF, 0, ShadowColorPolicy.VANILLA, null, null, 1.0F,
+                ShadowColorPolicy.COLORED_FUNCTION_LINEAR_LIGHT));
+        assertEquals(0xFF2A2A00, ShadowColorPolicy.modernColor(
+                0xFFFFAA00, 0, ShadowColorPolicy.VANILLA, null, null));
+        assertEquals(0xFF3F3F3F, ShadowColorPolicy.modernColor(
+                0xFFFFFFFF, 0, ShadowColorPolicy.COLORED, null, null));
+    }
+
+    @Test
     void coloredPaletteShadowUsesForegroundEntry() {
         assertEquals(5, ShadowColorPolicy.paletteIndex(5, true, ShadowColorPolicy.COLORED));
         assertEquals(21, ShadowColorPolicy.paletteIndex(5, true, ShadowColorPolicy.VANILLA));

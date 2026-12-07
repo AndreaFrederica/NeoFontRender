@@ -190,8 +190,14 @@ final class CosmicMonospaceComposer {
     }
 
     private static boolean isSafeSingleCodePoint(int cp) {
+        int type = Character.getType(cp);
+        if (Character.isISOControl(cp) || type == Character.FORMAT || type == Character.NON_SPACING_MARK
+                || type == Character.COMBINING_SPACING_MARK || type == Character.ENCLOSING_MARK) return false;
+        byte direction = Character.getDirectionality(cp);
+        if (direction == Character.DIRECTIONALITY_RIGHT_TO_LEFT
+                || direction == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC
+                || direction == Character.DIRECTIONALITY_ARABIC_NUMBER) return false;
         if (isCjk(cp)) return true;
-        if (Character.isISOControl(cp) || Character.getType(cp) == Character.FORMAT) return false;
         if ((cp >= 0x300 && cp <= 0x36F) || (cp >= 0x1AB0 && cp <= 0x1AFF)
                 || (cp >= 0x1DC0 && cp <= 0x1DFF) || (cp >= 0x20D0 && cp <= 0x20FF)
                 || (cp >= 0xFE00 && cp <= 0xFE0F) || (cp >= 0xE0100 && cp <= 0xE01EF)

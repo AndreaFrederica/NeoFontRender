@@ -52,7 +52,7 @@ public final class InlineRasterTextRenderResult implements TextRenderResult {
             drawPlaceholder(x, y, alpha);
             return;
         }
-        ResourceLocation texture = texture(raster);
+        ResourceLocation texture = textureForRaster(raster);
         Minecraft.getMinecraft().getTextureManager().bindTexture(texture);
         GlStateManager.enableTexture2D();
         GlStateManager.enableBlend();
@@ -92,7 +92,8 @@ public final class InlineRasterTextRenderResult implements TextRenderResult {
         GlStateManager.enableTexture2D();
     }
 
-    private static synchronized ResourceLocation texture(InlineRaster raster) {
+    /** Shares the bounded texture cache with composed text rasters. */
+    public static synchronized ResourceLocation textureForRaster(InlineRaster raster) {
         IdentityKey lookup = new IdentityKey(raster);
         TextureEntry cached = TEXTURES.get(lookup);
         if (cached != null) return cached.location;
