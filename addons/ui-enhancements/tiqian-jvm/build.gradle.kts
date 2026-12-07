@@ -43,7 +43,9 @@ val generateTiqianKotlin = tasks.register<Exec>("generateTiqianKotlin") {
         commandLine("python", rootProject.file("tools/tiqian/generate-windows.py").absolutePath,
             tiqianRoot.asFile.absolutePath)
     } else {
-        commandLine("nix", "develop", "-c", "boring", "gen", "kotlin-f32", "--project", "boring.json")
+        commandLine("nix", "develop", "--impure", "--file",
+            rootProject.file("tools/tiqian/kotlin-shell.nix").absolutePath,
+            "-c", "boring", "gen", "kotlin-f32", "--project", "boring.json")
     }
     doFirst {
         check(tiqianRoot.file("engine-haxe/src/org/tiqian/layout/ParagraphLayoutEngine.hx").asFile.isFile) {

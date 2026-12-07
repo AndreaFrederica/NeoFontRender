@@ -25,8 +25,11 @@ tries to create an invalid `F:` directory below the bundle output. The bootstrap
 normalizes the two path inputs in its ignored compiler copy. This guarded patch
 changes path handling only; the Tiqian source stays unchanged.
 
-On Linux and macOS, the default command is `nix develop -c boring gen kotlin-f32
---project boring.json` inside the submodule. A prepared driver can be supplied
+On Linux and macOS, generation uses `tools/tiqian/kotlin-shell.nix`. This shell
+uses Tiqian's locked Nix inputs and upstream compiler setup hook, with only the
+tools needed for Kotlin generation. From the submodule directory, run
+`nix develop --impure --file ../../../../tools/tiqian/kotlin-shell.nix -c boring gen
+kotlin-f32 --project boring.json`. A prepared driver can be supplied
 with `-Ptiqian_boring_executable=<path>`. That driver must use the compiler view
 under `.haxelib/boring/git` with `.boring-flake-revision` matching `flake.lock`.
 
