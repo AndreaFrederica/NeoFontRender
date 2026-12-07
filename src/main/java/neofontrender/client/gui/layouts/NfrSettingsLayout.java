@@ -9,10 +9,10 @@ import neofontrender.client.gui.component.business.NfrSettingsFooter;
 
 import java.util.function.IntSupplier;
 
-/** Application-shell layout shared by every settings route: title, tabs, view slot, and footer. */
+/** Application-shell layout shared by every settings route: title, search, layer switch, tabs, view slot, and footer. */
 public final class NfrSettingsLayout extends ParentWidget<NfrSettingsLayout> implements ILayoutWidget {
     private static final int PAD = 12, GAP = 12;
-    private final IWidget title, view;
+    private final IWidget title, searchField, layerSwitch, view;
     private final NfrScrollablePane tabs;
     private final NfrSettingsFooter footer;
     private final IntSupplier tabsHeight;
@@ -20,15 +20,45 @@ public final class NfrSettingsLayout extends ParentWidget<NfrSettingsLayout> imp
 
     public NfrSettingsLayout(IWidget title, NfrScrollablePane tabs, IWidget view, NfrSettingsFooter footer,
                              IntSupplier tabsHeight, int initialTabsScroll) {
-        this.title = title; this.tabs = tabs; this.view = view; this.footer = footer;
-        this.tabsHeight = tabsHeight; this.initialTabsScroll = initialTabsScroll;
-        child(title); child(tabs.widget()); child(view); child(footer);
+        this(title, null, null, tabs, view, footer, tabsHeight, initialTabsScroll);
+    }
+
+    public NfrSettingsLayout(IWidget title, IWidget searchField, IWidget layerSwitch,
+                             NfrScrollablePane tabs, IWidget view, NfrSettingsFooter footer,
+                             IntSupplier tabsHeight, int initialTabsScroll) {
+        this.title = title;
+        this.searchField = searchField;
+        this.layerSwitch = layerSwitch;
+        this.tabs = tabs;
+        this.view = view;
+        this.footer = footer;
+        this.tabsHeight = tabsHeight;
+        this.initialTabsScroll = initialTabsScroll;
+        child(title);
+        if (searchField != null) child(searchField);
+        if (layerSwitch != null) child(layerSwitch);
+        child(tabs.widget());
+        child(view);
+        child(footer);
     }
 
     @Override public boolean layoutWidgets() {
         int width=getArea().w(), height=getArea().h(), contentTop=PAD+28, footerHeight=footer.preferredHeight();
         int contentHeight=Math.max(0,height-contentTop-PAD-footerHeight-GAP);
-        NfrLayout.place(title,PAD,PAD,Math.max(0,width-PAD*2),16);
+        int rightCursor = width - PAD;
+        if (layerSwitch != null) {
+            int pillW = Math.min(138, Math.max(96, width / 5));
+            rightCursor -= pillW;
+            NfrLayout.place(layerSwitch, rightCursor, PAD - 1, pillW, 18);
+            rightCursor -= 6;
+        }
+        if (searchField != null) {
+            int searchW = Math.min(140, Math.max(80, width / 5));
+            rightCursor -= searchW;
+            NfrLayout.place(searchField, rightCursor, PAD - 1, searchW, 18);
+            rightCursor -= 8;
+        }
+        NfrLayout.place(title, PAD, PAD, Math.max(40, rightCursor - PAD), 16);
         int tabsWidth=clamp(width/8,104,150), viewX=PAD+tabsWidth+GAP;
         tabs.layout(PAD,contentTop,tabsWidth,contentHeight,tabsWidth,tabsHeight.getAsInt());
         tabs.restoreScrollOnce(initialTabsScroll);

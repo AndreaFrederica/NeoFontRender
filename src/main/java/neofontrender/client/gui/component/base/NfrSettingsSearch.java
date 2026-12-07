@@ -27,6 +27,23 @@ public final class NfrSettingsSearch {
         return widget;
     }
 
+    public static boolean isRegistered(IWidget widget) {
+        return widget != null && METADATA.containsKey(widget);
+    }
+
+    public static void appendKeywords(IWidget widget, String... extra) {
+        if (widget == null || extra == null || extra.length == 0) return;
+        Supplier<String> existing = METADATA.get(widget);
+        if (existing == null) return;
+        METADATA.put(widget, () -> {
+            StringBuilder text = new StringBuilder(String.valueOf(existing.get()));
+            for (String keyword : extra) {
+                if (keyword != null && !keyword.isEmpty()) text.append(' ').append(keyword);
+            }
+            return text.toString();
+        });
+    }
+
     public static boolean matches(IWidget widget) {
         String needle = query.trim().toLowerCase(java.util.Locale.ROOT);
         if (needle.isEmpty()) return true;

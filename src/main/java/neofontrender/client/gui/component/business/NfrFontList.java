@@ -1,17 +1,28 @@
 package neofontrender.client.gui.component.business;
 
 import com.cleanroommc.modularui.api.GuiAxis;
-import com.cleanroommc.modularui.api.drawable.IKey;
 import com.cleanroommc.modularui.api.widget.IWidget;
-import com.cleanroommc.modularui.utils.Alignment;
+import com.cleanroommc.modularui.screen.viewport.ModularGuiContext;
+import com.cleanroommc.modularui.theme.WidgetThemeEntry;
+import com.cleanroommc.modularui.utils.Platform;
+import com.cleanroommc.modularui.widget.Widget;
 import com.cleanroommc.modularui.widgets.ButtonWidget;
 import com.cleanroommc.modularui.widgets.ListWidget;
-import com.cleanroommc.modularui.widgets.TextWidget;
 import neofontrender.client.gui.component.base.NfrLayout;
 import neofontrender.client.gui.font.FontEntry;
+import neofontrender.client.gui.font.FontListPreviewCache;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.FontRenderer;
+import net.minecraft.client.gui.Gui;
+import net.minecraft.client.renderer.BufferBuilder;
+import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.client.renderer.Tessellator;
+import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
+import org.lwjgl.opengl.GL11;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -56,12 +67,7 @@ public final class NfrFontList extends ListWidget<IWidget, NfrFontList> {
 
     private ButtonWidget<?> fontButton(FontEntry font) {
         ButtonWidget<?> button = new ButtonWidget<>();
-        TextWidget label = new TextWidget(IKey.dynamic(
-                () -> (selected.test(font) ? "> " : "") + font.displayName));
-        label.alignment(Alignment.CenterLeft);
-        label.color(0xFFFFFF);
-        label.paddingLeft(6);
-        button.child(label);
+        button.child(new FontEntryLabel(font, () -> selected.test(font)));
         button.onMousePressed(mouseButton -> {
             select.accept(font);
             afterSelect.run();
@@ -69,6 +75,77 @@ public final class NfrFontList extends ListWidget<IWidget, NfrFontList> {
         });
         button.height(16);
         return button;
+    }
+
+    private static final class FontEntryLabel extends Widget<FontEntryLabel> {
+        private static final int SELECTED_BAR_COLOR = 0xFF00C2D1;
+        private static final int SELECTED_TEXT_COLOR = 0xFF7BE8F2;
+        private static final int NORMAL_TEXT_COLOR = 0xFFFFFFFF;
+        private static final int PADDING_LEFT = 6;
+        private static final int PADDING_RIGHT = 4;
+
+        private final FontEntry font;
+        private final BooleanSupplier isSelected;
+
+        private FontEntryLabel(FontEntry font, BooleanSupplier isSelected) {
+            this.font = font;
+            this.isSelected = isSelected;
+        }
+
+        @Override
+        public void draw(ModularGuiContext context, WidgetThemeEntry<?> widgetTheme) {
+            int w = getArea().w();
+            int h = getArea().h();
+            if (w <= PADDING_LEFT + PADDING_RIGHT || h <= 2) return;
+
+            boolean sel = isSelected.getAsBoolean();
+            int textLeft = PADDING_LEFT;
+            if (sel) {
+                Gui.drawRect(1, 2, 3, h - 2, SELECTED_BAR_COLOR);
+                textLeft += 2;
+            }
+            int availW = Math.max(1, w - textLeft - PADDING_RIGHT);
+
+            FontListPreviewCache.TextureEntry preview = FontListPreviewCache.INSTANCE.getOrRequest(font, h);
+            if (preview != null) {
+                float drawW = Math.min(availW, preview.widthGui);
+                float maxU = preview.widthGui > 0.0F ? Math.min(1.0F, drawW / preview.widthGui) : 1.0F;
+                float drawY = (h - preview.heightGui) * 0.5F;
+                float r = sel ? 0.48F : 1.0F;
+                float g = sel ? 0.91F : 1.0F;
+                float b = sel ? 0.95F : 1.0F;
+
+                GlStateManager.enableTexture2D();
+                GlStateManager.enableBlend();
+                GlStateManager.disableAlpha();
+                GlStateManager.tryBlendFuncSeparate(
+                        GlStateManager.SourceFactor.SRC_ALPHA,
+                        GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
+                        GlStateManager.SourceFactor.ONE,
+                        GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
+                Minecraft.getMinecraft().getTextureManager().bindTexture(preview.location);
+
+                Tessellator tessellator = Tessellator.getInstance();
+                BufferBuilder buffer = tessellator.getBuffer();
+                buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_COLOR);
+                buffer.pos(textLeft, drawY, 0.0D).tex(0.0D, 0.0D).color(r, g, b, 1.0F).endVertex();
+                buffer.pos(textLeft, drawY + preview.heightGui, 0.0D).tex(0.0D, 1.0D).color(r, g, b, 1.0F).endVertex();
+                buffer.pos(textLeft + drawW, drawY + preview.heightGui, 0.0D).tex(maxU, 1.0D).color(r, g, b, 1.0F).endVertex();
+                buffer.pos(textLeft + drawW, drawY, 0.0D).tex(maxU, 0.0D).color(r, g, b, 1.0F).endVertex();
+                tessellator.draw();
+
+                GlStateManager.enableAlpha();
+                GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
+                return;
+            }
+
+            Platform.setupDrawFont();
+            FontRenderer renderer = Minecraft.getMinecraft().fontRenderer;
+            String label = (sel ? "> " : "") + font.displayName;
+            String visible = renderer.trimStringToWidth(label, availW);
+            int textY = Math.max(0, (h - renderer.FONT_HEIGHT) / 2);
+            renderer.drawString(visible, textLeft, textY, sel ? SELECTED_TEXT_COLOR : NORMAL_TEXT_COLOR);
+        }
     }
 
     @Override

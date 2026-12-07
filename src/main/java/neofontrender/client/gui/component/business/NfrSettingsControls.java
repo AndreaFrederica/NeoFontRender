@@ -205,6 +205,25 @@ public final class NfrSettingsControls {
                 .size(260, 24), "neofontrender.tooltip.overlay_refresh");
     }
 
+    public IWidget debugOverlayStyle() {
+        List<String> styles = Arrays.asList("panel", "vanilla", "cards", "minimal");
+        return tooltip(dropdown("overlay_style", "neofontrender.gui.option.overlay_style",
+                () -> NeofontrenderConfig.normalizeDebugOverlayStyle(draft.debugOverlayStyle), value -> {
+                    draft.debugOverlayStyle = value;
+                    NeofontrenderConfig.setDebugOverlayStyle(value);
+                }, styles, NfrSettingsControls::overlayStyleName).size(260, 24),
+                "neofontrender.tooltip.overlay_style");
+    }
+
+    public static String overlayStyleName(String value) {
+        switch (NeofontrenderConfig.normalizeDebugOverlayStyle(value)) {
+            case "vanilla": return tr("neofontrender.gui.overlay_style.vanilla");
+            case "cards": return tr("neofontrender.gui.overlay_style.cards");
+            case "minimal": return tr("neofontrender.gui.overlay_style.minimal");
+            default: return tr("neofontrender.gui.overlay_style.panel");
+        }
+    }
+
     public static String overlayEngineName(String value) {
         switch (normalizeOverlayEngine(value)) {
             case "vanilla": return tr("neofontrender.gui.overlay_engine.vanilla");
@@ -247,6 +266,13 @@ public final class NfrSettingsControls {
                 "neofontrender.tooltip.shadow_mode");
     }
 
+    public IWidget shadowBlurBackend() {
+        return tooltip(dropdown("shadow_blur_backend", "neofontrender.gui.option.shadow_blur_backend",
+                () -> draft.shadowBlurBackend, value -> draft.shadowBlurBackend = value,
+                Arrays.asList("cpu", "gpu"), value -> value.toUpperCase(Locale.ROOT)).size(260, 24),
+                "neofontrender.tooltip.shadow_blur_backend");
+    }
+
     public IWidget shadowValue(boolean opacity) {
         List<String> values = opacity
                 ? Arrays.asList("0.0", "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "1.0")
@@ -256,13 +282,6 @@ public final class NfrSettingsControls {
                 () -> String.format(Locale.ROOT, "%.1f", opacity ? draft.shadowOpacity : draft.shadowLength),
                 value -> {
                     if (opacity) draft.shadowOpacity = Float.parseFloat(value);
-    public IWidget shadowBlurBackend() {
-        return tooltip(dropdown("shadow_blur_backend", "neofontrender.gui.option.shadow_blur_backend",
-                () -> draft.shadowBlurBackend, value -> draft.shadowBlurBackend = value,
-                Arrays.asList("cpu", "gpu"), value -> value.toUpperCase(Locale.ROOT)).size(260, 24),
-                "neofontrender.tooltip.shadow_blur_backend");
-    }
-
                     else draft.shadowLength = Float.parseFloat(value);
                     preview.run();
                 }, values, value -> value).size(260, 24);
