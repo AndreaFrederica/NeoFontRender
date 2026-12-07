@@ -8,6 +8,9 @@ on:
     paths:
       - '.github/workflows/typst.yml'
       - '.github/actions/prepare-modularui/**'
+      - 'tools/tiqian/**'
+      - 'addons/ui-enhancements/tiqian-jvm/**'
+      - 'addons/ui-enhancements/vendor/tiqian'
       - 'engine/typst-render/**'
       - 'addons/typst-renderer/**'
       - 'addons/inline-content-showcase/**'
@@ -151,6 +154,11 @@ jobs:
         with:
           distribution: zulu
           java-version: '25'
+      - name: Install Nix for Tiqian generation
+        uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
       # Addon tests also load the main mod, whose test resources build the host Cosmic JNI.
       # Typst itself is packaged exclusively from the downloaded bundle.
       - uses: dtolnay/rust-toolchain@1.92.0
