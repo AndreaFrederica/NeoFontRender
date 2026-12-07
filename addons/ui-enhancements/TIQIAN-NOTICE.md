@@ -3,7 +3,7 @@
 Revo UI contains JVM binaries built from Tiqian, licensed under the Mozilla Public License 2.0.
 
 - Upstream: https://github.com/tiqian-cjk/tiqian
-- Source revision: `0cb96910151d8eb2440c630c32e9509d2cac8256`
+- Source revision: `bb2c6974a84f2f21340721edef0ff54ec2394bf9`
 - Corresponding source: the `vendor/tiqian` Git submodule in this repository
 
 The generated JVM runtime also includes Boring code under the MIT license

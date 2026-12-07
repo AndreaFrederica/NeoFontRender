@@ -38,6 +38,7 @@ runs:
         external/ModularUI/gradlew \
           -p external/ModularUI \
           build publishToMavenLocal \
+          -PmavenArtifactGroup=io.github.andreafrederica \
           --no-daemon
 
     - name: Validate and stage ModularUI
@@ -47,8 +48,8 @@ runs:
       run: |
         set -euo pipefail
         installable="external/ModularUI/build/libs/modularui-${VERSION}.jar"
-        local_pom="$HOME/.m2/repository/com/cleanroommc/modularui/${VERSION}/modularui-${VERSION}.pom"
-        local_development="$HOME/.m2/repository/com/cleanroommc/modularui/${VERSION}/modularui-${VERSION}-dev.jar"
+        local_pom="$HOME/.m2/repository/io/github/andreafrederica/modularui/${VERSION}/modularui-${VERSION}.pom"
+        local_development="$HOME/.m2/repository/io/github/andreafrederica/modularui/${VERSION}/modularui-${VERSION}-dev.jar"
         test -s "$installable"
         test -s "$local_pom"
         test -s "$local_development"

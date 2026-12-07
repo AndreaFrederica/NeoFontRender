@@ -29,7 +29,7 @@
     "version": "",
     "license": "MPL-2.0",
     "source": "https://github.com/tiqian-cjk/tiqian",
-    "evidence": "META-INF/LICENSE-Tiqian.txt; NOTICE-Tiqian.md; revision 0cb96910151d8eb2440c630c32e9509d2cac8256"
+    "evidence": "META-INF/LICENSE-Tiqian.txt; NOTICE-Tiqian.md; revision bb2c6974a84f2f21340721edef0ff54ec2394bf9"
   },
   {
     "section": "30_uie",
