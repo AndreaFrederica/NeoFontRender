@@ -2,6 +2,7 @@ package neofontrender.addons.chat;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.ScaledResolution;
+import net.minecraft.item.ItemStack;
 import net.minecraft.util.text.ITextComponent;
 import net.minecraft.util.text.event.ClickEvent;
 import net.minecraftforge.fml.client.config.GuiUtils;
@@ -55,7 +56,8 @@ public final class ChatPlayerLinks {
         Minecraft minecraft = Minecraft.getMinecraft();
         ScaledResolution resolution = new ScaledResolution(minecraft);
         String pattern = AddonI18n.tr("neofontrender_ui_enhancements.chat.player.tooltip");
-        GuiUtils.drawHoveringText(Collections.singletonList(pattern.replace("%s", hoveredAvatar)),
+        GuiUtils.drawHoveringText(ItemStack.EMPTY,
+                Collections.singletonList(pattern.replace("%s", hoveredAvatar)),
                 hoveredX, hoveredY, resolution.getScaledWidth(), resolution.getScaledHeight(),
                 -1, minecraft.fontRenderer);
         hoveredAvatar = "";

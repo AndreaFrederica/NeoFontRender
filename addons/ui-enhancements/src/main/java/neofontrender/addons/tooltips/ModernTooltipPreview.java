@@ -1,9 +1,11 @@
 package neofontrender.addons.tooltips;
 
+import com.cleanroommc.modularui.api.widget.Interactable;
 import com.cleanroommc.modularui.screen.viewport.ModularGuiContext;
 import com.cleanroommc.modularui.theme.WidgetThemeEntry;
 import com.cleanroommc.modularui.utils.Platform;
 import com.cleanroommc.modularui.widget.Widget;
+import org.jetbrains.annotations.NotNull;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.Gui;
@@ -20,26 +22,90 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.awt.image.BufferedImage;
 import java.io.InputStream;
 import neofontrender.addons.cursor.CursorSvgRasterizer;
 
-/** Large live preview for the selected tooltip profile. */
-final class ModernTooltipPreview extends Widget<ModernTooltipPreview> {
+/** Large live preview for the selected tooltip profile, supporting docked or draggable floating mode. */
+final class ModernTooltipPreview extends Widget<ModernTooltipPreview> implements Interactable {
     private static final ResourceLocation CURSOR_SVG =
             new ResourceLocation("neofontrender_ui_enhancements", "textures/gui/tooltip_cursor.svg");
     private static final int CURSOR_HOTSPOT_X = 2;
     private static final int CURSOR_HOTSPOT_Y = 2;
     private static final int CURSOR_SIZE = 16;
+    private static final int HEADER_HEIGHT = 30;
     private static DynamicTexture cursorTexture;
     private static ResourceLocation cursorTextureLocation;
     private final Supplier<String> profileId;
     private final Supplier<String> previewItemId;
+    private final BooleanSupplier floating;
+    private final Runnable onToggleFloat;
+    private final BiConsumer<Integer, Integer> onDrag;
+    private boolean dragging;
+    private int lastDragAbsX;
+    private int lastDragAbsY;
+    private int toggleBtnLeft;
+    private int toggleBtnTop;
+    private int toggleBtnRight;
+    private int toggleBtnBottom;
 
     ModernTooltipPreview(Supplier<String> profileId, Supplier<String> previewItemId) {
+        this(profileId, previewItemId, () -> false, null, null);
+    }
+
+    ModernTooltipPreview(Supplier<String> profileId, Supplier<String> previewItemId,
+                         BooleanSupplier floating, Runnable onToggleFloat,
+                         BiConsumer<Integer, Integer> onDrag) {
         this.profileId = profileId;
         this.previewItemId = previewItemId;
+        this.floating = floating == null ? () -> false : floating;
+        this.onToggleFloat = onToggleFloat;
+        this.onDrag = onDrag;
+    }
+
+    @Override
+    public @NotNull Result onMousePressed(int mouseButton) {
+        if (mouseButton != 0) return Result.IGNORE;
+        int mx = getContext().getMouseX();
+        int my = getContext().getMouseY();
+        if (onToggleFloat != null && mx >= toggleBtnLeft && mx <= toggleBtnRight
+                && my >= toggleBtnTop && my <= toggleBtnBottom) {
+            onToggleFloat.run();
+            return Result.SUCCESS;
+        }
+        if (floating.getAsBoolean() && onDrag != null && my >= 0 && my <= HEADER_HEIGHT) {
+            dragging = true;
+            lastDragAbsX = getContext().getAbsMouseX();
+            lastDragAbsY = getContext().getAbsMouseY();
+            return Result.SUCCESS;
+        }
+        return floating.getAsBoolean() ? Result.SUCCESS : Result.IGNORE;
+    }
+
+    @Override
+    public void onMouseDrag(int mouseButton, long timeSinceClick) {
+        if (!dragging || onDrag == null) return;
+        int absX = getContext().getAbsMouseX();
+        int absY = getContext().getAbsMouseY();
+        int dx = absX - lastDragAbsX;
+        int dy = absY - lastDragAbsY;
+        if (dx != 0 || dy != 0) {
+            lastDragAbsX = absX;
+            lastDragAbsY = absY;
+            onDrag.accept(dx, dy);
+        }
+    }
+
+    @Override
+    public boolean onMouseRelease(int mouseButton) {
+        if (dragging) {
+            dragging = false;
+            return true;
+        }
+        return false;
     }
 
     int preferredHeight() {
@@ -55,6 +121,14 @@ final class ModernTooltipPreview extends Widget<ModernTooltipPreview> {
         int stageTop = 30;
         int stageBottom = Math.max(stageTop, height - 25);
         int middle = Math.max(4, width / 2);
+        boolean isFloating = floating.getAsBoolean();
+        if (isFloating) {
+            Gui.drawRect(0, 0, width, height, 0xCC090F17);
+            Gui.drawRect(2, 2, width - 2, 3, 0xFF00C2D1);
+            Gui.drawRect(2, height - 3, width - 2, height - 2, 0xAA3A546B);
+            Gui.drawRect(2, 3, 3, height - 3, 0xAA3A546B);
+            Gui.drawRect(width - 3, 3, width - 2, height - 3, 0xAA3A546B);
+        }
         Gui.drawRect(4, 4, right, stageTop, 0xFF17222E);
         Gui.drawRect(4, stageTop, middle, stageBottom, 0xFF263440);
         Gui.drawRect(middle, stageTop, right, stageBottom, 0xFF566575);
@@ -66,9 +140,35 @@ final class ModernTooltipPreview extends Widget<ModernTooltipPreview> {
         Platform.setupDrawFont();
         Minecraft minecraft = Minecraft.getMinecraft();
         FontRenderer font = minecraft.fontRenderer;
-        font.drawString(AddonI18n.tr("neofontrender_ui_enhancements.gui.preview.tooltip")
-                + " · " + AddonI18n.tr("neofontrender_ui_enhancements.gui.profile." + selected),
-                10, 8, 0xFFB8C8D8);
+        int titleMaxW = Math.max(20, right - 16);
+        if (onToggleFloat != null) {
+            String btnText = AddonI18n.tr(isFloating
+                    ? "neofontrender_ui_enhancements.gui.preview.dock"
+                    : "neofontrender_ui_enhancements.gui.preview.float");
+            int btnW = Math.max(36, font.getStringWidth(btnText) + 12);
+            toggleBtnRight = right - 4;
+            toggleBtnLeft = Math.max(12, toggleBtnRight - btnW);
+            toggleBtnTop = 8;
+            toggleBtnBottom = 24;
+            int mx = context.getMouseX();
+            int my = context.getMouseY();
+            boolean hovered = mx >= toggleBtnLeft && mx <= toggleBtnRight
+                    && my >= toggleBtnTop && my <= toggleBtnBottom;
+            int bg = isFloating
+                    ? (hovered ? 0xEE00A5B5 : 0xCC007E8A)
+                    : (hovered ? 0xEE2B3D50 : 0xCC1F2D3B);
+            Gui.drawRect(toggleBtnLeft, toggleBtnTop, toggleBtnRight, toggleBtnBottom, bg);
+            Gui.drawRect(toggleBtnLeft, toggleBtnTop, toggleBtnRight, toggleBtnTop + 1, 0x80607D96);
+            Gui.drawRect(toggleBtnLeft, toggleBtnBottom - 1, toggleBtnRight, toggleBtnBottom, 0x80607D96);
+            Gui.drawRect(toggleBtnLeft, toggleBtnTop + 1, toggleBtnLeft + 1, toggleBtnBottom - 1, 0x80607D96);
+            Gui.drawRect(toggleBtnRight - 1, toggleBtnTop + 1, toggleBtnRight, toggleBtnBottom - 1, 0x80607D96);
+            int textX = toggleBtnLeft + (btnW - font.getStringWidth(btnText)) / 2;
+            font.drawString(btnText, textX, toggleBtnTop + 4, 0xFFFFFFFF);
+            titleMaxW = Math.max(20, toggleBtnLeft - 16);
+        }
+        String headerTitle = AddonI18n.tr("neofontrender_ui_enhancements.gui.preview.tooltip")
+                + " · " + AddonI18n.tr("neofontrender_ui_enhancements.gui.profile." + selected);
+        font.drawString(font.trimStringToWidth(headerTitle, titleMaxW), 10, 12, 0xFFB8C8D8);
         boolean mapPreview = "quark".equals(selected);
         PreviewData preview = previewData(selected, resolvePreviewStack(previewItemId.get()));
         TooltipConfig.Profile profile = TooltipConfig.profile(selected);
@@ -146,8 +246,7 @@ final class ModernTooltipPreview extends Widget<ModernTooltipPreview> {
             }
 
             if (textProfile) {
-                String values = String.format(java.util.Locale.ROOT,
-                        AddonI18n.tr("neofontrender_ui_enhancements.gui.preview.tooltip_values"),
+                String values = AddonI18n.tr("neofontrender_ui_enhancements.gui.preview.tooltip_values",
                         profile.textScale, profile.offsetX, profile.offsetY);
                 font.drawString(values, 10, Math.max(10, height - 14), 0xFF8292A5);
             }
