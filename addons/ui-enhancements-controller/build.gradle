@@ -48,7 +48,7 @@ unimined.minecraft {
 dependencies {
     compileOnly project(':')
     compileOnly project(':addons:ui-enhancements')
-    compileOnly("com.cleanroommc:modularui:${nfrVersion('modularui_version')}") { transitive = false }
+    compileOnly("io.github.andreafrederica:modularui:${nfrVersion('modularui_version')}") { transitive = false }
     compileOnly 'com.cleanroommc:lwjglxx:1.1.21'
     compileOnly 'org.lwjgl.lwjgl:lwjgl:2.9.4-nightly-20150209'
     compileOnly 'org.lwjgl:lwjgl:3.4.1'
@@ -74,12 +74,25 @@ dependencies {
 def mixinRefMap = layout.buildDirectory.file(
         'tmp/mixins/mixins.neofontrender_ui_enhancements_controller-refmap.json')
 def mixinSrg = layout.buildDirectory.file('tmp/mixins/mixins.srg')
-def gradleUserHome = providers.environmentVariable('GRADLE_USER_HOME')
-        .getOrElse(System.getProperty('user.home') + '/.gradle')
-def mcpSrg = file("${gradleUserHome}/caches/minecraft/de/oceanlabs/mcp/mcp_stable/39/rfg_srgs/mcp-srg.srg")
+// Export from the active mappings instead of relying on an old RFG cache.
+def mcpSrg = layout.buildDirectory.file('tmp/mixins/mcp-srg.srg')
+def exportMixinMappings = tasks.named('exportMappings') {
+    inputs.property('minecraftVersion', nfrVersion('minecraft_version'))
+    inputs.property('mappingChannel', nfrVersion('minecraft_mappings_channel'))
+    inputs.property('mappingVersion', nfrVersion('minecraft_mappings_version'))
+    inputs.property('cleanroomVersion', nfrVersion('cleanroom_version'))
+    outputs.file(mcpSrg)
+    export {
+        setSourceNamespace('mcp')
+        setTargetNamespaces(['searge'])
+        setType('srg')
+        location = mcpSrg.get().asFile
+    }
+}
 
 tasks.named('compileJava', JavaCompile).configure {
-    def mcpSrgFile = mcpSrg.absoluteFile
+    dependsOn exportMixinMappings
+    def mcpSrgFile = mcpSrg.get().asFile
     inputs.file(mcpSrgFile)
     outputs.files(mixinSrg, mixinRefMap)
     options.compilerArgs.addAll(

@@ -18,6 +18,7 @@ import org.tiqian.core.GlyphRun
 import org.tiqian.core.Ic
 import org.tiqian.core.LayoutConstraints
 import org.tiqian.core.LayoutInput
+import org.tiqian.core.LayoutProfileId
 import org.tiqian.core.LineEndReason
 import org.tiqian.core.LineLengthGrid
 import org.tiqian.core.ParagraphStyle
@@ -233,9 +234,12 @@ object TiqianParagraphProvider : TextParagraphProvider {
             )
         }
         val engine = ExplainableStubParagraphLayoutEngine(
-            clreqProfileResolver = ClreqProfileResolver { guiProfile },
+            clreqProfileResolver = object : ClreqProfileResolver {
+                override fun resolve(profileId: LayoutProfileId): ClreqProfile = guiProfile
+            },
             textShaper = HostTextShaper(parsed, measurer),
-            hyphenator = EnglishHyphenation.enUs,
+            hyphenator = EnglishHyphenation.enUs(),
+            recordsDebugInfo = false,
         )
         val result = engine.layout(
             LayoutInput(
@@ -366,7 +370,7 @@ object TiqianParagraphProvider : TextParagraphProvider {
                 advance = advance,
             )
             val glyph = Glyph(
-                id = 0u,
+                id = 0,
                 clusterRange = input.range,
                 advance = advance,
             )

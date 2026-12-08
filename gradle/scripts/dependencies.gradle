@@ -23,7 +23,7 @@ dependencies {
     if (localModularUiPath) {
         modImplementation files(file(localModularUiPath))
     } else {
-        modImplementation("com.cleanroommc:modularui:${nfrVersion('modularui_version')}") {
+        modImplementation("io.github.andreafrederica:modularui:${nfrVersion('modularui_version')}") {
             transitive = false
         }
     }

@@ -109,7 +109,7 @@ dependencies {
     if (localModularUiPath) {
         compileOnly files(localModularUiPath)
     } else {
-        compileOnly("com.cleanroommc:modularui:${nfrVersion('modularui_version')}") { transitive = false }
+        compileOnly("io.github.andreafrederica:modularui:${nfrVersion('modularui_version')}") { transitive = false }
     }
     compileOnly('curse.maven:neverenoughanimation-1062347:6533650-sources-6533651') { transitive = false }
 
@@ -145,7 +145,7 @@ dependencies {
     if (localModularUiPath) {
         testRuntimeOnly files(localModularUiPath)
     } else {
-        testRuntimeOnly("com.cleanroommc:modularui:${nfrVersion('modularui_version')}") { transitive = false }
+        testRuntimeOnly("io.github.andreafrederica:modularui:${nfrVersion('modularui_version')}") { transitive = false }
     }
     testImplementation 'org.lwjgl:lwjgl:3.4.1'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
@@ -153,13 +153,26 @@ dependencies {
 
 def mixinRefMap = layout.buildDirectory.file('tmp/mixins/mixins.neofontrender_ui_enhancements-refmap.json')
 def mixinSrg = layout.buildDirectory.file('tmp/mixins/mixins.srg')
-def gradleUserHome = providers.environmentVariable('GRADLE_USER_HOME')
-        .getOrElse(System.getProperty('user.home') + '/.gradle')
-def mcpSrg = file("${gradleUserHome}/caches/minecraft/de/oceanlabs/mcp/mcp_stable/39/rfg_srgs/mcp-srg.srg")
+// Export from the active mappings instead of relying on an old RFG cache.
+def mcpSrg = layout.buildDirectory.file('tmp/mixins/mcp-srg.srg')
+def exportMixinMappings = tasks.named('exportMappings') {
+    inputs.property('minecraftVersion', nfrVersion('minecraft_version'))
+    inputs.property('mappingChannel', nfrVersion('minecraft_mappings_channel'))
+    inputs.property('mappingVersion', nfrVersion('minecraft_mappings_version'))
+    inputs.property('cleanroomVersion', nfrVersion('cleanroom_version'))
+    outputs.file(mcpSrg)
+    export {
+        setSourceNamespace('mcp')
+        setTargetNamespaces(['searge'])
+        setType('srg')
+        location = mcpSrg.get().asFile
+    }
+}
 
 tasks.named('compileJava', JavaCompile).configure {
     dependsOn tasks.named('generateUiBuildFeatures')
-    def mcpSrgFile = mcpSrg.absoluteFile
+    dependsOn exportMixinMappings
+    def mcpSrgFile = mcpSrg.get().asFile
     inputs.file(mcpSrgFile)
     outputs.files(mixinSrg, mixinRefMap)
     options.compilerArgs.addAll(

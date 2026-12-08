@@ -1,11 +1,11 @@
 package neofontrender.core.font.linebreak;
 
-import net.minecraft.client.gui.FontRenderer;
 import neofontrender.core.font.pipeline.LayoutText;
 import neofontrender.core.font.pipeline.StructuredTextRuntime;
 import neofontrender.core.font.pipeline.builtin.HexChatStructuredMiddleware;
 import neofontrender.core.font.pipeline.builtin.TinkersAntiqueSyntaxProvider;
 import neofontrender.text.StructuredText;
+import net.minecraft.client.gui.FontRenderer;
 
 import java.util.List;
 
@@ -35,26 +35,6 @@ public final class FormattedColorWrapping {
         // The wrapper rebuilds each line from the parsed state instead of slicing the raw
         // source, so a color token is never split and every line remains parseable.
         return ProtocolTextWrapper.wrap(font, source, width, true);
-    }
-
-    static String continuation(String before, String after) {
-        if (!mayHaveExtendedColor(before)) return FontRenderer.getFormatFromString(before) + after;
-        // Read through the next character so a marker immediately before the break takes effect.
-        LayoutText layout = LayoutText.process(before + after);
-        int offset = LayoutText.process(before).visibleText().length();
-        return "\u00a7r" + layout.formattedDisplay(offset, "") + after;
-    }
-
-    static int firstSafeBoundary(String source) {
-        if (mayHaveExtendedColor(source)) {
-            LayoutText layout = LayoutText.process(source);
-            if (!layout.visibleText().isEmpty()) {
-                return layout.rawEndBoundary(Character.charCount(layout.visibleText().codePointAt(0)));
-            }
-        }
-        int index = 0;
-        while (index + 1 < source.length() && source.charAt(index) == '\u00a7') index += 2;
-        return index >= source.length() ? index : index + Character.charCount(source.codePointAt(index));
     }
 
     private static boolean mayHaveExtendedColor(String source) {

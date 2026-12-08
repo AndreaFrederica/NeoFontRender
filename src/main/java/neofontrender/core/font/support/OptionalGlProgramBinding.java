@@ -43,6 +43,7 @@ public final class OptionalGlProgramBinding {
         GL20.glUseProgram(program);
     }
 
+    /** Reads the tracked program before a temporary NFR shader replaces it. */
     public static int currentProgram() {
         resolve();
         Method method = getTrackedProgram;

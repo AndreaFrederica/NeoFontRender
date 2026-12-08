@@ -431,6 +431,12 @@ jobs:
           java-version: '25'
           cache: gradle
 
+      - name: Install Nix for Tiqian generation
+        uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
       - name: Install audio test encoder
         run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
 

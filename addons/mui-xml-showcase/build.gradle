@@ -37,8 +37,8 @@ dependencies {
         compileOnly files(file(localModularUiPath))
         testImplementation files(file(localModularUiPath))
     } else {
-        compileOnly("com.cleanroommc:modularui:${nfrVersion('modularui_version')}") { transitive = false }
-        testImplementation("com.cleanroommc:modularui:${nfrVersion('modularui_version')}") { transitive = false }
+        compileOnly("io.github.andreafrederica:modularui:${nfrVersion('modularui_version')}") { transitive = false }
+        testImplementation("io.github.andreafrederica:modularui:${nfrVersion('modularui_version')}") { transitive = false }
     }
     compileOnly 'org.lwjgl.lwjgl:lwjgl:2.9.4-nightly-20150209'
     testImplementation 'curse.maven:neverenoughanimation-1062347:6533650-sources-6533651'

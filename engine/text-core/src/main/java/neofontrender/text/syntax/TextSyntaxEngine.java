@@ -9,7 +9,6 @@ import neofontrender.text.UnresolvedSyntax;
 import neofontrender.text.animation.TextAnimationRenderMode;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -44,12 +43,13 @@ public final class TextSyntaxEngine {
             SyntaxMatch selected = null;
             TextSyntaxProvider owner = null;
             boolean acceptedTrigger = false;
-            SyntaxCursor cursor = parser.cursor();
+            SyntaxCursor cursor = null;
             for (TextSyntaxProvider provider : providers) {
                 if (!provider.isEnabled()) continue;
                 if (provider.isFallback()) continue;
                 if (!provider.acceptsTrigger(current)) continue;
                 acceptedTrigger = true;
+                if (cursor == null) cursor = parser.cursor();
                 SyntaxMatch candidate = provider.match(cursor);
                 if (candidate == null || candidate.consumedLength() > cursor.remaining()) continue;
                 if (selected == null || candidate.consumedLength() > selected.consumedLength()) {
@@ -62,6 +62,7 @@ public final class TextSyntaxEngine {
                     if (!provider.isEnabled()) continue;
                     if (!provider.isFallback() || !provider.acceptsTrigger(current)) continue;
                     acceptedTrigger = true;
+                    if (cursor == null) cursor = parser.cursor();
                     SyntaxMatch candidate = provider.match(cursor);
                     if (candidate == null || candidate.consumedLength() > cursor.remaining()) continue;
                     if (selected == null || candidate.consumedLength() > selected.consumedLength()) {

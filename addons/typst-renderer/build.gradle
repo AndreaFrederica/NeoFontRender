@@ -31,7 +31,7 @@ dependencies {
     compileOnly project(':')
     compileOnly project(':addons:ui-enhancements')
     compileOnly project(':engine:text-core')
-    compileOnly("com.cleanroommc:modularui:${nfrVersion('modularui_version')}") { transitive = false }
+    compileOnly("io.github.andreafrederica:modularui:${nfrVersion('modularui_version')}") { transitive = false }
     implementation typstEngine
     testImplementation project(':')
     testImplementation 'org.junit.jupiter:junit-jupiter:6.0.3'

@@ -5,6 +5,7 @@ on:
   pull_request:
     paths:
       - 'addons/ui-enhancements/**'
+      - 'tools/tiqian/**'
       - 'engine/audio/**'
       - 'addons/ui-enhancements-common/**'
       - 'addons/ui-enhancements-controller/**'
@@ -30,6 +31,7 @@ on:
       - '**'
     paths:
       - 'addons/ui-enhancements/**'
+      - 'tools/tiqian/**'
       - 'engine/audio/**'
       - 'addons/ui-enhancements-common/**'
       - 'addons/ui-enhancements-controller/**'
@@ -86,6 +88,12 @@ jobs:
           distribution: zulu
           java-version: '25'
           cache: gradle
+
+      - name: Install Nix for Tiqian generation
+        uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
 
       - name: Install audio test encoder
         run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)

@@ -2,6 +2,7 @@ package neofontrender.core.font.pipeline;
 
 import neofontrender.core.font.pipeline.builtin.TinkersAntiqueSyntaxProvider;
 import neofontrender.text.StructuredText;
+import neofontrender.text.StyledSpan;
 import neofontrender.text.TextStyle;
 
 import java.util.Arrays;
@@ -22,18 +23,25 @@ public final class LayoutText {
     private final String visibleText;
     private final int[] rawStarts;
     private final int[] rawEnds;
-    private final TreeMap<Integer, State> states;
+    private final int[] stateOffsets;
+    private final State[] states;
     private final boolean transformed;
     private final boolean tinkersRgbEncoding;
 
     private LayoutText(String rawText, String visibleText, int[] rawStarts, int[] rawEnds,
-                       TreeMap<Integer, State> states, boolean transformed,
+                       TreeMap<Integer, State> stateChanges, boolean transformed,
                        boolean tinkersRgbEncoding) {
         this.rawText = rawText;
         this.visibleText = visibleText;
         this.rawStarts = rawStarts;
         this.rawEnds = rawEnds;
-        this.states = states;
+        this.stateOffsets = new int[stateChanges.size()];
+        this.states = new State[stateChanges.size()];
+        int index = 0;
+        for (java.util.Map.Entry<Integer, State> entry : stateChanges.entrySet()) {
+            stateOffsets[index] = entry.getKey();
+            states[index++] = entry.getValue();
+        }
         this.transformed = transformed;
         this.tinkersRgbEncoding = tinkersRgbEncoding;
     }
@@ -63,11 +71,33 @@ public final class LayoutText {
     public String visibleText() { return visibleText; }
     public boolean transformed() { return transformed; }
 
-    /** Stable cache discriminator for layout-visible text, source boundaries and draw states. */
-    public int fingerprint() {
-        int result = Objects.hash(visibleText, states, transformed, tinkersRgbEncoding);
-        result = 31 * result + Arrays.hashCode(rawStarts);
-        return 31 * result + Arrays.hashCode(rawEnds);
+    private static TreeMap<Integer, State> drawStates(StructuredText text) {
+        TreeMap<Integer, State> states = new TreeMap<>();
+        states.put(0, State.EMPTY);
+        String plain = text.plainText();
+        // Reverse overlays preserve StructuredText.styleAt's first-match precedence, including
+        // gaps, overlapping spans and style boundaries inside a supplementary codepoint.
+        for (int index = text.styles().size() - 1; index >= 0; index--) {
+            StyledSpan span = text.styles().get(index);
+            int start = codePointBoundary(plain, span.start());
+            int end = codePointBoundary(plain, span.end());
+            if (start >= end) continue;
+            State following = states.floorEntry(end).getValue();
+            states.subMap(start, true, end, false).clear();
+            states.put(start, drawState(span.style()));
+            states.put(end, following);
+        }
+        State previous = null;
+        java.util.Iterator<java.util.Map.Entry<Integer, State>> iterator = states.entrySet().iterator();
+        while (iterator.hasNext()) {
+            State state = iterator.next().getValue();
+            if (state.equals(previous)) iterator.remove();
+            else previous = state;
+        }
+        // The end boundary has historically exposed the last visible character's draw state.
+        states.put(plain.length(), plain.isEmpty() ? State.EMPTY
+            : states.floorEntry(plain.length() - 1).getValue());
+        return states;
     }
 
     public int rawStartBoundary(int visibleOffset) {
@@ -78,9 +108,19 @@ public final class LayoutText {
         return rawEnds[clamp(visibleOffset)];
     }
 
-    public State stateAt(int visibleOffset) {
-        java.util.Map.Entry<Integer, State> entry = states.floorEntry(clamp(visibleOffset));
-        return entry == null ? State.EMPTY : entry.getValue();
+    private static int codePointBoundary(String plain, int offset) {
+        int boundary = Math.max(0, Math.min(plain.length(), offset));
+        if (boundary > 0 && boundary < plain.length()
+            && Character.isHighSurrogate(plain.charAt(boundary - 1))
+            && Character.isLowSurrogate(plain.charAt(boundary))) boundary++;
+        return boundary;
+    }
+
+    private static State drawState(TextStyle style) {
+        Character legacyColor = style.hasColorOverride()
+            ? StructuredTextRuntime.legacyColorCode(style.rgb()) : null;
+        return new State(legacyColor, style.hasColorOverride() && legacyColor == null, style.rgb(),
+            style.obfuscated(), style.bold(), style.strikethrough(), style.underline(), style.italic());
     }
 
     /** False when the visible position carries no color or decoration of its own. */
@@ -99,21 +139,13 @@ public final class LayoutText {
                 .append(Objects.requireNonNull(displayText, "displayText")).toString();
     }
 
-    /** Replays every style in a slice, retaining the original paragraph's gradient positions. */
-    public String formattedRange(int visibleStart, int visibleEnd) {
-        int start = clamp(visibleStart);
-        int end = Math.max(start, clamp(visibleEnd));
-        StringBuilder result = new StringBuilder();
-        while (start < end) {
-            State state = stateAt(start);
-            int next = start + Character.charCount(visibleText.codePointAt(start));
-            while (next < end && state.equals(stateAt(next))) {
-                next += Character.charCount(visibleText.codePointAt(next));
-            }
-            result.append("\u00a7r").append(formattedDisplay(start, visibleText.substring(start, next)));
-            start = next;
-        }
-        return result.toString();
+    /** Stable cache discriminator for layout-visible text, source boundaries and draw states. */
+    public int fingerprint() {
+        int result = Objects.hash(visibleText, transformed, tinkersRgbEncoding);
+        result = 31 * result + Arrays.hashCode(stateOffsets);
+        result = 31 * result + Arrays.hashCode(states);
+        result = 31 * result + Arrays.hashCode(rawStarts);
+        return 31 * result + Arrays.hashCode(rawEnds);
     }
 
     private void appendRgbMarker(StringBuilder target, int rgb) {
@@ -137,23 +169,27 @@ public final class LayoutText {
         return Math.max(0, Math.min(visibleText.length(), boundary));
     }
 
-    private static TreeMap<Integer, State> drawStates(StructuredText text) {
-        TreeMap<Integer, State> states = new TreeMap<>();
-        State last = State.EMPTY;
-        for (int offset = 0; offset < text.plainText().length();) {
-            TextStyle style = text.styleAt(offset);
-            Character legacyColor = style.hasColorOverride()
-                    ? StructuredTextRuntime.legacyColorCode(style.rgb()) : null;
-            last = new State(legacyColor,
-                    style.hasColorOverride() && legacyColor == null, style.rgb(),
-                    style.obfuscated(), style.bold(), style.strikethrough(),
-                    style.underline(), style.italic());
-            states.put(offset, last);
-            offset += Character.charCount(text.plainText().codePointAt(offset));
+    public State stateAt(int visibleOffset) {
+        return states[stateIndex(clamp(visibleOffset))];
+    }
+
+    private int stateIndex(int offset) {
+        int index = Arrays.binarySearch(stateOffsets, offset);
+        return index >= 0 ? index : -index - 2;
+    }
+
+    /** Replays every style in a slice, retaining the original paragraph's gradient positions. */
+    public String formattedRange(int visibleStart, int visibleEnd) {
+        int start = clamp(visibleStart);
+        int end = Math.max(start, clamp(visibleEnd));
+        StringBuilder result = new StringBuilder();
+        while (start < end) {
+            int index = stateIndex(start);
+            int next = index + 1 < stateOffsets.length ? Math.min(end, stateOffsets[index + 1]) : end;
+            result.append("\u00a7r").append(formattedDisplay(start, visibleText.substring(start, next)));
+            start = next;
         }
-        states.putIfAbsent(0, State.EMPTY);
-        states.put(text.plainText().length(), last);
-        return states;
+        return result.toString();
     }
 
     public static final class State {

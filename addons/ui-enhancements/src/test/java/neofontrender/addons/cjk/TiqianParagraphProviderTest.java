@@ -192,7 +192,7 @@ class TiqianParagraphProviderTest {
     @Test
     void drawsAndExportsSyntheticEnglishHyphensInMixedText() {
         String text = "请运行 internationalization 命令";
-        List<Integer> points = EnglishHyphenation.INSTANCE.getEnUs()
+        List<Integer> points = EnglishHyphenation.INSTANCE.enUs()
                 .hyphenate("internationalization");
         assertFalse(points.isEmpty(), "bundled en-US patterns did not load");
         TextParagraphProvider.Layout layout = TiqianParagraphProvider.INSTANCE.layout(
