@@ -3,10 +3,12 @@ package neofontrender.addons.hud.compositor;
 import net.minecraft.client.renderer.GlStateManager;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL11C;
 import org.lwjgl.opengl.GL12;
 import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL14;
 import org.lwjgl.opengl.GL20;
+import org.lwjgl.opengl.GL30;
 
 import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
@@ -20,6 +22,8 @@ import java.nio.IntBuffer;
  * mods, so restoring only through one side is insufficient.
  */
 public final class HudGlStateSnapshot implements AutoCloseable {
+    private final int drawFramebuffer = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
+    private final int readFramebuffer = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
     private final boolean lighting = GL11.glIsEnabled(GL11.GL_LIGHTING);
     private final boolean light0 = GL11.glIsEnabled(GL11.GL_LIGHT0);
     private final boolean light1 = GL11.glIsEnabled(GL11.GL_LIGHT1);
@@ -90,6 +94,11 @@ public final class HudGlStateSnapshot implements AutoCloseable {
     public void close() {
         if (closed) return;
         closed = true;
+        // The attribute stack saves draw/read buffer selections, but not FBO bindings.
+        // A shader pass can leave framebuffer zero bound; restoring COLOR_ATTACHMENTn
+        // against that default framebuffer would make glPopAttrib fail with 1282.
+        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, drawFramebuffer);
+        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, readFramebuffer);
         GL11.glPopAttrib();
 
         GL20.glUseProgram(program);
@@ -147,13 +156,13 @@ public final class HudGlStateSnapshot implements AutoCloseable {
 
     private static float[] readColor() {
         FloatBuffer values = BufferUtils.createFloatBuffer(4);
-        GL11.glGetFloat(GL11.GL_CURRENT_COLOR, values);
+        GL11C.glGetFloatv(GL11.GL_CURRENT_COLOR, values);
         return new float[]{values.get(0), values.get(1), values.get(2), values.get(3)};
     }
 
     private static boolean[] readColorMask() {
         IntBuffer values = BufferUtils.createIntBuffer(4);
-        GL11.glGetInteger(GL11.GL_COLOR_WRITEMASK, values);
+        GL11C.glGetIntegerv(GL11.GL_COLOR_WRITEMASK, values);
         return new boolean[]{values.get(0) != 0, values.get(1) != 0,
                 values.get(2) != 0, values.get(3) != 0};
     }
