@@ -148,6 +148,7 @@ dependencies {
         testRuntimeOnly("io.github.andreafrederica:modularui:${nfrVersion('modularui_version')}") { transitive = false }
     }
     testImplementation 'org.lwjgl:lwjgl:3.4.1'
+    testImplementation 'org.lwjgl:lwjgl-glfw:3.4.1'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
@@ -277,6 +278,7 @@ tasks.withType(JavaCompile).configureEach {
 
 test {
     useJUnitPlatform()
+    systemProperty 'nfr.test.opengl', providers.gradleProperty('testOpenGl').getOrElse('false')
     systemProperty 'nfr.test.pregenJar', providers.gradleProperty('pregenCompatJar').getOrElse('')
     systemProperty 'nfr.test.heiJar', providers.gradleProperty('heiCompatJar').getOrElse('')
     javaLauncher.set(javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(nfrVersion('java_version').toInteger()) })
