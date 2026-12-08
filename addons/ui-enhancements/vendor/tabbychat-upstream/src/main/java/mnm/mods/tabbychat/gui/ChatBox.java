@@ -89,6 +89,11 @@ public class ChatBox extends GuiPanel implements ChatGui {
 
     @Subscribe
     public void killjoysMovingCompanyForAllYourFurnitureMovingNeeds(GuiMouseEvent event) {
+        // RELEASE is only dispatched while hovered. RAW also reaches us when a resize
+        // ends outside the window, so a preview cannot remain stuck after mouse-up.
+        if (drag != null && event.getType() == MouseEvent.RAW && !Mouse.isButtonDown(0)) {
+            finishLayoutDrag();
+        }
         ILocation bounds = getLocation();
 
         // divide by scale because smaller scales make the point movement larger
@@ -106,9 +111,7 @@ public class ChatBox extends GuiPanel implements ChatGui {
 
         if (drag != null) {
             if (event.getType() == MouseEvent.RELEASE) {
-                drag = null;
-                tempbox = null;
-                ChatLayoutMemoryController.dragFinished(this);
+                finishLayoutDrag();
             } else if (event.getType() == MouseEvent.DRAG) {
                 if (!dragMode) {
                     setLocation(new Location(
@@ -131,6 +134,14 @@ public class ChatBox extends GuiPanel implements ChatGui {
     }
 
     public boolean isLayoutDragging() { return drag != null; }
+
+    public boolean isResizing() { return drag != null && !dragMode; }
+
+    private void finishLayoutDrag() {
+        drag = null;
+        tempbox = null;
+        ChatLayoutMemoryController.dragFinished(this);
+    }
 
     @Override
     public void updateComponent() {
@@ -217,6 +228,7 @@ public class ChatBox extends GuiPanel implements ChatGui {
 
     @Override
     public void onClosed() {
+        if (drag != null) finishLayoutDrag();
         super.onClosed();
         updateComponent();
     }

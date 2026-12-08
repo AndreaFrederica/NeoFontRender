@@ -82,6 +82,9 @@ public class ChatArea extends GuiComponent implements ReceivedChat {
     private boolean nfrUi$layoutDirty = true;
     /** Width changes are deferred while the resize handle is dragged. */
     private boolean nfrUi$allowResizeReflow;
+    private boolean nfrUi$resizePreview;
+    private int nfrUi$previewHeight = -1;
+    private float nfrUi$previewScroll;
     private int nfrUi$splitWidth = Integer.MIN_VALUE;
     private boolean nfrUi$splitPrivate;
     private int nfrUi$layoutFeatureMask = -1;
@@ -454,23 +457,27 @@ public class ChatArea extends GuiComponent implements ReceivedChat {
 
     private boolean nfrUi$isResizeDragging() {
         return getParent().map(parent -> parent instanceof ChatBox
-                && ((ChatBox) parent).isLayoutDragging()).orElse(false);
+                && ((ChatBox) parent).isResizing()).orElse(false);
     }
 
     public List<Message> getChat() {
         boolean privateView = isPrivateView();
+        boolean resizing = nfrUi$isResizeDragging();
         int width = chatTextWidth(privateView);
         boolean widthChanged = width != nfrUi$splitWidth || privateView != nfrUi$splitPrivate;
         long generation = TextRenderRouteApi.revision();
         long syntaxGeneration = StructuredTextRuntime.revision();
         int featureMask = nfrUi$featureMask();
-        boolean contextChanged = widthChanged || generation != nfrUi$splitGeneration
+        boolean contextChanged = privateView != nfrUi$splitPrivate || generation != nfrUi$splitGeneration
             || syntaxGeneration != nfrUi$splitSyntaxGeneration
             || mc.fontRenderer != nfrUi$splitFont
             || mc.fontRenderer.FONT_HEIGHT != nfrUi$splitFontHeight
             || featureMask != nfrUi$splitFeatureMask;
-        if (channel != null && (dirty || contextChanged)) {
-            if (widthChanged && nfrUi$isResizeDragging() && !nfrUi$allowResizeReflow
+        int viewportHeight = viewportPixelHeight();
+        boolean previewChanged = nfrUi$resizePreview && (!resizing || viewportHeight != nfrUi$previewHeight
+            || nfrUi$displayScroll != nfrUi$previewScroll);
+        if (channel != null && (dirty || contextChanged || widthChanged || previewChanged)) {
+            if ((resizing || nfrUi$resizePreview) && !nfrUi$allowResizeReflow
                     && nfrUi$splitWidth != Integer.MIN_VALUE) {
                 // Keep the last valid wrapping while the pointer is moving. The draw pass
                 // calls nfrUi$prepareForRender() after the final geometry update for the frame.
@@ -478,8 +485,20 @@ public class ChatArea extends GuiComponent implements ReceivedChat {
                 return this.messages;
             }
             if (contextChanged) nfrUi$wrappedMessages.clear();
-            this.messages = nfrUi$wrappedMessages.update(channel.getMessages(), 4096,
+            boolean visibleOnly = resizing && !contextChanged;
+            ChatMessageWrapCache.Layout<Message> layout = nfrUi$wrappedMessages.updateLayout(
+                channel.getMessages(), 4096, width, nfrUi$displayScroll, viewportHeight, visibleOnly,
+                line -> nfrUi$rowCache.computeIfAbsent(line, key -> measureRow(key, privateView)).height,
                 message -> ChatTextUtils.splitMessage(message, width, privateView));
+            this.messages = layout.rows();
+            if (nfrUi$resizePreview || visibleOnly) {
+                float shift = layout.scrollOffset() - nfrUi$displayScroll;
+                nfrUi$displayScroll = layout.scrollOffset();
+                nfrUi$scroller.shiftBy(shift, Float.MAX_VALUE);
+            }
+            nfrUi$resizePreview = visibleOnly;
+            nfrUi$previewHeight = viewportHeight;
+            nfrUi$previewScroll = nfrUi$displayScroll;
             this.nfrUi$splitWidth = width;
             this.nfrUi$splitPrivate = privateView;
             this.nfrUi$splitGeneration = generation;
