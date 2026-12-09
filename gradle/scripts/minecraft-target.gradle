@@ -37,6 +37,7 @@ ext.configureTargetLoader = { minecraft, Map metadata = [:], File accessRules = 
     } else {
         minecraft.cleanroom {
             loader nfrVersion('cleanroom_version')
+            if (accessRules != null) accessTransformer accessRules
         }
     }
     minecraft.runs.off = true
