@@ -175,13 +175,9 @@ def exportMixinMappings = tasks.named('exportMappings') {
 
 tasks.named('compileJava', JavaCompile).configure {
     dependsOn tasks.named('generateUiBuildFeatures')
-<<<<<<< HEAD
+    if (outlands) return
     dependsOn exportMixinMappings
     def mcpSrgFile = mcpSrg.get().asFile
-=======
-    if (outlands) return
-    def mcpSrgFile = mcpSrg.absoluteFile
->>>>>>> edfde5fe (feat(build): add Cleanroom/Outlands dual-target build support and split platform source sets)
     inputs.file(mcpSrgFile)
     outputs.files(mixinSrg, mixinRefMap)
     options.compilerArgs.addAll(

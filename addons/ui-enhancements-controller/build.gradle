@@ -96,13 +96,9 @@ def exportMixinMappings = tasks.named('exportMappings') {
 }
 
 tasks.named('compileJava', JavaCompile).configure {
-<<<<<<< HEAD
+    if (outlands) return
     dependsOn exportMixinMappings
     def mcpSrgFile = mcpSrg.get().asFile
-=======
-    if (outlands) return
-    def mcpSrgFile = mcpSrg.absoluteFile
->>>>>>> 645c4551 (refactor(controller): abstract SDL backend across Cleanroom and Outlands targets)
     inputs.file(mcpSrgFile)
     outputs.files(mixinSrg, mixinRefMap)
     options.compilerArgs.addAll(
