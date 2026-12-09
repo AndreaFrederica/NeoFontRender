@@ -383,14 +383,19 @@ final class ControlsKeyboardTab extends ParentWidget<ControlsKeyboardTab> implem
         }
 
         @Override
+        public void drawBackground(ModularGuiContext context, WidgetThemeEntry<?> widgetTheme) {
+            if (ControlsConfig.showControllerColumnInKeyboardTab) {
+                NfrTextButton.drawSelectedBackground(getArea().w(), getArea().h());
+            } else {
+                super.drawBackground(context, widgetTheme);
+            }
+        }
+
+        @Override
         public void draw(ModularGuiContext context, WidgetThemeEntry<?> widgetTheme) {
             int w = getArea().w();
             int h = getArea().h();
             boolean on = ControlsConfig.showControllerColumnInKeyboardTab;
-            if (on) {
-                Gui.drawRect(0, 0, w, h, 0x4422D3EE);
-                Gui.drawRect(0, Math.max(0, h - 2), w, h, 0xFF38BDF8);
-            }
             int cx = w / 2;
             int cy = h / 2;
             int body = on ? 0xFFE2F2FE : 0xFF94A3B8;

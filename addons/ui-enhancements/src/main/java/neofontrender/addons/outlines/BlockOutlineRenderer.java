@@ -3,6 +3,7 @@ package neofontrender.addons.outlines;
 import icyllis.arc3d.core.Color;
 import icyllis.arc3d.core.MathUtil;
 import net.minecraft.client.renderer.BufferBuilder;
+import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.RenderGlobal;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
@@ -137,9 +138,9 @@ public final class BlockOutlineRenderer {
         FloatBuffer modelView = BufferUtils.createFloatBuffer(16);
         FloatBuffer projection = BufferUtils.createFloatBuffer(16);
         IntBuffer viewport = BufferUtils.createIntBuffer(4);
-        GL11.glGetFloat(GL11.GL_MODELVIEW_MATRIX, modelView);
-        GL11.glGetFloat(GL11.GL_PROJECTION_MATRIX, projection);
-        GL11.glGetInteger(GL11.GL_VIEWPORT, viewport);
+        GlStateManager.getFloat(GL11.GL_MODELVIEW_MATRIX, modelView);
+        GlStateManager.getFloat(GL11.GL_PROJECTION_MATRIX, projection);
+        GlStateManager.glGetInteger(GL11.GL_VIEWPORT, viewport);
         int viewportX = viewport.get(0);
         int viewportY = viewport.get(1);
         int viewportWidth = viewport.get(2);
@@ -269,14 +270,16 @@ public final class BlockOutlineRenderer {
         by += alongNdcY;
         depthA -= depthPadding;
         depthB += depthPadding;
-        GL11.glBegin(GL11.GL_QUAD_STRIP);
-        GL11.glVertex3d(ax - acrossNdcX, ay - acrossNdcY, depthA + rightDepth);
-        GL11.glVertex3d(bx - acrossNdcX, by - acrossNdcY, depthB + rightDepth);
-        GL11.glVertex3d(ax, ay, depthA);
-        GL11.glVertex3d(bx, by, depthB);
-        GL11.glVertex3d(ax + acrossNdcX, ay + acrossNdcY, depthA + leftDepth);
-        GL11.glVertex3d(bx + acrossNdcX, by + acrossNdcY, depthB + leftDepth);
-        GL11.glEnd();
+        Tessellator tessellator = Tessellator.getInstance();
+        BufferBuilder buffer = tessellator.getBuffer();
+        buffer.begin(GL11.GL_TRIANGLE_STRIP, DefaultVertexFormats.POSITION);
+        buffer.pos(ax - acrossNdcX, ay - acrossNdcY, depthA + rightDepth).endVertex();
+        buffer.pos(bx - acrossNdcX, by - acrossNdcY, depthB + rightDepth).endVertex();
+        buffer.pos(ax, ay, depthA).endVertex();
+        buffer.pos(bx, by, depthB).endVertex();
+        buffer.pos(ax + acrossNdcX, ay + acrossNdcY, depthA + leftDepth).endVertex();
+        buffer.pos(bx + acrossNdcX, by + acrossNdcY, depthB + leftDepth).endVertex();
+        tessellator.draw();
     }
 
     private static double faceDepthOffset(ClipPoint faceCorner, ClipPoint start,
@@ -385,7 +388,7 @@ public final class BlockOutlineRenderer {
         if (Float.isFinite(nativeMinimum) && Float.isFinite(nativeMaximum)) return;
         try {
             FloatBuffer range = BufferUtils.createFloatBuffer(2);
-            GL11.glGetFloat(GL12.GL_ALIASED_LINE_WIDTH_RANGE, range);
+            GlStateManager.getFloat(GL12.GL_ALIASED_LINE_WIDTH_RANGE, range);
             nativeMinimum = Math.max(0.01F, range.get(0));
             nativeMaximum = Math.max(nativeMinimum, range.get(1));
         } catch (Throwable ignored) {
@@ -539,7 +542,7 @@ public final class BlockOutlineRenderer {
 
         private static FloatBuffer currentColor() {
             FloatBuffer value = BufferUtils.createFloatBuffer(4);
-            GL11.glGetFloat(GL11.GL_CURRENT_COLOR, value);
+            GlStateManager.getFloat(GL11.GL_CURRENT_COLOR, value);
             return value;
         }
 

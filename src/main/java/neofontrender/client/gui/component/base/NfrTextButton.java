@@ -35,12 +35,22 @@ public class NfrTextButton extends ButtonWidget<NfrTextButton> {
     }
 
     @Override
+    public void drawBackground(ModularGuiContext context, WidgetThemeEntry<?> widgetTheme) {
+        if (active != null && active.getAsBoolean()) {
+            drawSelectedBackground(getArea().w(), getArea().h());
+        } else {
+            super.drawBackground(context, widgetTheme);
+        }
+    }
+
+    public static void drawSelectedBackground(int width, int height) {
+        Gui.drawRect(0, 0, width, height, 0xB0003438);
+        Gui.drawRect(0, 0, Math.min(2, width), height, 0xFF00DCE8);
+    }
+
+    @Override
     public void draw(ModularGuiContext context, WidgetThemeEntry<?> widgetTheme) {
         super.draw(context, widgetTheme);
-        if (active != null && active.getAsBoolean()) {
-            Gui.drawRect(0, 0, getArea().w(), getArea().h(), 0x4422D3EE);
-            Gui.drawRect(0, Math.max(0, getArea().h() - 2), getArea().w(), getArea().h(), 0xFF38BDF8);
-        }
         Platform.setupDrawFont();
         Minecraft mc = Minecraft.getMinecraft();
         String text = label.get();
