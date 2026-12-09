@@ -1,8 +1,5 @@
 package neofontrender.addons.controller.sdl;
 
-import dev.isxander.sdl.Sdl;
-import dev.isxander.sdl.SdlEvent;
-import dev.isxander.sdl.SdlJoystickId;
 import neofontrender.addons.api.input.InputDeviceSample;
 import neofontrender.addons.controller.ControllerConfig;
 import net.minecraft.util.ResourceLocation;
@@ -21,28 +18,14 @@ import java.util.TreeMap;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicReference;
 
-import static dev.isxander.sdl.SdlEvents.SDL_EVENT_JOYSTICK_ADDED;
-import static dev.isxander.sdl.SdlEvents.SDL_EVENT_JOYSTICK_REMOVED;
-import static dev.isxander.sdl.SdlInit.SDL_INIT_EVENTS;
-import static dev.isxander.sdl.SdlInit.SDL_INIT_GAMEPAD;
-import static dev.isxander.sdl.SdlInit.SDL_INIT_JOYSTICK;
-
-/**
- * Owns SDL initialization, game-controller discovery, hot-plug events, and open handles.
- *
- * <p>All SDL calls except one-time {@code SDL_Init} run on a dedicated daemon poll thread.
- * Windows periodically re-enumerates HID devices while SDL pumps its event queue, which can
- * stall the calling thread for seconds; keeping that work off the Minecraft render thread
- * prevents the window from being ghosted by the DWM ("未响应"/白屏/任务栏图标闪烁).
- * Main-thread accessors only read {@code volatile} published snapshots.</p>
- */
+/** Discovers controllers and publishes immutable input snapshots from the SDL worker. */
 public final class SdlDeviceManager implements AutoCloseable {
     private static final String GAMEPAD_DB =
             "/assets/neofontrender_ui_enhancements_controller/controllers/gamecontrollerdb-sdl3.txt";
     private static final long POLL_INTERVAL_MILLIS = 8L;
     private static final long CLOSE_JOIN_TIMEOUT_MILLIS = 2_000L;
 
-    private final Sdl sdl;
+    private final SdlBackend backend;
     private final Logger logger;
     private final Thread pollThread;
     private final AtomicReference<ResourceLocation> pendingSelection = new AtomicReference<>();
@@ -51,7 +34,6 @@ public final class SdlDeviceManager implements AutoCloseable {
 
     /** SDL-poll-thread-only state below; never touched from the Minecraft thread. */
     private final Map<Integer, SdlControllerDevice> devices = new TreeMap<>();
-    private final SdlEvent event = new SdlEvent();
     private Integer selectedDevice;
     private String preferredDeviceKey;
 
@@ -59,8 +41,8 @@ public final class SdlDeviceManager implements AutoCloseable {
     private volatile List<ControllerSnapshot> connectedSnapshots = Collections.emptyList();
     private volatile boolean closed;
 
-    private SdlDeviceManager(Sdl sdl, Logger logger) {
-        this.sdl = sdl;
+    private SdlDeviceManager(SdlBackend backend, Logger logger) {
+        this.backend = backend;
         this.logger = logger;
         this.preferredDeviceKey = ControllerConfig.selectedDeviceKey();
         this.gamepadMappings = loadGamepadMappings(logger);
@@ -70,9 +52,9 @@ public final class SdlDeviceManager implements AutoCloseable {
 
     /** Opens SDL once for this addon. Returns {@code null} when the optional native runtime is absent. */
     public static SdlDeviceManager open(Logger logger) {
-        Sdl sdl = SdlRuntime.open(logger);
-        if (sdl == null) return null;
-        SdlDeviceManager manager = new SdlDeviceManager(sdl, logger);
+        SdlBackend backend = PlatformSdlBackend.open(logger);
+        if (backend == null) return null;
+        SdlDeviceManager manager = new SdlDeviceManager(backend, logger);
         manager.pollThread.start();
         return manager;
     }
@@ -126,19 +108,20 @@ public final class SdlDeviceManager implements AutoCloseable {
                 }
             }
         } finally {
-            for (SdlControllerDevice device : devices.values()) device.close();
-            devices.clear();
-            latestSnapshot = ControllerSnapshot.disconnected();
-            connectedSnapshots = Collections.emptyList();
+            try {
+                for (SdlControllerDevice device : devices.values()) device.close();
+            } finally {
+                devices.clear();
+                latestSnapshot = ControllerSnapshot.disconnected();
+                connectedSnapshots = Collections.emptyList();
+                backend.close();
+            }
         }
     }
 
     private void pollCycle() {
         ResourceLocation selection = pendingSelection.getAndSet(null);
-        pollEvents();
-        // SDL_PollEvent pumps the native event queue and refreshes joystick/gamepad state.
-        // Calling both explicit update functions as well caused redundant HID scans on Windows,
-        // which can briefly stall the calling thread when multiple HID/XInput devices exist.
+        backend.pollDeviceChanges(this::connect, this::disconnect);
 
         Map<Integer, ControllerSnapshot> updated = new LinkedHashMap<>();
         Iterator<Map.Entry<Integer, SdlControllerDevice>> iterator = devices.entrySet().iterator();
@@ -152,6 +135,7 @@ public final class SdlDeviceManager implements AutoCloseable {
             }
             device.close();
             iterator.remove();
+            logger.info("Disconnected SDL controller {}", entry.getKey());
         }
         if (selection != null) applySelection(selection);
         selectedDevice = selectDevice(updated);
@@ -187,60 +171,40 @@ public final class SdlDeviceManager implements AutoCloseable {
     }
 
     private void discover() {
-        SdlJoystickId[] discovered = sdl.joystick().SDL_GetJoysticks();
-        if (discovered == null) return;
-        for (SdlJoystickId id : discovered) connect(id);
+        for (int id : backend.devices()) connect(id);
     }
 
-    private void pollEvents() {
-        while (sdl.events().SDL_PollEvent(event)) {
-            if (event.type() == SDL_EVENT_JOYSTICK_ADDED && event.data() instanceof SdlEvent.JoyDevice) {
-                connect(((SdlEvent.JoyDevice) event.data()).which());
-            } else if (event.type() == SDL_EVENT_JOYSTICK_REMOVED
-                    && event.data() instanceof SdlEvent.JoyDevice) {
-                disconnect(((SdlEvent.JoyDevice) event.data()).which());
-            }
-        }
-    }
-
-    private void connect(SdlJoystickId id) {
-        if (id == null || devices.containsKey(id.value())) return;
+    private void connect(int id) {
+        if (devices.containsKey(id)) return;
         try {
             applyBundledMapping(id);
-            SdlControllerDevice device = SdlControllerDevice.open(sdl, id);
-            devices.put(device.sdlId(), device);
-            logger.info("Connected SDL {} {}", sdl.gamepad().SDL_IsGamepad(id) ? "gamepad" : "joystick",
-                    id.value());
-            if (device.isGamepad()) logger.info("SDL gamepad mapping {}: {}", id.value(),
-                    device.mapping());
+            SdlControllerDevice device = new SdlControllerDevice(backend, id);
+            devices.put(id, device);
+            logger.info("Connected SDL {} {}", device.isGamepad() ? "gamepad" : "joystick", id);
+            if (device.isGamepad()) logger.info("SDL gamepad mapping {}: {}", id, device.mapping());
         } catch (RuntimeException error) {
-            logger.warn("Unable to open SDL controller {}", id.value(), error);
+            logger.warn("Unable to open SDL controller {}", id, error);
         }
     }
 
-    private void disconnect(SdlJoystickId id) {
-        if (id == null) return;
-        SdlControllerDevice removed = devices.remove(id.value());
-        if (selectedDevice != null && selectedDevice == id.value()) selectedDevice = null;
+    private void disconnect(int id) {
+        SdlControllerDevice removed = devices.remove(id);
+        if (selectedDevice != null && selectedDevice == id) selectedDevice = null;
         if (removed != null) {
             removed.close();
-            logger.info("Disconnected SDL controller {}", id.value());
+            logger.info("Disconnected SDL controller {}", id);
         }
     }
 
     /**
-     * Feeds the bundled community mapping db only to devices SDL does not already recognize,
-     * so SDL's built-in/native mapping always wins. Eagerly registering all db entries used to
-     * override SDL's own mapping for known controllers, which scrambled stick-click buttons on
-     * some Xbox controllers.
+     * Only uses the community mapping database for devices SDL does not recognize.
+     * SDL's own mapping takes precedence for known controllers.
      */
-    private void applyBundledMapping(SdlJoystickId id) {
-        if (sdl.gamepad().SDL_IsGamepad(id)) return;
-        String guid = String.valueOf(sdl.joystick().SDL_GetJoystickGUIDForID(id))
-                .toLowerCase(Locale.ROOT);
+    private void applyBundledMapping(int id) {
+        if (backend.isGamepad(id)) return;
+        String guid = backend.guid(id).toLowerCase(Locale.ROOT);
         String mapping = gamepadMappings.get(guid);
-        if (mapping == null) return;
-        if (sdl.gamepad().SDL_AddGamepadMapping(mapping) >= 0) {
+        if (mapping != null && backend.addMapping(mapping) >= 0) {
             logger.info("Applied bundled gamepad mapping for unrecognized controller {}", guid);
         }
     }
@@ -280,6 +244,5 @@ public final class SdlDeviceManager implements AutoCloseable {
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
         }
-        sdl.init().SDL_QuitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_GAMEPAD | SDL_INIT_EVENTS);
     }
 }
