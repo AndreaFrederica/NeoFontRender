@@ -804,9 +804,11 @@ public final class AwtModernTextRenderer implements TextRenderBackend {
                     BakedGlyph glyph = draw.glyph;
                     if (draw.obfuscatedSet != null) {
                         long frame = TextAnimationFrame.current();
+                        long instanceSeed = TextAnimationFrame.currentInstanceId() * 0xBF58476D1CE4E5B9L;
                         BakedGlyph random = draw.obfuscatedSet.getRandomGlyph(draw.obfuscatedAdvance,
                                 frame * 0x9E3779B97F4A7C15L
-                                        ^ Float.floatToIntBits(draw.x) * 0xC2B2AE3D27D4EB4FL);
+                                        ^ Float.floatToIntBits(draw.x) * 0xC2B2AE3D27D4EB4FL
+                                        ^ instanceSeed);
                         if (random != null) glyph = random;
                     }
                     if (batcher == null) {

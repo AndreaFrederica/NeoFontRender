@@ -58,10 +58,15 @@ class CosmicCharacterCompositionNativeTest {
         assertEquals("W", candidates[0]);
         assertTrue(candidates.length >= 2);
         assertNotEquals("W", candidates[1]);
-        assertTrue(Math.abs(CosmicNative.measureSized(engine, candidates[1], 0, 9) - width) > 0.01F);
         assertFalse(java.util.Arrays.equals(
                 CosmicNative.renderSized(engine, "W", 0xFFFFFFFF, 0, 9, 4),
                 CosmicNative.renderSized(engine, candidates[1], 0xFFFFFFFF, 0, 9, 4)));
+
+        String[] uniqueWidthCandidates = CosmicTextRenderer.obfuscatedCandidates(100.0F,
+                text -> "W".equals(text) ? 100.0 : 95.0);
+        assertEquals("W", uniqueWidthCandidates[0]);
+        assertTrue(uniqueWidthCandidates.length >= 2);
+        assertNotEquals("W", uniqueWidthCandidates[1]);
     }
 
     @Test

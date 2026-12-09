@@ -43,6 +43,7 @@ public final class NfrGeneralSettingsView extends NfrContentView<NfrGeneralSetti
                         () -> d.builtinFallbacks, value -> d.builtinFallbacks = value))
                 .add(c.toggle("neofontrender.gui.option.relaxed_obfuscation", "neofontrender.tooltip.relaxed_obfuscation",
                         () -> d.relaxedObfuscation, value -> d.relaxedObfuscation = value))
+                .add(c.obfuscationRefreshRate())
                 .add(c.toggle("neofontrender.gui.option.show_main_menu_branding",
                         "neofontrender.tooltip.show_main_menu_branding",
                         () -> d.showMainMenuBranding, value -> d.showMainMenuBranding = value));

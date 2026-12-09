@@ -59,11 +59,13 @@ import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.FloatBuffer;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.CountDownLatch;
@@ -3481,7 +3483,7 @@ public final class CosmicTextRenderer implements TextRenderBackend {
         private static float[] readColor() {
             FloatBuffer value = COLOR_BUFFER.get();
             value.clear();
-            GL11.glGetFloat(GL11.GL_CURRENT_COLOR, value);
+            GlStateManager.getFloat(GL11.GL_CURRENT_COLOR, value);
             return new float[]{value.get(0), value.get(1), value.get(2), value.get(3)};
         }
     }
@@ -3558,11 +3560,24 @@ public final class CosmicTextRenderer implements TextRenderBackend {
         }
     }
 
-    private static final String OBFUSCATED_CANDIDATES =
-            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
-                    + "\u5929\u5730\u7384\u9ec4\u5b87\u5b99\u6d2a\u8352\u4e2d\u6587\u6d4b\u8bd5";
+    private static final String OBFUSCATED_CANDIDATES = buildObfuscatedCandidates();
     private static final String[] RELAXED_OBFUSCATED_CANDIDATES =
             VanillaAsciiSheet.obfuscationGlyphs().split("");
+
+    private static String buildObfuscatedCandidates() {
+        StringBuilder out = new StringBuilder(280);
+        Set<Character> seen = new HashSet<>();
+        String primary = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+                + VanillaAsciiSheet.obfuscationGlyphs()
+                + "\u5929\u5730\u7384\u9ec4\u5b87\u5b99\u6d2a\u8352\u4e2d\u6587\u6d4b\u8bd5";
+        for (int i = 0; i < primary.length(); i++) {
+            char c = primary.charAt(i);
+            if (!Character.isWhitespace(c) && seen.add(c)) {
+                out.append(c);
+            }
+        }
+        return out.toString();
+    }
 
     static String[] obfuscatedCandidates(float target, ToDoubleFunction<String> measure) {
         List<ObfuscatedCandidate> candidates = new ArrayList<>(OBFUSCATED_CANDIDATES.length());
@@ -3575,11 +3590,16 @@ public final class CosmicTextRenderer implements TextRenderBackend {
         }
         if (candidates.isEmpty()) return new String[]{"?"};
         candidates.sort((left, right) -> Double.compare(left.distance(), right.distance()));
-        // The single closest glyph can be the original glyph in a proportional font.
-        // Include the next closest match so the slot can change across frames.
-        double cutoff = candidates.get(Math.min(1, candidates.size() - 1)).distance() + 0.01;
-        return candidates.stream().takeWhile(candidate -> candidate.distance() <= cutoff)
-                .map(ObfuscatedCandidate::glyph).toArray(String[]::new);
+        // Keep proportional-font obfuscation rich like vanilla while still grouping narrow
+        // and wide glyphs into compatible width bands.
+        double secondDistance = candidates.get(Math.min(1, candidates.size() - 1)).distance();
+        double tolerance = Math.max(0.75, target * 0.12);
+        double cutoff = Math.max(tolerance, secondDistance + 0.01);
+        return candidates.stream()
+                .takeWhile(candidate -> candidate.distance() <= cutoff)
+                .limit(48)
+                .map(ObfuscatedCandidate::glyph)
+                .toArray(String[]::new);
     }
 
     private record ObfuscatedCandidate(String glyph, double distance) {}
@@ -3621,9 +3641,16 @@ public final class CosmicTextRenderer implements TextRenderBackend {
         @Override
         public void draw(float x, float y, float alpha) {
             long frame = TextAnimationFrame.current();
+            long instanceSeed = TextAnimationFrame.currentInstanceId() * 0xBF58476D1CE4E5B9L
+                    ^ (run.text.hashCode() * 0x94D049BB133111EBL);
             for (ObfuscatedSlot slot : slots) {
-                int mixed = (int) ((frame * 0x9E3779B97F4A7C15L
-                        + slot.sourceIndex * 0xC2B2AE3D27D4EB4FL) >>> 32);
+                long h = frame * 0x9E3779B97F4A7C15L
+                        ^ (slot.sourceIndex * 0xC2B2AE3D27D4EB4FL)
+                        ^ instanceSeed;
+                h ^= (h >>> 30);
+                h *= 0xBF58476D1CE4E5B9L;
+                h ^= (h >>> 27);
+                int mixed = (int) (h >>> 32);
                 String selected = slot.candidates[Math.floorMod(mixed, slot.candidates.length)];
                 TextRenderResult glyph = renderAtScale(selected, run.argb, run.bold, run.italic,
                         run.underline, run.strikethrough, fontSize, scale);

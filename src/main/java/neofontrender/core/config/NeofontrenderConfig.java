@@ -14,6 +14,7 @@ import neofontrender.api.client.font.BuiltinFontRegistry;
 import neofontrender.core.font.support.FontFileResolver;
 import neofontrender.core.font.support.ShadowColorRemapRules;
 import neofontrender.core.font.support.ShadowColorPolicy;
+import neofontrender.text.animation.TextAnimationFrame;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -660,6 +661,10 @@ public final class NeofontrenderConfig {
         return cached.relaxedObfuscation;
     }
 
+    public static int obfuscationRefreshHz() {
+        return cached.obfuscationRefreshHz;
+    }
+
     /** Master switch for the protocol-aware wrapping system (color tokens are never split). */
     public static boolean protocolWrapEnabled() {
         return cached.protocolWrapEnabled;
@@ -954,6 +959,11 @@ public final class NeofontrenderConfig {
 
     public static void setRelaxedObfuscation(boolean value) {
         setValue("fix.relaxedObfuscation", value);
+    }
+
+    public static void setObfuscationRefreshHz(int hz) {
+        int clamped = hz <= 0 ? 0 : Math.max(10, Math.min(240, hz));
+        setValue("fix.obfuscationRefreshHz", clamped);
     }
 
     public static void setProtocolWrapEnabled(boolean value) {
@@ -1505,6 +1515,7 @@ public final class NeofontrenderConfig {
     private static void refreshCachedOptions() {
         cached = Snapshot.from(config);
         cachedDebugRenderStats = BuildFeatures.RENDER_STATS && cached.debugRenderStats;
+        TextAnimationFrame.setObfuscationRefreshHz(cached.obfuscationRefreshHz);
         TextColorPaletteRegistry.setCustomColorCodes(TextColorPaletteCodec.parse(
             config.getOrElse("compat.colorPalette.custom", DEFAULT_TEXT_COLOR_PALETTE)));
     }
@@ -1686,6 +1697,7 @@ public final class NeofontrenderConfig {
             w.write("[fix]\n");
             w.write("cjkLineBreak = true\n");
             w.write("relaxedObfuscation = false\n");
+            w.write("obfuscationRefreshHz = 60\n");
             w.write("\n");
             w.write("[laboratory]\n");
             w.write("brilliantAnyPosition = false\n");
@@ -1770,6 +1782,7 @@ public final class NeofontrenderConfig {
         config.setComment("fix", "Compatibility and text-behavior fixes.");
         config.setComment("fix.cjkLineBreak", "Allow CJK wrapping opportunities while enforcing basic line-start and line-end punctuation rules.");
         config.setComment("fix.relaxedObfuscation", "Use the vanilla obfuscation character set without filtering by width in the Cosmic and AWT renderers.");
+        config.setComment("fix.obfuscationRefreshHz", "Refresh rate in Hz for §k obfuscated text (0 = every frame, 10-240 Hz; default 60).");
         config.setComment("fix.protocolWrap", "Master switch for protocol-aware wrapping: every wrapped line is rebuilt from the parsed draw state, so color tokens (#RRGGBB gradients, TiC PUA) are never split and gradients keep their phase.");
         config.setComment("fix.protocolWrapScopes.chat", "Use protocol-aware wrapping for chat, books and component-based text.");
         config.setComment("fix.protocolWrapScopes.tooltip", "Use protocol-aware wrapping for tooltips and their inline content.");
@@ -1922,6 +1935,7 @@ public final class NeofontrenderConfig {
         private final boolean fixUnicodeTextDeletion;
         private final boolean fixCjkLineBreak;
         private final boolean relaxedObfuscation;
+        private final int obfuscationRefreshHz;
         private final boolean protocolWrapEnabled;
         private final boolean protocolWrapChat;
         private final boolean protocolWrapTooltip;
@@ -2062,6 +2076,7 @@ public final class NeofontrenderConfig {
             fixUnicodeTextDeletion = true;
             fixCjkLineBreak = true;
             relaxedObfuscation = false;
+            obfuscationRefreshHz = 60;
             protocolWrapEnabled = true;
             protocolWrapChat = true;
             protocolWrapTooltip = true;
@@ -2203,6 +2218,8 @@ public final class NeofontrenderConfig {
             fixUnicodeTextDeletion = config.getOrElse("input.fixUnicodeTextDeletion", true);
             fixCjkLineBreak = config.getOrElse("fix.cjkLineBreak", true);
             relaxedObfuscation = config.getOrElse("fix.relaxedObfuscation", false);
+            int rawObfHz = config.getIntOrElse("fix.obfuscationRefreshHz", 60);
+            obfuscationRefreshHz = rawObfHz <= 0 ? 0 : Math.max(10, Math.min(240, rawObfHz));
             protocolWrapEnabled = config.getOrElse("fix.protocolWrap", true);
             protocolWrapChat = config.getOrElse("fix.protocolWrapScopes.chat", true);
             protocolWrapTooltip = config.getOrElse("fix.protocolWrapScopes.tooltip", true);

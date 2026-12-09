@@ -206,6 +206,15 @@ public final class NfrSettingsControls {
                 .size(260, 24), "neofontrender.tooltip.overlay_refresh");
     }
 
+    public IWidget obfuscationRefreshRate() {
+        List<String> rates = Arrays.asList("0", "10", "15", "20", "30", "45", "60", "90", "120", "144", "165", "240");
+        return tooltip(dropdown("obfuscation_refresh", "neofontrender.gui.option.obfuscation_refresh",
+                () -> Integer.toString(draft.obfuscationRefreshHz),
+                value -> draft.obfuscationRefreshHz = Integer.parseInt(value),
+                rates, value -> "0".equals(value) ? tr("neofontrender.gui.overlay_refresh.every_frame") : value + " Hz")
+                .size(260, 24), "neofontrender.tooltip.obfuscation_refresh");
+    }
+
     public IWidget debugOverlayStyle() {
         List<String> styles = Arrays.asList("panel", "vanilla", "cards", "minimal");
         return tooltip(dropdown("overlay_style", "neofontrender.gui.option.overlay_style",

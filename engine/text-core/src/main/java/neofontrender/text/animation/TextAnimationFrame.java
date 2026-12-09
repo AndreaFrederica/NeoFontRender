@@ -8,6 +8,8 @@ import java.util.concurrent.atomic.AtomicLong;
 public final class TextAnimationFrame {
     private static final int AUTOMATIC_INSTANCE_LIMIT = 1024;
     private static final long AUTOMATIC_INSTANCE_TTL_MILLIS = 1_000L;
+    private static volatile long obfuscationFrameIntervalMillis = 16L;
+    private static final AtomicLong EVERY_FRAME_COUNTER = new AtomicLong(1L);
     private static final ThreadLocal<State> ACTIVE = new ThreadLocal<>();
     private static final ThreadLocal<Boolean> SUPPRESS_NEON_OVERDRAW =
             ThreadLocal.withInitial(() -> false);
@@ -26,15 +28,32 @@ public final class TextAnimationFrame {
 
     private TextAnimationFrame() {}
 
+    /**
+     * Configures the {@code §k} obfuscation refresh rate in Hz.
+     * Passing {@code <= 0} advances the obfuscation frame on every outer draw scope.
+     */
+    public static void setObfuscationRefreshHz(int hz) {
+        if (hz <= 0) {
+            obfuscationFrameIntervalMillis = 0L;
+        } else {
+            obfuscationFrameIntervalMillis = Math.max(1L, Math.round(1000.0 / hz));
+        }
+    }
+
+    private static long nextFrameId(long nowMillis) {
+        long interval = obfuscationFrameIntervalMillis;
+        return interval <= 0L ? EVERY_FRAME_COUNTER.getAndIncrement() : nowMillis / interval;
+    }
+
     public static Scope openCurrent() {
         long now = System.currentTimeMillis();
-        return open(now / 50L, now, 0L, false);
+        return open(nextFrameId(now), now, 0L, false);
     }
 
     /** Opens a logical animation instance supplied by a retained UI owner. */
     public static Scope openInstance(long instanceId) {
         long now = System.currentTimeMillis();
-        return open(now / 50L, now, instanceId, instanceId > 0L);
+        return open(nextFrameId(now), now, instanceId, instanceId > 0L);
     }
 
     /**
@@ -48,15 +67,15 @@ public final class TextAnimationFrame {
         }
         long now = System.currentTimeMillis();
         AutomaticFrame frame = AUTOMATIC_FRAME.get();
-        long frameId = now / 50L;
-        if (frame.frameId != frameId) {
-            frame.frameId = frameId;
+        long autoFrameId = now / 50L;
+        if (frame.frameId != autoFrameId) {
+            frame.frameId = autoFrameId;
             frame.occurrences.clear();
         }
         AutomaticBaseKey baseKey = new AutomaticBaseKey(source, x, y);
         int occurrence = frame.occurrences.merge(baseKey, 1, Integer::sum) - 1;
         long instanceId = automaticInstance(source, x, y, occurrence, now);
-        return open(now / 50L, now, instanceId, true);
+        return open(nextFrameId(now), now, instanceId, true);
     }
 
     public static Scope open(long frameId) {
@@ -125,7 +144,7 @@ public final class TextAnimationFrame {
 
     public static long current() {
         State state = ACTIVE.get();
-        return state == null ? System.currentTimeMillis() / 50L : state.frameId;
+        return state == null ? nextFrameId(System.currentTimeMillis()) : state.frameId;
     }
 
     /** Millisecond timestamp shared by every layer of one logical text draw. */

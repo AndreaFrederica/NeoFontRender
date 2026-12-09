@@ -24,8 +24,7 @@ import java.util.Set;
 public class FontSet implements AutoCloseable {
 
     private static final Random RANDOM = new Random();
-    private static final String OBFUSCATED_CANDIDATES =
-            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+    private static final String OBFUSCATED_CANDIDATES = VanillaAsciiSheet.obfuscationGlyphs();
     private static final int MAX_BAKED_GLYPHS = 4096;
     private static final int MAX_GLYPH_INFOS = 4096;
 
@@ -38,6 +37,7 @@ public class FontSet implements AutoCloseable {
     private final Map<Integer, GlyphInfo> glyphInfos;
     private final Map<Integer, BakedGlyph> bakedGlyphs;
     private final Map<Integer, List<Integer>> glyphsByWidth = new HashMap<>();
+    private final List<Integer> validObfuscationGlyphs = new ArrayList<>();
     private long glyphInfoHits;
     private long glyphInfoMisses;
     private long bakedGlyphHits;
@@ -90,8 +90,12 @@ public class FontSet implements AutoCloseable {
             }
             for (int i = 0; i < OBFUSCATED_CANDIDATES.length(); ) {
                 int cp = OBFUSCATED_CANDIDATES.codePointAt(i);
-                if (seen.add(cp)) {
-                    addGlyphWidthBucket(cp, getGlyphInfo(cp));
+                GlyphInfo info = getGlyphInfo(cp);
+                if (info != null && !Character.isWhitespace(cp)) {
+                    validObfuscationGlyphs.add(cp);
+                    if (seen.add(cp)) {
+                        addGlyphWidthBucket(cp, info);
+                    }
                 }
                 i += Character.charCount(cp);
             }
@@ -313,14 +317,13 @@ public class FontSet implements AutoCloseable {
     @Nullable
     public BakedGlyph getRandomGlyph(float advance) {
         if (NeofontrenderConfig.relaxedObfuscation()) {
+            if (!validObfuscationGlyphs.isEmpty()) {
+                return getGlyph(validObfuscationGlyphs.get(RANDOM.nextInt(validObfuscationGlyphs.size())));
+            }
             String glyphs = VanillaAsciiSheet.obfuscationGlyphs();
             return getGlyph(glyphs.charAt(RANDOM.nextInt(glyphs.length())));
         }
-        int w = (int) Math.ceil(advance);
-        List<Integer> bucket = glyphsByWidth.get(w);
-        if (bucket == null || bucket.isEmpty()) {
-            bucket = findNearestGlyphBucket(w);
-        }
+        List<Integer> bucket = resolveObfuscationBucket((int) Math.ceil(advance));
         if (bucket == null || bucket.isEmpty()) {
             return null;
         }
@@ -331,17 +334,40 @@ public class FontSet implements AutoCloseable {
     /** Deterministic variant used to keep foreground and shadow aligned in one animation frame. */
     @Nullable
     public BakedGlyph getRandomGlyph(float advance, long seed) {
-        int mixed = (int) (seed ^ seed >>> 32);
+        long h = seed;
+        h ^= (h >>> 30);
+        h *= 0xBF58476D1CE4E5B9L;
+        h ^= (h >>> 27);
+        int mixed = (int) (h ^ (h >>> 32));
         if (NeofontrenderConfig.relaxedObfuscation()) {
+            if (!validObfuscationGlyphs.isEmpty()) {
+                return getGlyph(validObfuscationGlyphs.get(Math.floorMod(mixed, validObfuscationGlyphs.size())));
+            }
             String glyphs = VanillaAsciiSheet.obfuscationGlyphs();
             return getGlyph(glyphs.charAt(Math.floorMod(mixed, glyphs.length())));
         }
-        int w = (int) Math.ceil(advance);
-        List<Integer> bucket = glyphsByWidth.get(w);
-        if (bucket == null || bucket.isEmpty()) bucket = findNearestGlyphBucket(w);
+        List<Integer> bucket = resolveObfuscationBucket((int) Math.ceil(advance));
         if (bucket == null || bucket.isEmpty()) return null;
         int cp = bucket.get(Math.floorMod(mixed, bucket.size()));
         return getGlyph(cp);
+    }
+
+    @Nullable
+    private List<Integer> resolveObfuscationBucket(int width) {
+        List<Integer> exact = glyphsByWidth.get(width);
+        if (exact != null && exact.size() >= 4) {
+            return exact;
+        }
+        List<Integer> combined = new ArrayList<>();
+        if (exact != null) combined.addAll(exact);
+        List<Integer> narrower = glyphsByWidth.get(width - 1);
+        if (narrower != null) combined.addAll(narrower);
+        List<Integer> wider = glyphsByWidth.get(width + 1);
+        if (wider != null) combined.addAll(wider);
+        if (!combined.isEmpty()) {
+            return combined;
+        }
+        return findNearestGlyphBucket(width);
     }
 
     @Nullable
