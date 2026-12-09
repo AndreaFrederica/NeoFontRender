@@ -8,6 +8,7 @@ import neofontrender.api.text.TextVisualBounds;
 import neofontrender.api.text.paragraph.TextParagraphProvider;
 import neofontrender.api.text.route.TextRenderRouteApi;
 import neofontrender.api.text.route.TextRenderRouteLayout;
+import neofontrender.core.font.support.FontRenderTuning;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -62,10 +63,15 @@ final class TooltipTextLine {
     }
 
     void draw(FontRenderer font, float x, float y, int color, boolean shadow) {
-        for (Run run : runs) {
-            // Keep FontRenderer's alpha, palette and scale-tuning hooks. It dispatches to
-            // the same route; only paragraph placement is retained here.
-            font.drawString(run.layout.source(), x + run.x, y + run.y, color, shadow);
+        FontRenderTuning.updateFromCurrentGlState(shadow);
+        // Rasterize at the final screen scale so fractional tooltip sizes avoid extra downsampling.
+        try (FontRenderTuning.RasterScaleScope ignored =
+                     FontRenderTuning.pinRasterScale(FontRenderTuning.currentGuiScale())) {
+            for (Run run : runs) {
+                // Keep FontRenderer's alpha, palette and scale-tuning hooks. It dispatches to
+                // the same route; only paragraph placement is retained here.
+                font.drawString(run.layout.source(), x + run.x, y + run.y, color, shadow);
+            }
         }
     }
 
