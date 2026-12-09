@@ -2,6 +2,7 @@ package neofontrender.client.gui.component.base;
 
 import com.cleanroommc.modularui.api.widget.IWidget;
 import com.cleanroommc.modularui.api.layout.ILayoutWidget;
+import com.cleanroommc.modularui.screen.viewport.ModularGuiContext;
 import com.cleanroommc.modularui.widget.ScrollWidget;
 import com.cleanroommc.modularui.widget.scroll.VerticalScrollData;
 import com.cleanroommc.modularui.api.navigation.NavigationAction;
@@ -15,6 +16,8 @@ public final class NfrScrollablePane extends ScrollWidget<NfrScrollablePane> imp
     private int contentWidth;
     private int contentHeight;
     private boolean restored;
+    private int lastWindowScrollY = Integer.MIN_VALUE;
+    private int lastWindowHeight = Integer.MIN_VALUE;
 
     public NfrScrollablePane(IWidget content) {
         super(new VerticalScrollData());
@@ -42,13 +45,50 @@ public final class NfrScrollablePane extends ScrollWidget<NfrScrollablePane> imp
         int width = Math.min(contentWidth, Math.max(0, getArea().w()));
         NfrLayout.place(content, 0, 0, width, contentHeight);
         getScrollArea().getScrollY().setScrollSize(contentHeight);
+        syncVisibleWindow(true);
         return true;
+    }
+
+    @Override
+    public void onUpdate() {
+        super.onUpdate();
+        syncVisibleWindow(false);
+    }
+
+    @Override
+    public void preDraw(ModularGuiContext context, boolean transformed) {
+        if (!transformed) {
+            syncVisibleWindow(false);
+        }
+        super.preDraw(context, transformed);
+    }
+
+    public void resetScroll() {
+        scrollTo(0);
+    }
+
+    public void scrollTo(int scrollY) {
+        getScrollArea().getScrollY().scrollTo(getScrollArea(), Math.max(0, scrollY));
+        syncVisibleWindow(true);
+    }
+
+    private void syncVisibleWindow(boolean force) {
+        if (!(content instanceof NfrVirtualWindow)) return;
+        int scrollY = getScrollY();
+        int viewportHeight = Math.max(0, getArea().h());
+        if (!force && scrollY == lastWindowScrollY && viewportHeight == lastWindowHeight) {
+            return;
+        }
+        lastWindowScrollY = scrollY;
+        lastWindowHeight = viewportHeight;
+        ((NfrVirtualWindow) content).updateVisibleWindow(scrollY, scrollY + viewportHeight);
     }
 
     public void restoreScrollOnce(int scrollY) {
         if (!restored) {
             getScrollArea().getScrollY().scrollTo(getScrollArea(), scrollY);
             restored = true;
+            syncVisibleWindow(true);
         }
     }
 }

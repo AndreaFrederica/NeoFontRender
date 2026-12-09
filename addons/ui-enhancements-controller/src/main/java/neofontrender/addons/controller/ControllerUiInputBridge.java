@@ -24,7 +24,7 @@ import neofontrender.addons.api.ui.navigation.UiNode;
 import neofontrender.addons.api.ui.navigation.UiNavigationApi;
 import neofontrender.addons.controller.sdl.ControllerSnapshot;
 import neofontrender.addons.controller.sdl.SdlDeviceManager;
-import org.lwjgl.glfw.GLFW;
+import neofontrender.addons.cursor.NativeCursor;
 import org.lwjgl.input.Mouse;
 
 import java.util.EnumMap;
@@ -332,12 +332,7 @@ public final class ControllerUiInputBridge {
     }
 
     private void setCursorHidden(boolean hidden) {
-        if (cursorHidden == hidden) return;
-        long window = GLFW.glfwGetCurrentContext();
-        if (window == 0L) return;
-        GLFW.glfwSetInputMode(window, GLFW.GLFW_CURSOR,
-                hidden ? GLFW.GLFW_CURSOR_HIDDEN : GLFW.GLFW_CURSOR_NORMAL);
-        cursorHidden = hidden;
+        if (cursorHidden != hidden && NativeCursor.setHidden(hidden)) cursorHidden = hidden;
     }
 
     private static final class ActionEdge {

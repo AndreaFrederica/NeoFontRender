@@ -8,13 +8,16 @@ import com.cleanroommc.modularui.api.navigation.NavigationAction;
 import com.cleanroommc.modularui.api.navigation.NavigationInfo;
 import com.cleanroommc.modularui.api.navigation.NavigationRole;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Gui;
 
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 /** Shared text button with stable font drawing for ModularUI screens. */
 public class NfrTextButton extends ButtonWidget<NfrTextButton> {
     private final Supplier<String> label;
     private final boolean centered;
+    private BooleanSupplier active;
 
     public NfrTextButton(Supplier<String> label, boolean centered) {
         this.label = label;
@@ -23,6 +26,26 @@ public class NfrTextButton extends ButtonWidget<NfrTextButton> {
                 .label(label)
                 .actions(NavigationAction.ACTIVATE, NavigationAction.SECONDARY)
                 .build());
+        NfrSettingsSearch.register(this, label, "button", "action");
+    }
+
+    public NfrTextButton active(BooleanSupplier active) {
+        this.active = active;
+        return this;
+    }
+
+    @Override
+    public void drawBackground(ModularGuiContext context, WidgetThemeEntry<?> widgetTheme) {
+        if (active != null && active.getAsBoolean()) {
+            drawSelectedBackground(getArea().w(), getArea().h());
+        } else {
+            super.drawBackground(context, widgetTheme);
+        }
+    }
+
+    public static void drawSelectedBackground(int width, int height) {
+        Gui.drawRect(0, 0, width, height, 0xB0003438);
+        Gui.drawRect(0, 0, Math.min(2, width), height, 0xFF00DCE8);
     }
 
     @Override

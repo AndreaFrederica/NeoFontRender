@@ -16,8 +16,8 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import neofontrender.addons.mixin.AccessorGuiChatFeatures;
 import neofontrender.addons.mixin.AccessorGuiNewChatFeatures;
 import org.lwjgl.input.Mouse;
-import neofontrender.addons.api.inline.InlineTextEngine;
-import neofontrender.addons.api.inline.InlineTextLayout;
+import neofontrender.api.text.route.TextRenderRouteApi;
+import neofontrender.api.text.route.TextRenderRouteLayout;
 import neofontrender.addons.cjk.ChatTypographyRenderer;
 
 import java.util.List;
@@ -106,6 +106,15 @@ public final class ChatCopyController {
         Hit hit = hit(chat, button != 0 || !pressed && dragging);
 
         if (button == 0 && pressed) {
+            // A chat component with a click event owns the click (for example CRT's
+            // "Click to copy" item output).  Starting our drag selection as well makes
+            // the subsequent mouse movement select whatever row happens to be under the
+            // pointer, and the release event can then overwrite the component's clipboard
+            // value.  Let the component handler receive the complete click gesture.
+            if (hasClickEventAt(chat)) {
+                dragging = false;
+                return;
+            }
             if (hit == null) return;
             ChatContextMenu.INSTANCE.close();
             selectedHistoryText = "";
@@ -162,16 +171,16 @@ public final class ChatCopyController {
             ChatSelectionModel.Range range = ranges.get(line);
             if (range == null || range.start >= range.end) continue;
             String value = text(line);
-            InlineTextLayout layout = InlineTextEngine.layout(minecraft.fontRenderer, value);
+            TextRenderRouteLayout layout = TextRenderRouteApi.layout(minecraft.fontRenderer, value);
             ITextComponent component = line.getChatComponent();
             boolean positioned = ChatTypographyRenderer.isPositioned(component)
-                    && !layout.hasGlyphs();
+                    && !layout.hasInlineContent();
             float startX = positioned
                     ? ChatTypographyRenderer.xAtFormattedIndex(component, range.start)
-                    : layout.widthTo(minecraft.fontRenderer, range.start);
+                    : layout.widthToSource(range.start);
             float endX = positioned
                     ? ChatTypographyRenderer.xAtFormattedIndex(component, range.end)
-                    : layout.widthTo(minecraft.fontRenderer, range.end);
+                    : layout.widthToSource(range.end);
             int x1 = 2 + Math.round(scale * (textOffset + startX));
             int x2 = 2 + Math.round(scale * (textOffset + endX));
             int before = ChatInlineLayout.heightBefore(lines, scroll, row, minecraft.fontRenderer);
@@ -204,6 +213,15 @@ public final class ChatCopyController {
             return clean == null ? "" : clean;
         }
         return EnhancedChatFeatures.ampersandFormatting() ? value.replace('\u00A7', '&') : value;
+    }
+
+    /** Returns whether a rendered component has an action that must receive the mouse click. */
+    public static boolean hasClickEvent(ITextComponent component) {
+        return component != null && component.getStyle().getClickEvent() != null;
+    }
+
+    private static boolean hasClickEventAt(GuiNewChat chat) {
+        return hasClickEvent(chat.getChatComponent(Mouse.getX(), Mouse.getY()));
     }
 
     static void copyPlainToClipboard(String value) {
@@ -262,14 +280,20 @@ public final class ChatCopyController {
         String value = text(line);
         int textX = Math.max(0, panelX - ChatHeadRenderer.textOffset());
         ITextComponent component = line.getChatComponent();
-        InlineTextLayout layout = InlineTextEngine.layout(minecraft.fontRenderer, value);
-        int position = ChatTypographyRenderer.isPositioned(component) && !layout.hasGlyphs()
+        TextRenderRouteLayout layout = TextRenderRouteApi.layout(minecraft.fontRenderer, value);
+        int position = ChatTypographyRenderer.isPositioned(component) && !layout.hasInlineContent()
                 ? ChatTypographyRenderer.formattedIndexAt(component, textX)
-                : layout.sourceIndexAt(minecraft.fontRenderer, textX);
+                : layout.sourceIndexAt(textX);
+        ChatHeadLineMetadata headMetadata = line instanceof ChatHeadLineMetadata ? (ChatHeadLineMetadata) line : null;
+        ChatHeadLineMetadata older = index + 1 < chatLines.size() && chatLines.get(index + 1) instanceof ChatHeadLineMetadata
+                ? (ChatHeadLineMetadata) chatLines.get(index + 1) : null;
         boolean head = EnhancedChatFeatures.playerHeads()
                 && panelX >= 0 && panelX < ChatHeadRenderer.HEAD_SIZE
                 && line instanceof ChatHeadLineMetadata
-                && ((ChatHeadLineMetadata) line).nfrUi$isFirstFragment();
+                && !ChatHeadRenderer.isServer(headMetadata.nfrUi$getSenderId(), headMetadata.nfrUi$getMessageMetadata())
+                && ChatHeadRenderer.showMessageHead(headMetadata.nfrUi$getSenderId(), headMetadata.nfrUi$getMessageMetadata(),
+                        headMetadata.nfrUi$isFirstFragment(), older == null ? null : older.nfrUi$getSenderId(),
+                        older == null ? null : older.nfrUi$getMessageMetadata(), older != null);
         return new Hit(line, Math.max(0, Math.min(value.length(), position)), head);
     }
 

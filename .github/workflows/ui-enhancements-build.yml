@@ -5,17 +5,21 @@ on:
   pull_request:
     paths:
       - 'addons/ui-enhancements/**'
+      - 'tools/tiqian/**'
+      - 'engine/audio/**'
       - 'addons/ui-enhancements-common/**'
       - 'addons/ui-enhancements-controller/**'
       - 'addons/ui-enhancements-server/**'
       - 'addons/electric-elytra/**'
       - '.gitmodules'
+      - 'external/ModularUI'
       - 'src/main/java/icyllis/arc3d/**'
       - 'src/main/java/neofontrender/api/**'
       - 'src/main/resources/META-INF/LICENSE-Arc3D.txt'
       - 'build.gradle'
       - 'settings.gradle'
       - 'gradle.properties'
+      - 'gradle/versions.properties'
       - 'gradle/**'
       - 'gradlew'
       - 'gradlew.bat'
@@ -27,17 +31,21 @@ on:
       - '**'
     paths:
       - 'addons/ui-enhancements/**'
+      - 'tools/tiqian/**'
+      - 'engine/audio/**'
       - 'addons/ui-enhancements-common/**'
       - 'addons/ui-enhancements-controller/**'
       - 'addons/ui-enhancements-server/**'
       - 'addons/electric-elytra/**'
       - '.gitmodules'
+      - 'external/ModularUI'
       - 'src/main/java/icyllis/arc3d/**'
       - 'src/main/java/neofontrender/api/**'
       - 'src/main/resources/META-INF/LICENSE-Arc3D.txt'
       - 'build.gradle'
       - 'settings.gradle'
       - 'gradle.properties'
+      - 'gradle/versions.properties'
       - 'gradle/**'
       - 'gradlew'
       - 'gradlew.bat'
@@ -70,7 +78,7 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build pinned ModularUI dependency
+      - name: Build ModularUI submodule dependency
         id: modularui
         uses: ./.github/actions/prepare-modularui
 
@@ -81,13 +89,24 @@ jobs:
           java-version: '25'
           cache: gradle
 
+      - name: Install Nix for Tiqian generation
+        uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Install audio test encoder
+        run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+
       - name: Build and stage bundle
         run: >-
           ./gradlew
+          :engine:audio:testBundledAudio
           :addons:ui-enhancements:stageUiEnhancementsRelease
           :addons:ui-enhancements-controller:stageUiEnhancementsControllerRelease
           :addons:ui-enhancements-server:stageUiEnhancementsServerRelease
           :addons:electric-elytra:stageElectricElytraRelease
+          :addons:mui-xml-showcase:stageMuiXmlShowcaseRelease
           --no-daemon
 
       - name: Validate installable JARs
@@ -97,15 +116,17 @@ jobs:
         run: |
           set -euo pipefail
           read_property() {
-            sed -n "s/^$1[[:space:]]*=[[:space:]]*//p" gradle.properties | tr -d '\r' | xargs
+            sed -n "s/^$1[[:space:]]*=[[:space:]]*//p" gradle/versions.properties | tr -d '\r' | xargs
           }
           UIE_VERSION="$(read_property ui_enhancements_version)"
           expected=(
             "build/release/modularui/modularui-${MODULARUI_VERSION}.jar"
             "build/release/uie/neofontrender-ui-enhancements-${UIE_VERSION}.jar"
+            "build/release/uie/neofontrender-ui-enhancements-extras-${UIE_VERSION}.jar"
             "build/release/uie-controller/neofontrender-ui-enhancements-controller-$(read_property ui_enhancements_controller_version).jar"
             "build/release/uie-server/neofontrender-ui-enhancements-server-$(read_property ui_enhancements_server_version).jar"
             "build/release/electric-elytra/neofontrender-electric-elytra-$(read_property electric_elytra_version).jar"
+            "build/release/mui-xml-showcase/neofontrender-mui-xml-showcase-$(read_property mui_xml_showcase_version).jar"
           )
           for jar in "${expected[@]}"; do
             test -s "$jar" || { echo "Missing release JAR: $jar" >&2; exit 1; }
@@ -120,6 +141,16 @@ jobs:
           grep -Fxq 'META-INF/LICENSE-Tiqian.txt' <<<"$entries"
           grep -Fxq 'META-INF/NOTICE-Tiqian.md' <<<"$entries"
           grep -q 'nfr-tiqian-jvm' <<<"$entries"
+          grep -Fxq 'neofontrender/audio/Playlist.class' <<<"$entries"
+          if grep -Eq '(^|/)(audio-bundled|jieba-analysis|jaudiotagger).*\.jar$|^(com/sedmelluq|com/huaban|org/jaudiotagger)/|^neofontrender/audio/LavaPcmStream' <<<"$entries"; then
+            echo "Optional libraries must be in Revo UI Extras" >&2
+            exit 1
+          fi
+          extras="$(jar tf "build/release/uie/neofontrender-ui-enhancements-extras-${UIE_VERSION}.jar")"
+          grep -Fxq 'neofontrender/addons/extras/UiEnhancementsExtras.class' <<<"$extras"
+          grep -Fxq 'neofontrender/audio/LavaPcmStream.class' <<<"$extras"
+          grep -Fxq 'org/jaudiotagger/audio/AudioFileIO.class' <<<"$extras"
+          grep -Fxq 'com/huaban/analysis/jieba/JiebaSegmenter.class' <<<"$extras"
 
       - name: Upload bundle artifact
         uses: actions/upload-artifact@v4
@@ -131,5 +162,6 @@ jobs:
             build/release/uie-controller/*.jar
             build/release/uie-server/*.jar
             build/release/electric-elytra/*.jar
+            build/release/mui-xml-showcase/*.jar
           if-no-files-found: error
           retention-days: 14

@@ -30,6 +30,7 @@ public final class NfrShadowSettingsView extends NfrContentView<NfrShadowSetting
                 .add(c.toggle("neofontrender.gui.option.shadow_modern",
                         "neofontrender.tooltip.shadow_modern",
                         () -> d.modernShadow, value -> d.modernShadow = value, draftOnly))
+                .add(c.shadowBlurBackend())
                 .add(c.shadowColorMode(draftOnly))
                 .add(c.shadowColoredFunction(draftOnly))
                 .add(c.decimalSlider("neofontrender.gui.option.shadow_colored_ratio",

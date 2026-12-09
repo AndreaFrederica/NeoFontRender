@@ -68,8 +68,8 @@ jobs:
             exit 0
           fi
 
-          main_version="$(sed -n 's/^mod_version[[:space:]]*=[[:space:]]*//p' gradle.properties | tr -d '\r' | xargs)"
-          uie_version="$(sed -n 's/^ui_enhancements_version[[:space:]]*=[[:space:]]*//p' gradle.properties | tr -d '\r' | xargs)"
+          main_version="$(sed -n 's/^mod_version[[:space:]]*=[[:space:]]*//p' gradle/versions.properties | tr -d '\r' | xargs)"
+          uie_version="$(sed -n 's/^ui_enhancements_version[[:space:]]*=[[:space:]]*//p' gradle/versions.properties | tr -d '\r' | xargs)"
 
           if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "$MANUAL_PUBLISH" != "true" ]]; then
             if [[ "$MANUAL_TARGET" == "main" ]]; then
@@ -173,7 +173,7 @@ jobs:
             target: x86_64-apple-darwin
             resource: macos-x86_64
             library: libneofontrender_cosmic.dylib
-          - runner: macos-14
+          - runner: macos-15
             target: aarch64-apple-darwin
             resource: macos-aarch64
             library: libneofontrender_cosmic.dylib
@@ -187,6 +187,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ needs.release-meta.outputs.ref }}
+          submodules: recursive
 
       - name: Install Rust 1.91.1
         uses: dtolnay/rust-toolchain@1.91.1
@@ -253,6 +254,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ needs.release-meta.outputs.ref }}
+          submodules: recursive
 
       - name: Grant execute permission for Gradle wrapper
         run: |
@@ -262,7 +264,7 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build pinned ModularUI dependency
+      - name: Build ModularUI submodule dependency
         id: modularui
         uses: ./.github/actions/prepare-modularui
 
@@ -306,6 +308,11 @@ jobs:
           ./gradlew stageMainRelease
           -PcosmicNativeBundleDir="${{ github.workspace }}/cosmic-natives"
           --no-daemon
+
+      - name: Build and stage Outlands main distributions
+        run: >-
+          ./gradlew -PloaderTarget=otl -Dorg.gradle.jvmargs=-Xmx6G --max-workers=2 --project-cache-dir=.gradle/otl-project stageMainRelease :modularui-otl:stageModularUiRelease
+          -PcosmicNativeBundleDir="${{ github.workspace }}/cosmic-natives" --configure-on-demand --no-daemon
 
       - name: Verify staged main distributions
         shell: bash
@@ -364,7 +371,9 @@ jobs:
           name: neofontrender-${{ needs.release-meta.outputs.version || 'ci' }}
           path: |
             build/release/main/*.jar
+            build/otl/release/main/*-otl.jar
             build/release/modularui/*.jar
+            build/otl/release/modularui/*-otl.jar
           if-no-files-found: error
           retention-days: 14
 
@@ -376,7 +385,9 @@ jobs:
           name: Revo Font ${{ needs.release-meta.outputs.version }}
           files: |
             build/release/main/*.jar
+            build/otl/release/main/*-otl.jar
             build/release/modularui/*.jar
+            build/otl/release/modularui/*-otl.jar
           generate_release_notes: true
           fail_on_unmatched_files: true
 
@@ -418,7 +429,7 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build pinned ModularUI dependency
+      - name: Build ModularUI submodule dependency
         id: modularui
         uses: ./.github/actions/prepare-modularui
 
@@ -429,14 +440,41 @@ jobs:
           java-version: '25'
           cache: gradle
 
+      - name: Install Nix for Tiqian generation
+        uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Install audio test encoder
+        run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+
       - name: Build and stage Revo UI bundle
         run: >-
           ./gradlew
+          :engine:audio:testBundledAudio
           :addons:ui-enhancements:stageUiEnhancementsRelease
           :addons:ui-enhancements-controller:stageUiEnhancementsControllerRelease
           :addons:ui-enhancements-server:stageUiEnhancementsServerRelease
           :addons:electric-elytra:stageElectricElytraRelease
+          :addons:mui-xml-showcase:stageMuiXmlShowcaseRelease
           --no-daemon
+
+      - name: Build and stage Outlands Revo UI bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          stages=(
+            :modularui-otl:stageModularUiRelease
+            :addons:ui-enhancements:stageUiEnhancementsRelease
+            :addons:ui-enhancements-server:stageUiEnhancementsServerRelease
+            :addons:electric-elytra:stageElectricElytraRelease
+            :addons:mui-xml-showcase:stageMuiXmlShowcaseRelease
+          )
+          for stage in "${stages[@]}"; do
+            ./gradlew -PloaderTarget=otl -Dorg.gradle.jvmargs=-Xmx6G --max-workers=2 \
+              --project-cache-dir=.gradle/otl-project --configure-on-demand --no-daemon "$stage"
+          done
 
       - name: Verify staged Revo UI bundle
         shell: bash
@@ -445,15 +483,17 @@ jobs:
         run: |
           set -euo pipefail
           read_property() {
-            sed -n "s/^$1[[:space:]]*=[[:space:]]*//p" gradle.properties | tr -d '\r' | xargs
+            sed -n "s/^$1[[:space:]]*=[[:space:]]*//p" gradle/versions.properties | tr -d '\r' | xargs
           }
           UIE_VERSION="$(read_property ui_enhancements_version)"
           expected=(
             "build/release/modularui/modularui-${MODULARUI_VERSION}.jar"
             "build/release/uie/neofontrender-ui-enhancements-${UIE_VERSION}.jar"
+            "build/release/uie/neofontrender-ui-enhancements-extras-${UIE_VERSION}.jar"
             "build/release/uie-controller/neofontrender-ui-enhancements-controller-$(read_property ui_enhancements_controller_version).jar"
             "build/release/uie-server/neofontrender-ui-enhancements-server-$(read_property ui_enhancements_server_version).jar"
             "build/release/electric-elytra/neofontrender-electric-elytra-$(read_property electric_elytra_version).jar"
+            "build/release/mui-xml-showcase/neofontrender-mui-xml-showcase-$(read_property mui_xml_showcase_version).jar"
           )
           for jar in "${expected[@]}"; do
             test -s "$jar" || { echo "Missing release JAR: $jar" >&2; exit 1; }
@@ -468,6 +508,16 @@ jobs:
           grep -Fxq 'META-INF/LICENSE-Tiqian.txt' <<<"$entries"
           grep -Fxq 'META-INF/NOTICE-Tiqian.md' <<<"$entries"
           grep -q 'nfr-tiqian-jvm' <<<"$entries"
+          grep -Fxq 'neofontrender/audio/Playlist.class' <<<"$entries"
+          if grep -Eq '(^|/)(audio-bundled|jieba-analysis|jaudiotagger).*\.jar$|^(com/sedmelluq|com/huaban|org/jaudiotagger)/|^neofontrender/audio/LavaPcmStream' <<<"$entries"; then
+            echo "Optional libraries must be in Revo UI Extras" >&2
+            exit 1
+          fi
+          extras="$(jar tf "build/release/uie/neofontrender-ui-enhancements-extras-${UIE_VERSION}.jar")"
+          grep -Fxq 'neofontrender/addons/extras/UiEnhancementsExtras.class' <<<"$extras"
+          grep -Fxq 'neofontrender/audio/LavaPcmStream.class' <<<"$extras"
+          grep -Fxq 'org/jaudiotagger/audio/AudioFileIO.class' <<<"$extras"
+          grep -Fxq 'com/huaban/analysis/jieba/JiebaSegmenter.class' <<<"$extras"
 
       - name: Upload Revo UI bundle workflow artifact
         uses: actions/upload-artifact@v4
@@ -475,10 +525,16 @@ jobs:
           name: revo-ui-bundle-${{ needs.release-meta.outputs.version }}
           path: |
             build/release/modularui/*.jar
+            build/otl/release/modularui/*-otl.jar
             build/release/uie/*.jar
+            build/otl/release/uie/*-otl.jar
             build/release/uie-controller/*.jar
             build/release/uie-server/*.jar
+            build/otl/release/uie-server/*-otl.jar
             build/release/electric-elytra/*.jar
+            build/otl/release/electric-elytra/*-otl.jar
+            build/release/mui-xml-showcase/*.jar
+            build/otl/release/mui-xml-showcase/*-otl.jar
           if-no-files-found: error
           retention-days: 14
 
@@ -488,11 +544,21 @@ jobs:
         with:
           tag_name: ${{ needs.release-meta.outputs.tag }}
           name: Revo UI ${{ needs.release-meta.outputs.version }}
+          body: |
+            Install the Revo UI JAR for OGG Vorbis playback and English spell checking.
+            Add the matching Revo UI Extras JAR for MP3, FLAC, WAV, seeking, local album tags, and Simplified Chinese spell checking.
           files: |
             build/release/modularui/*.jar
-            build/release/uie/*.jar
+            build/otl/release/modularui/*-otl.jar
+            build/release/uie/neofontrender-ui-enhancements-${{ needs.release-meta.outputs.version }}.jar
+            build/release/uie/neofontrender-ui-enhancements-extras-${{ needs.release-meta.outputs.version }}.jar
+            build/otl/release/uie/*-otl.jar
             build/release/uie-controller/*.jar
             build/release/uie-server/*.jar
+            build/otl/release/uie-server/*-otl.jar
             build/release/electric-elytra/*.jar
+            build/otl/release/electric-elytra/*-otl.jar
+            build/release/mui-xml-showcase/*.jar
+            build/otl/release/mui-xml-showcase/*-otl.jar
           generate_release_notes: true
           fail_on_unmatched_files: true

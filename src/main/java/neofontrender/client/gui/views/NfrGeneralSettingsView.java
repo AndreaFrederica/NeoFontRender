@@ -19,6 +19,12 @@ public final class NfrGeneralSettingsView extends NfrContentView<NfrGeneralSetti
     private static NfrOptionsGrid options(NfrSettingsDraft d, NfrSettingsControls c, int route) {
         return c.grid()
                 .add(c.engine(route))
+                .add(c.compatRasterBackend(route))
+                .add(c.debugOverlayEngine(route))
+                .add(c.toggle("neofontrender.gui.option.optimize_overlay", "neofontrender.tooltip.optimize_overlay",
+                        () -> d.optimizeDebugOverlay, value -> d.optimizeDebugOverlay = value))
+                .add(c.debugOverlayRefreshRate())
+                .add(c.debugOverlayStyle())
                 .add(c.antialias())
                 .add(c.style())
                 .add(c.toggleText(() -> I18n.format("neofontrender.gui.option.enabled"),
@@ -34,6 +40,12 @@ public final class NfrGeneralSettingsView extends NfrContentView<NfrGeneralSetti
                 .add(c.toggle("neofontrender.gui.option.fractional", "neofontrender.tooltip.fractional",
                         () -> d.fractionalMetrics, value -> d.fractionalMetrics = value))
                 .add(c.toggle("neofontrender.gui.option.builtins", "neofontrender.tooltip.builtins",
-                        () -> d.builtinFallbacks, value -> d.builtinFallbacks = value));
+                        () -> d.builtinFallbacks, value -> d.builtinFallbacks = value))
+                .add(c.toggle("neofontrender.gui.option.relaxed_obfuscation", "neofontrender.tooltip.relaxed_obfuscation",
+                        () -> d.relaxedObfuscation, value -> d.relaxedObfuscation = value))
+                .add(c.obfuscationRefreshRate())
+                .add(c.toggle("neofontrender.gui.option.show_main_menu_branding",
+                        "neofontrender.tooltip.show_main_menu_branding",
+                        () -> d.showMainMenuBranding, value -> d.showMainMenuBranding = value));
     }
 }

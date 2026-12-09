@@ -1,15 +1,16 @@
 plugins {
     id 'java'
-    id 'xyz.wagyourtail.unimined' version '1.4.26-kappa'
 }
 
+apply from: rootProject.file('gradle/scripts/minecraft-target.gradle')
+
 group = 'neofontrender.addons'
-version = providers.gradleProperty('ui_enhancements_controller_version').get()
+version = nfrVersion('ui_enhancements_controller_version')
 
 base { archivesName = 'neofontrender-ui-enhancements-controller' }
 
 java {
-    toolchain { languageVersion = JavaLanguageVersion.of(25) }
+    toolchain { languageVersion = JavaLanguageVersion.of(nfrVersion('java_version').toInteger()) }
 }
 
 repositories {
@@ -31,39 +32,43 @@ configurations {
     sdlNativeWindowsX86_64
 }
 
-def sdlJavaVersion = 'release-3.4.14-7'
-def sdlNativeVersion = 'release-3.4.14'
+sourceSets.main.java.srcDir(outlands ? 'src/otl/java' : 'src/cleanroom/java')
+if (!outlands) sourceSets.test.java.srcDir 'src/cleanroomTest/java'
+
+def sdlJavaVersion = nfrVersion('sdl_java_version')
+def sdlNativeVersion = nfrVersion('sdl_native_version')
 
 unimined.minecraft {
-    version '1.12.2'
-    mappings { mcp('stable', '39-1.12') }
-    cleanroom {
-        loader '0.6.1-alpha'
-        runs.off = true
-    }
+    version nfrVersion('minecraft_version')
+    mappings { mcp(nfrVersion('minecraft_mappings_channel'), nfrVersion('minecraft_mappings_version')) }
+    configureTargetLoader(delegate, [coreMod: 'neofontrender.addons.controller.mixin.ControllerMixinLoader'])
     defaultRemapJar = false
-    remap(tasks.named('jar').get())
+    configureTargetRemap(delegate, 'jar')
 }
 
 dependencies {
     compileOnly project(':')
     compileOnly project(':addons:ui-enhancements')
-    compileOnly("com.cleanroommc:modularui:${providers.gradleProperty('modularui_version').get()}") { transitive = false }
+    if (outlands) compileOnly project(':modularui-otl')
+    else compileOnly("io.github.andreafrederica:modularui:${nfrVersion('modularui_version')}") { transitive = false }
     compileOnly 'com.cleanroommc:lwjglxx:1.1.21'
     compileOnly 'org.lwjgl.lwjgl:lwjgl:2.9.4-nightly-20150209'
     compileOnly 'org.lwjgl:lwjgl:3.4.1'
-    annotationProcessor 'com.cleanroommc:sponge-mixin:0.20.13+mixin.0.8.7'
+    if (!outlands) annotationProcessor "com.cleanroommc:sponge-mixin:${nfrVersion('sponge_mixin_version')}"
 
-    // SDL stays entirely inside this optional addon; UIE itself has no controller runtime cost.
-    contain "dev.isxander.sdl:sdl-api:${sdlJavaVersion}"
-    contain "dev.isxander.sdl:sdl-backend-ffm:${sdlJavaVersion}"
+    if (outlands) {
+        compileOnly 'org.lwjgl:lwjgl-sdl:3.4.3'
+    } else {
+        contain "dev.isxander.sdl:sdl-api:${sdlJavaVersion}"
+        contain "dev.isxander.sdl:sdl-backend-ffm:${sdlJavaVersion}"
 
-    sdlNativeLinuxAarch64 "dev.isxander.sdl:sdl-natives:${sdlNativeVersion}:linux-aarch64@so"
-    sdlNativeLinuxX86_64 "dev.isxander.sdl:sdl-natives:${sdlNativeVersion}:linux-x86_64@so"
-    sdlNativeMacAarch64 "dev.isxander.sdl:sdl-natives:${sdlNativeVersion}:macos-aarch64@dylib"
-    sdlNativeMacX86_64 "dev.isxander.sdl:sdl-natives:${sdlNativeVersion}:macos-x86_64@dylib"
-    sdlNativeWindowsAarch64 "dev.isxander.sdl:sdl-natives:${sdlNativeVersion}:windows-aarch64@dll"
-    sdlNativeWindowsX86_64 "dev.isxander.sdl:sdl-natives:${sdlNativeVersion}:windows-x86_64@dll"
+        sdlNativeLinuxAarch64 "dev.isxander.sdl:sdl-natives:${sdlNativeVersion}:linux-aarch64@so"
+        sdlNativeLinuxX86_64 "dev.isxander.sdl:sdl-natives:${sdlNativeVersion}:linux-x86_64@so"
+        sdlNativeMacAarch64 "dev.isxander.sdl:sdl-natives:${sdlNativeVersion}:macos-aarch64@dylib"
+        sdlNativeMacX86_64 "dev.isxander.sdl:sdl-natives:${sdlNativeVersion}:macos-x86_64@dylib"
+        sdlNativeWindowsAarch64 "dev.isxander.sdl:sdl-natives:${sdlNativeVersion}:windows-aarch64@dll"
+        sdlNativeWindowsX86_64 "dev.isxander.sdl:sdl-natives:${sdlNativeVersion}:windows-x86_64@dll"
+    }
 
     testImplementation project(':')
     testImplementation project(':addons:ui-enhancements')
@@ -74,12 +79,26 @@ dependencies {
 def mixinRefMap = layout.buildDirectory.file(
         'tmp/mixins/mixins.neofontrender_ui_enhancements_controller-refmap.json')
 def mixinSrg = layout.buildDirectory.file('tmp/mixins/mixins.srg')
-def gradleUserHome = providers.environmentVariable('GRADLE_USER_HOME')
-        .getOrElse(System.getProperty('user.home') + '/.gradle')
-def mcpSrg = file("${gradleUserHome}/caches/minecraft/de/oceanlabs/mcp/mcp_stable/39/rfg_srgs/mcp-srg.srg")
+// Export from the active mappings instead of relying on an old RFG cache.
+def mcpSrg = layout.buildDirectory.file('tmp/mixins/mcp-srg.srg')
+def exportMixinMappings = tasks.named('exportMappings') {
+    inputs.property('minecraftVersion', nfrVersion('minecraft_version'))
+    inputs.property('mappingChannel', nfrVersion('minecraft_mappings_channel'))
+    inputs.property('mappingVersion', nfrVersion('minecraft_mappings_version'))
+    inputs.property('cleanroomVersion', nfrVersion('cleanroom_version'))
+    outputs.file(mcpSrg)
+    export {
+        setSourceNamespace('mcp')
+        setTargetNamespaces(['searge'])
+        setType('srg')
+        location = mcpSrg.get().asFile
+    }
+}
 
 tasks.named('compileJava', JavaCompile).configure {
-    def mcpSrgFile = mcpSrg.absoluteFile
+    if (outlands) return
+    dependsOn exportMixinMappings
+    def mcpSrgFile = mcpSrg.get().asFile
     inputs.file(mcpSrgFile)
     outputs.files(mixinSrg, mixinRefMap)
     options.compilerArgs.addAll(
@@ -91,27 +110,29 @@ tasks.named('compileJava', JavaCompile).configure {
 processResources {
     inputs.property('version', project.version)
     inputs.property('nfrVersion', rootProject.version)
-    inputs.property('uieVersion', providers.gradleProperty('ui_enhancements_version').get())
+    inputs.property('uieVersion', nfrVersion('ui_enhancements_version'))
     filesMatching('mcmod.info') {
         expand(version: project.version,
                 nfrVersion: rootProject.version,
-                uieVersion: providers.gradleProperty('ui_enhancements_version').get())
+                uieVersion: nfrVersion('ui_enhancements_version'))
     }
     from('vendor/controlify-upstream/LICENSE') {
         into 'META-INF'
         rename { 'LICENSE-Controlify.txt' }
     }
-    from(rootProject.file('addons/ui-enhancements/vendor/tiqian/LICENSE')) {
-        into 'META-INF'
-        rename { 'LICENSE-controlify-sdl.txt' }
-    }
-    from('LICENSE-SDL3') {
-        into 'META-INF'
-        rename { 'LICENSE-SDL3.txt' }
-    }
-    from('THIRD-PARTY-NOTICE.md') {
-        into 'META-INF'
-        rename { 'NOTICE-controller-runtime.md' }
+    if (!outlands) {
+        from(rootProject.file('addons/ui-enhancements/vendor/tiqian/LICENSE')) {
+            into 'META-INF'
+            rename { 'LICENSE-controlify-sdl.txt' }
+        }
+        from('LICENSE-SDL3') {
+            into 'META-INF'
+            rename { 'LICENSE-SDL3.txt' }
+        }
+        from('THIRD-PARTY-NOTICE.md') {
+            into 'META-INF'
+            rename { 'NOTICE-controller-runtime.md' }
+        }
     }
     from('vendor/controlify-upstream/src-main/resources/assets/controlify/controllers/gamecontrollerdb-sdl3.txt') {
         into 'assets/neofontrender_ui_enhancements_controller/controllers'
@@ -119,44 +140,48 @@ processResources {
     from('vendor/controlify-upstream/src-main/resources/assets/controlify/textures/gui/virtual_mouse.png') {
         into 'assets/neofontrender_ui_enhancements_controller/textures/gui'
     }
-    from(configurations.sdlNativeLinuxAarch64) {
-        into 'linux-aarch64'
-        rename { 'libSDL3.so' }
-    }
-    from(configurations.sdlNativeLinuxX86_64) {
-        into 'linux-x86-64'
-        rename { 'libSDL3.so' }
-    }
-    from(configurations.sdlNativeMacAarch64) {
-        into 'darwin-aarch64'
-        rename { 'libSDL3.dylib' }
-    }
-    from(configurations.sdlNativeMacX86_64) {
-        into 'darwin-x86-64'
-        rename { 'libSDL3.dylib' }
-    }
-    from(configurations.sdlNativeWindowsAarch64) {
-        into 'win32-aarch64'
-        rename { 'SDL3.dll' }
-    }
-    from(configurations.sdlNativeWindowsX86_64) {
-        into 'win32-x86-64'
-        rename { 'SDL3.dll' }
+    if (!outlands) {
+        from(configurations.sdlNativeLinuxAarch64) {
+            into 'linux-aarch64'
+            rename { 'libSDL3.so' }
+        }
+        from(configurations.sdlNativeLinuxX86_64) {
+            into 'linux-x86-64'
+            rename { 'libSDL3.so' }
+        }
+        from(configurations.sdlNativeMacAarch64) {
+            into 'darwin-aarch64'
+            rename { 'libSDL3.dylib' }
+        }
+        from(configurations.sdlNativeMacX86_64) {
+            into 'darwin-x86-64'
+            rename { 'libSDL3.dylib' }
+        }
+        from(configurations.sdlNativeWindowsAarch64) {
+            into 'win32-aarch64'
+            rename { 'SDL3.dll' }
+        }
+        from(configurations.sdlNativeWindowsX86_64) {
+            into 'win32-x86-64'
+            rename { 'SDL3.dll' }
+        }
     }
 }
 
 jar {
     archiveClassifier = 'dev'
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-    from(configurations.contain) { into '/' }
-    from(mixinRefMap)
+    if (!outlands) from(configurations.contain) { into '/' }
+    if (!outlands) from(mixinRefMap)
     doFirst {
         manifest.attributes(
                 'ModType': 'CRL',
                 'FMLCorePlugin': 'neofontrender.addons.controller.mixin.ControllerMixinLoader',
-                'FMLCorePluginContainsFMLMod': true,
-                'ContainedDeps': configurations.contain.collect { it.name }.join(' '),
-                'NonModDeps': true)
+                'FMLCorePluginContainsFMLMod': true)
+        if (!outlands) {
+            manifest.attributes('ContainedDeps': configurations.contain.collect { it.name }.join(' '),
+                    'NonModDeps': true)
+        }
     }
     finalizedBy tasks.named('remapJar')
 }
@@ -168,29 +193,29 @@ tasks.withType(JavaCompile).configureEach {
 
 test {
     useJUnitPlatform()
-    javaLauncher.set(javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) })
+    javaLauncher.set(javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(nfrVersion('java_version').toInteger()) })
 }
 
-tasks.register('smokeTestBundledSdl', JavaExec) {
+if (!outlands) tasks.register('smokeTestBundledSdl', JavaExec) {
     group = 'verification'
     description = 'Extracts and initializes the bundled SDL3 native for the current platform.'
     dependsOn tasks.named('testClasses')
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'neofontrender.addons.controller.sdl.SdlNativeSmoke'
-    javaLauncher.set(javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) })
+    javaLauncher.set(javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(nfrVersion('java_version').toInteger()) })
     jvmArgs '--enable-native-access=ALL-UNNAMED'
 }
 
 sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
 sourceSets.test.runtimeClasspath += sourceSets.main.runtimeClasspath
 
-tasks.register('probeGamepad', JavaExec) {
+if (!outlands) tasks.register('probeGamepad', JavaExec) {
     group = 'verification'
     description = 'Opens a Swing UI to verify every button/axis of a connected gamepad via SDL.'
     dependsOn tasks.named('testClasses')
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'neofontrender.addons.controller.sdl.SdlGamepadProbe'
-    javaLauncher.set(javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) })
+    javaLauncher.set(javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(nfrVersion('java_version').toInteger()) })
     jvmArgs '--enable-native-access=ALL-UNNAMED'
 }
 

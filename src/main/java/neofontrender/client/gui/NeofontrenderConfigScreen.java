@@ -1,12 +1,19 @@
 package neofontrender.client.gui;
 
+import cc.sirrus.modernconfig.ui.widget.LayerSwitchPill;
 import com.cleanroommc.modularui.api.drawable.IKey;
+import com.cleanroommc.modularui.api.layout.ILayoutWidget;
 import com.cleanroommc.modularui.api.widget.IWidget;
 import com.cleanroommc.modularui.factory.ClientGUI;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.screen.ModularScreen;
 import com.cleanroommc.modularui.utils.Alignment;
 import com.cleanroommc.modularui.widgets.TextWidget;
+import com.cleanroommc.modularui.widgets.textfield.TextFieldWidget;
+import neofontrender.NeoFontRender;
+import neofontrender.api.config.NfrConfigFile;
+import neofontrender.client.gui.component.base.NfrSettingsSearch;
+import neofontrender.client.gui.component.base.NfrStringValue;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.ScaledResolution;
@@ -25,10 +32,12 @@ import neofontrender.client.gui.pages.NfrSettingsRoute;
 import neofontrender.client.gui.views.NfrAboutSettingsView;
 import neofontrender.client.gui.views.NfrAdvancedSettingsView;
 import neofontrender.client.gui.views.NfrCacheSettingsView;
+import neofontrender.client.gui.views.NfrBenchmarkSettingsView;
 import neofontrender.client.gui.views.NfrCompatibilitySettingsView;
 import neofontrender.client.gui.views.NfrFixesSettingsView;
 import neofontrender.client.gui.views.NfrFontSettingsView;
 import neofontrender.client.gui.views.NfrGeneralSettingsView;
+import neofontrender.client.gui.views.NfrGlobalSearchView;
 import neofontrender.client.gui.views.NfrLaboratorySettingsView;
 import neofontrender.client.gui.views.NfrLicensesSettingsView;
 import neofontrender.client.gui.views.NfrPerformanceSettingsView;
@@ -135,15 +144,47 @@ public final class NeofontrenderConfigScreen {
         NfrSettingsFooter footer = new NfrSettingsFooter(auxiliary,
                 controls.action("neofontrender.gui.button.apply", 80, 20, () -> {
                     apply(session);
+                    NfrSettingsSearch.query("");
                     closeToParent();
                 }),
                 controls.action("neofontrender.gui.button.cancel", 80, 20, () -> {
                     draft.restoreOriginal();
                     session.cancelExtensions();
+                    NfrSettingsSearch.query("");
                     reloadFontManager();
                     closeToParent();
                 }));
-        return new NfrSettingsLayout(title, tabsPane, view, footer, tabs::preferredHeight, draft.categoryScroll);
+        final NfrSettingsLayout[] holder = new NfrSettingsLayout[1];
+        TextFieldWidget searchField = new TextFieldWidget()
+                .hintText(I18n.format("modernconfig.search.hint").equals("modernconfig.search.hint")
+                        ? "Search..." : I18n.format("modernconfig.search.hint"))
+                .value(new NfrStringValue(
+                        NfrSettingsSearch::query,
+                        q -> {
+                            NfrSettingsSearch.query(q);
+                            if (holder[0] != null) relayoutSubtree(holder[0]);
+                        }));
+        LayerSwitchPill layerSwitch = new LayerSwitchPill(
+                NfrConfigFile::activeLayer,
+                layer -> {
+                    NfrConfigFile.setActiveLayer(layer);
+                    openRoute(session, route);
+                },
+                NfrConfigFile::activePathFor);
+        NfrSettingsLayout layout = new NfrSettingsLayout(title, searchField, layerSwitch,
+                tabsPane, view, footer, tabs::preferredHeight, draft.categoryScroll);
+        holder[0] = layout;
+        return layout;
+    }
+
+    private static void relayoutSubtree(IWidget widget) {
+        if (widget == null) return;
+        if (widget instanceof ILayoutWidget) {
+            ((ILayoutWidget) widget).layoutWidgets();
+        }
+        for (IWidget child : widget.getChildren()) {
+            relayoutSubtree(child);
+        }
     }
 
     private static IWidget view(ScreenSession screen, Route selected, NfrSettingsControls controls) {
@@ -157,6 +198,8 @@ public final class NeofontrenderConfigScreen {
         }
         NfrSettingsRoute route = selected.builtin;
         switch (route) {
+            case SEARCH:
+                return buildGlobalSearchView(screen, controls);
             case FONT:
                 return new NfrFontSettingsView(draft, controls, () -> preview(draft),
                         () -> reloadAndOpen(screen, NfrSettingsRoute.FONT),
@@ -171,6 +214,8 @@ public final class NeofontrenderConfigScreen {
                 return new NfrAdvancedSettingsView(draft, controls);
             case CACHE:
                 return new NfrCacheSettingsView(draft, controls);
+            case BENCHMARK:
+                return new NfrBenchmarkSettingsView(draft, controls);
             case SHADOW:
                 return new NfrShadowSettingsView(controls);
             case FIXES:
@@ -179,7 +224,8 @@ public final class NeofontrenderConfigScreen {
             case COMPATIBILITY:
                 return new NfrCompatibilitySettingsView(draft, controls);
             case LABORATORY:
-                return new NfrLaboratorySettingsView(draft, controls);
+                return new NfrLaboratorySettingsView(draft, controls,
+                        screen.sectionControls(NfrSettingsSection.LABORATORY, selected));
             case ABOUT:
                 return new NfrAboutSettingsView(draft);
             case LICENSES:
@@ -187,6 +233,28 @@ public final class NeofontrenderConfigScreen {
             default:
                 throw new IllegalArgumentException("Unsupported settings route: " + route);
         }
+    }
+
+    private static IWidget buildGlobalSearchView(ScreenSession screen, NfrSettingsControls controls) {
+        List<NfrGlobalSearchView.PageSource> sources = new ArrayList<>();
+        for (NfrSettingsRoute route : NfrSettingsRoute.values()) {
+            if (route == NfrSettingsRoute.SEARCH || route == NfrSettingsRoute.FONT
+                    || route == NfrSettingsRoute.BENCHMARK || route == NfrSettingsRoute.ABOUT
+                    || route == NfrSettingsRoute.LICENSES) {
+                continue;
+            }
+            sources.add(new NfrGlobalSearchView.PageSource(
+                    tr(route.titleKey), view(screen, Route.builtin(route), controls)));
+        }
+        for (neofontrender.api.client.settings.NfrSettingsPage page : screen.extensionPages) {
+            try {
+                sources.add(new NfrGlobalSearchView.PageSource(
+                        page.title(), view(screen, Route.extension(page), controls)));
+            } catch (Throwable error) {
+                NeoFontRender.LOGGER.warn("Global search skipped extension page '{}'", page.id(), error);
+            }
+        }
+        return new NfrGlobalSearchView(sources);
     }
 
     private static NfrSettingsTabs tabs(ScreenSession session, Route selected) {
@@ -212,7 +280,11 @@ public final class NeofontrenderConfigScreen {
     }
 
     private static ModularScreen createScreen(ModularPanel panel) {
-        return new ParentBackgroundScreen(panel).useTheme("neofontrender_modern").pausesGame(false);
+        return createScreen(panel, true);
+    }
+
+    private static ModularScreen createScreen(ModularPanel panel, boolean pausesGame) {
+        return new ParentBackgroundScreen(panel).useTheme("neofontrender_modern").pausesGame(pausesGame);
     }
 
     private static void configureRootBackground(ModularPanel panel) {
@@ -255,7 +327,10 @@ public final class NeofontrenderConfigScreen {
                 if (session == null) throw new IllegalStateException("Settings page returned a null session: " + page.id());
                 extensionSessions.put(page.id(), session);
             }
-            this.sectionContributions = NfrSettingsSectionRegistry.snapshot(NfrSettingsSection.FIXES);
+            this.sectionContributions = new ArrayList<>();
+            for (NfrSettingsSection section : NfrSettingsSection.values()) {
+                this.sectionContributions.addAll(NfrSettingsSectionRegistry.snapshot(section));
+            }
             for (NfrSettingsSectionContribution contribution : sectionContributions) {
                 NfrSettingsSectionSession session = contribution.createSession();
                 if (session == null) {
@@ -282,12 +357,40 @@ public final class NeofontrenderConfigScreen {
         }
 
         private void applyExtensions() {
-            for (NfrSettingsPageSession session : extensionSessions.values()) session.apply();
-            for (NfrSettingsSectionSession session : sectionSessions.values()) session.apply();
+            for (NfrSettingsPageSession session : extensionSessions.values()) {
+                try {
+                    session.apply();
+                } catch (RuntimeException | LinkageError error) {
+                    // A single addon page must never take down the settings screen (and the
+                    // client) because of a bad config key or an unavailable optional dependency.
+                    neofontrender.NeoFontRender.LOGGER.error(
+                            "Settings page failed to apply; keeping the remaining pages", error);
+                }
+            }
+            for (NfrSettingsSectionSession session : sectionSessions.values()) {
+                try {
+                    session.apply();
+                } catch (RuntimeException | LinkageError error) {
+                    neofontrender.NeoFontRender.LOGGER.error(
+                            "Settings section failed to apply; keeping the remaining sections", error);
+                }
+            }
         }
         private void cancelExtensions() {
-            for (NfrSettingsPageSession session : extensionSessions.values()) session.cancel();
-            for (NfrSettingsSectionSession session : sectionSessions.values()) session.cancel();
+            for (NfrSettingsPageSession session : extensionSessions.values()) {
+                try {
+                    session.cancel();
+                } catch (RuntimeException | LinkageError error) {
+                    neofontrender.NeoFontRender.LOGGER.error("Settings page failed to cancel", error);
+                }
+            }
+            for (NfrSettingsSectionSession session : sectionSessions.values()) {
+                try {
+                    session.cancel();
+                } catch (RuntimeException | LinkageError error) {
+                    neofontrender.NeoFontRender.LOGGER.error("Settings section failed to cancel", error);
+                }
+            }
         }
     }
 
@@ -385,7 +488,7 @@ public final class NeofontrenderConfigScreen {
 
         @Override
         public boolean doesGuiPauseGame() {
-            return false;
+            return target.doesPauseGame();
         }
     }
 }

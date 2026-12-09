@@ -39,6 +39,8 @@ public final class NfrOptionDropdown extends ContextMenuButton<NfrOptionDropdown
     private final List<String> values = new ArrayList<>();
     private final Function<String, String> display;
     private final boolean compact;
+    private int openedScrollX;
+    private int openedScrollY;
 
     public NfrOptionDropdown(String name, Supplier<String> label, Supplier<String> getter,
                              Consumer<String> setter, Iterable<String> values,
@@ -56,6 +58,7 @@ public final class NfrOptionDropdown extends ContextMenuButton<NfrOptionDropdown
                         : label.get() + ": " + display.apply(getter.get()))
                 .actions(NavigationAction.ACTIVATE)
                 .build());
+        NfrSettingsSearch.register(this, label, name, "dropdown");
         requiresClick();
         // We provide the menu's relative anchor ourselves because ModularUI's widget Area does
         // not contain the render-time translation applied by ancestor scroll widgets.
@@ -74,9 +77,19 @@ public final class NfrOptionDropdown extends ContextMenuButton<NfrOptionDropdown
     }
 
     private Menu<?> createFreshMenu() {
+        Area anchor = scrolledAnchor();
+        openedScrollX = totalScrollX();
+        openedScrollY = totalScrollY();
+        int screenH = getScreen() != null ? getScreen().getScreenArea().h() : 240;
+        int idealH = Math.min(144, Math.max(1, values.size()) * 20) + 2;
+        int spaceBelow = Math.max(0, screenH - (anchor.y() + anchor.h()) - 4);
+        int spaceAbove = Math.max(0, anchor.y() - 4);
+        boolean openUpward = spaceBelow < idealH && spaceAbove > spaceBelow;
+        int maxListHeight = Math.max(40, Math.min(144, (openUpward ? spaceAbove : spaceBelow) - 2));
+
         ListWidget<IWidget, ?> list = new ListWidget<>()
                 .widthRel(1f)
-                .maxSize(144)
+                .maxSize(maxListHeight)
                 .background(new Rectangle().color(MENU_BACKGROUND));
         for (String value : values) {
             NfrTextButton option = new NfrTextButton(
@@ -94,34 +107,58 @@ public final class NfrOptionDropdown extends ContextMenuButton<NfrOptionDropdown
         }
         Menu<?> menu = new Menu<>()
                 .widthRel(1f)
-                .topRel(1f)
                 .coverChildrenHeight()
                 .background(new Rectangle().color(MENU_BORDER))
                 .padding(1)
                 .child(list);
+        if (openUpward) {
+            menu.bottomRel(1f);
+        } else {
+            menu.topRel(1f);
+        }
         // Keep ModularUI's native relative layout. Supplying screen coordinates here is wrong:
         // MenuPanel adds its owning panel's origin, which doubled the X offset on wide screens.
         // A virtual source Area preserves that origin handling and only adds the missing scroll
         // transform.
-        menu.resizer().relative(new AreaResizer(scrolledAnchor()));
+        menu.resizer().relative(new AreaResizer(anchor));
         return menu;
+    }
+
+    private int totalScrollX() {
+        int sum = 0;
+        IWidget ancestor = getParent();
+        while (ancestor != null) {
+            if (ancestor instanceof AbstractScrollWidget) {
+                sum += ((AbstractScrollWidget<?, ?>) ancestor).getScrollX();
+            }
+            ancestor = ancestor.getParent();
+        }
+        return sum;
+    }
+
+    private int totalScrollY() {
+        int sum = 0;
+        IWidget ancestor = getParent();
+        while (ancestor != null) {
+            if (ancestor instanceof AbstractScrollWidget) {
+                sum += ((AbstractScrollWidget<?, ?>) ancestor).getScrollY();
+            }
+            ancestor = ancestor.getParent();
+        }
+        return sum;
     }
 
     private Area scrolledAnchor() {
         Area anchor = getArea().createCopy();
-        IWidget ancestor = getParent();
-        while (ancestor != null) {
-            if (ancestor instanceof AbstractScrollWidget) {
-                AbstractScrollWidget<?, ?> scroll = (AbstractScrollWidget<?, ?>) ancestor;
-                anchor.offset(-scroll.getScrollX(), -scroll.getScrollY());
-            }
-            ancestor = ancestor.getParent();
-        }
+        anchor.offset(-totalScrollX(), -totalScrollY());
         return anchor;
     }
 
     @Override
     public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
+        if (isOpen() && (totalScrollX() != openedScrollX || totalScrollY() != openedScrollY)) {
+            closeMenu(false);
+        }
         super.draw(context, theme);
         Platform.setupDrawFont();
         Minecraft minecraft = Minecraft.getMinecraft();

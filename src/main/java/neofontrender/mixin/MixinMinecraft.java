@@ -1,6 +1,7 @@
 package neofontrender.mixin;
 
 import net.minecraft.client.Minecraft;
+import neofontrender.build.BuildFeatures;
 import org.lwjgl.glfw.GLFW;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -22,7 +23,7 @@ public class MixinMinecraft {
         if (!NeofontrenderConfig.isLoaded()) {
             NeofontrenderConfig.load();
         }
-        if (NeofontrenderConfig.fixImeInput()) {
+        if (!BuildFeatures.OUTLANDS && NeofontrenderConfig.fixImeInput()) {
             long window = GLFW.glfwGetCurrentContext();
             if (window != 0) {
                 ImeInputHelper.init(window);

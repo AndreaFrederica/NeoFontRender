@@ -1,0 +1,100 @@
+apply plugin: outlands ? 'top.outlands.unimined' : 'xyz.wagyourtail.unimined'
+
+if (outlands) {
+    repositories {
+        exclusiveContent {
+            forRepository { mavenCentral() }
+            filter { includeGroupByRegex('org[.]jetbrains[.]kotlin.*') }
+        }
+        maven { url = 'https://maven.outlands.top/releases/' }
+        maven { url = 'https://nexus.jsdu.cn/repository/' }
+    }
+
+    // Outlands normally opens this package in its launcher. Unit tests run outside it.
+    tasks.withType(Test).configureEach {
+        jvmArgs '--add-opens=java.base/java.lang.reflect=ALL-UNNAMED'
+    }
+
+    tasks.withType(Sync).matching { it.name.startsWith('stage') && it.name.endsWith('Release') }.configureEach {
+        rename(/(.+)\.jar/, '$1-otl.jar')
+    }
+}
+
+ext.configureTargetLoader = { minecraft, Map metadata = [:], File accessRules = null ->
+    if (outlands) {
+        minecraft.outlands {
+            loader nfrVersion('outlands_version')
+            if (accessRules != null) accessTransformer accessRules
+            jarMetadata {
+                license(metadata.license ?: 'MIT')
+                if (metadata.coreMod) {
+                    coreMod metadata.coreMod
+                    alsoMod true
+                }
+                if (accessRules != null) at(accessRules.name)
+            }
+        }
+    } else {
+        minecraft.cleanroom {
+            loader nfrVersion('cleanroom_version')
+            if (accessRules != null) accessTransformer accessRules
+        }
+    }
+    minecraft.runs.off = true
+}
+
+ext.configureTargetRemap = { minecraft, String jarTask ->
+    def input = tasks.named(jarTask).get()
+    if (outlands) {
+        minecraft.remap(input) {
+            mixinRemap {
+                enableBaseMixin()
+                enableMixinExtra()
+            }
+        }
+    } else {
+        minecraft.remap(input)
+    }
+}
+
+// The Outlands metadata takes precedence over the legacy ContainedDeps manifest.
+ext.bundleOutlandsLibraries = { libraries ->
+    tasks.named('jar', Jar).configure {
+        from(libraries) { into 'META-INF/libraries' }
+    }
+    tasks.named('processResources', ProcessResources).configure {
+        inputs.files(libraries)
+        doLast {
+            def metadataFile = new File(destinationDir, 'mcmod.info')
+            def metadata = new groovy.json.JsonSlurper().parse(metadataFile)
+            def declaration = metadata instanceof List ? [modList: metadata] : metadata
+            if (declaration.jar == null) declaration.jar = [:]
+            declaration.jar.containedDeps = libraries.resolvedConfiguration.resolvedArtifacts.collect { artifact ->
+                def module = artifact.moduleVersion.id
+                [id: "${module.group}:${module.name}", version: module.version,
+                 path: "META-INF/libraries/${artifact.file.name}", kind: 'LIB']
+            }.sort { it.path }
+            metadataFile.setText(groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(declaration)), 'UTF-8')
+        }
+    }
+}
+
+// The fork regenerates refmaps during remap and omits some invocation targets.
+ext.mergeOutlandsRefmap = { String taskName, String refmapName ->
+    def supplemental = file("src/otl/resources/${refmapName}")
+    tasks.named(taskName).configure {
+        inputs.file(supplemental)
+        doLast {
+            def json = new groovy.json.JsonSlurper()
+            def supplement = json.parse(supplemental).mappings
+            java.nio.file.FileSystems.newFileSystem(archiveFile.get().asFile.toPath()).withCloseable { zip ->
+                def entry = zip.getPath('/' + refmapName)
+                def refmap = json.parseText(java.nio.file.Files.readString(entry))
+                supplement.each { mixin, mappings ->
+                    refmap.mappings.computeIfAbsent(mixin) { [:] }.putAll(mappings)
+                }
+                java.nio.file.Files.writeString(entry, groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(refmap)))
+            }
+        }
+    }
+}
