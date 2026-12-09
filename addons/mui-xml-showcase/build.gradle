@@ -1,7 +1,8 @@
 plugins {
     id 'java'
-    id 'xyz.wagyourtail.unimined' version '1.4.26-kappa'
 }
+
+apply from: rootProject.file('gradle/scripts/minecraft-target.gradle')
 
 group = 'neofontrender.addons'
 version = nfrVersion('mui_xml_showcase_version')
@@ -23,17 +24,17 @@ repositories {
 unimined.minecraft {
     version nfrVersion('minecraft_version')
     mappings { mcp(nfrVersion('minecraft_mappings_channel'), nfrVersion('minecraft_mappings_version')) }
-    cleanroom {
-        loader nfrVersion('cleanroom_version')
-        runs.off = true
-    }
+    configureTargetLoader(delegate)
     defaultRemapJar = false
-    remap(tasks.named('jar').get())
+    configureTargetRemap(delegate, 'jar')
 }
 
 dependencies {
     def localModularUiPath = project.findProperty('local_modularui_jar')?.toString()?.trim()
-    if (localModularUiPath) {
+    if (outlands) {
+        compileOnly project(':modularui-otl')
+        testImplementation project(':modularui-otl')
+    } else if (localModularUiPath) {
         compileOnly files(file(localModularUiPath))
         testImplementation files(file(localModularUiPath))
     } else {
@@ -86,4 +87,9 @@ tasks.register('stageMuiXmlShowcaseRelease', Sync) {
     dependsOn tasks.named('build'), tasks.named('remapJar')
     from(tasks.named('remapJar').flatMap { it.archiveFile })
     into rootProject.layout.buildDirectory.dir('release/mui-xml-showcase')
+}
+
+if (outlands) {
+    // This test initializes the Cleanroom client environment directly.
+    sourceSets.test.java.exclude '**/ShowcaseInteractionTest.java'
 }

@@ -1,7 +1,8 @@
 plugins {
     id 'java'
-    id 'xyz.wagyourtail.unimined' version '1.4.26-kappa'
 }
+
+apply from: rootProject.file('gradle/scripts/minecraft-target.gradle')
 
 group = 'neofontrender.addons'
 version = nfrVersion('ui_enhancements_server_version')
@@ -39,12 +40,9 @@ dependencies {
 unimined.minecraft {
     version nfrVersion('minecraft_version')
     mappings { mcp(nfrVersion('minecraft_mappings_channel'), nfrVersion('minecraft_mappings_version')) }
-    cleanroom {
-        loader nfrVersion('cleanroom_version')
-        runs.off = true
-    }
+    configureTargetLoader(delegate, [coreMod: 'neofontrender.addons.server.UiEnhancementsServerMixinLoader'])
     defaultRemapJar = false
-    remap(tasks.named('jar').get())
+    configureTargetRemap(delegate, 'jar')
 }
 
 processResources {
@@ -61,14 +59,14 @@ processResources {
 jar {
     archiveClassifier = 'dev'
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-    from(configurations.contain) { into '/' }
+    if (!outlands) from(configurations.contain) { into '/' }
     doFirst {
         def attributes = [
                 'ModType': 'CRL',
                 'FMLCorePlugin': 'neofontrender.addons.server.UiEnhancementsServerMixinLoader',
                 'FMLCorePluginContainsFMLMod': true
         ]
-        if (!configurations.contain.isEmpty()) {
+        if (!outlands && !configurations.contain.isEmpty()) {
             attributes['ContainedDeps'] = configurations.contain.collect { it.name }.join(' ')
             attributes['NonModDeps'] = true
         }
@@ -102,3 +100,5 @@ tasks.register('stageUiEnhancementsServerRelease', Sync) {
     from(layout.buildDirectory.file("libs/neofontrender-ui-enhancements-server-${project.version}.jar"))
     into rootProject.layout.buildDirectory.dir('release/uie-server')
 }
+
+if (outlands) bundleOutlandsLibraries(configurations.contain)

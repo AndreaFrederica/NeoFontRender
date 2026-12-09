@@ -1,16 +1,38 @@
+buildscript {
+    repositories {
+        if (gradle.outlands) {
+            maven { url = 'https://maven.outlands.top/releases/' }
+            maven { url = 'https://nexus.jsdu.cn/repository/' }
+            maven { url = 'https://maven.minecraftforge.net/' }
+            maven { url = 'https://maven.fabricmc.net/' }
+        }
+        gradlePluginPortal { content { excludeGroup('org.apache.logging.log4j') } }
+        mavenCentral()
+        maven { url = 'https://maven.wagyourtail.xyz/releases' }
+        maven { url = 'https://maven.arcseekers.com/releases' }
+        maven { url = 'https://maven.wagyourtail.xyz/snapshots' }
+    }
+    dependencies {
+        classpath(gradle.outlands
+                ? 'top.outlands.unimined:unimined:1.4.47'
+                : 'xyz.wagyourtail.unimined:xyz.wagyourtail.unimined.gradle.plugin:1.4.26-kappa')
+    }
+}
+
 plugins {
     id 'java'
     id 'java-library'
     id 'maven-publish'
     id 'com.gradleup.shadow' version '9.5.1'
     id 'org.jetbrains.gradle.plugin.idea-ext' version '1.4.1'
-    id 'xyz.wagyourtail.unimined' version '1.4.26-kappa'
     id 'net.kyori.blossom' version '2.2.0'
 }
 
 import org.jetbrains.gradle.ext.Gradle
 import java.util.jar.JarFile
 import java.util.zip.ZipFile
+
+apply from: 'gradle/scripts/minecraft-target.gradle'
 
 ext.access_transformer_locations = "${mod_id}_at.cfg"
 
@@ -26,6 +48,7 @@ def generatedBuildFeaturesDir = layout.buildDirectory.dir('generated/sources/bui
 
 tasks.register('generateBuildFeatures') {
     inputs.property('renderStatsEnabled', renderStatsEnabled)
+    inputs.property('outlands', outlands)
     def outputFile = generatedBuildFeaturesDir.map {
         it.file('neofontrender/build/BuildFeatures.java')
     }
@@ -39,6 +62,8 @@ tasks.register('generateBuildFeatures') {
 public final class BuildFeatures {
     public static final boolean RENDER_STATS = ${renderStatsEnabled};
 
+    public static final boolean OUTLANDS = ${outlands};
+
     private BuildFeatures() {}
 }
 """, 'UTF-8')
@@ -46,6 +71,7 @@ public final class BuildFeatures {
 }
 
 sourceSets.main.java.srcDir(generatedBuildFeaturesDir)
+sourceSets.main.java.srcDir(outlands ? 'src/otl/java' : 'src/cleanroom/java')
 
 def generatedVersionMetadataDir = layout.buildDirectory.dir('generated/resources/versionMetadata/main')
 def generatedVersionSourcesDir = layout.buildDirectory.dir('generated/sources/versionMetadata/java/main')
@@ -113,10 +139,10 @@ def actiniumJars = fileTree(devModsDir) {
     include 'Actinium-*.jar', '*/Actinium-*.jar'
     exclude '**/*-sources.jar', '**/*-dev.jar', '**/*-thin.jar'
 }.files
-if (actiniumJars.size() > 1) {
+if (!project.outlands && actiniumJars.size() > 1) {
     throw new GradleException("Found multiple Actinium jars in ${devModsDir}")
 }
-if (!actiniumJars.isEmpty()) {
+if (!project.outlands && !actiniumJars.isEmpty()) {
     // Cleanroom dev launches use a prepatched Minecraft jar. Include the AT from
     // the same Actinium jar the client loads so updated releases supply their own rules.
     def actiniumAt = new JarFile(actiniumJars.first()).withCloseable { jar ->
@@ -169,34 +195,53 @@ if (!actiniumJars.isEmpty()) {
 unimined.minecraft {
     version nfrVersion('minecraft_version')
     mappings { mcp(nfrVersion('minecraft_mappings_channel'), nfrVersion('minecraft_mappings_version')) }
-    cleanroom {
-        if (devAccessTransformer != null) {
-            accessTransformer devAccessTransformer
-        }
-        loader nfrVersion('cleanroom_version')
-        runs.preLaunch('client', ':addons:ui-enhancements:prepareCombinedClientRun')
-        runs.preLaunch('client', ':addons:ui-enhancements-controller:prepareCombinedClientRun')
-        runs.preLaunch('client', ':addons:electric-elytra:prepareCombinedClientRun')
-        runs.preLaunch('client', ':addons:mui-xml-showcase:prepareCombinedClientRun')
-        runs.preLaunch('client', ':addons:inline-content-showcase:prepareCombinedClientRun')
-        runs.preLaunch('client', ':addons:typst-renderer:prepareCombinedClientRun')
-        runs.all {
-            args += ['--username', minecraft_username]
-            // Dev runs use MCP-mapped classes, so reference-map remapping must stay disabled.
-            // Packaged jars still ship and use the refmap, so production SRG remapping is unaffected.
-            systemProperty('mixin.env.disableRefMap', 'true')
-            systemProperty('fml.noSplash', 'true')
-            if (extra_jvm_args?.trim()) jvmArgs += extra_jvm_args.split('\\s+').toList()
-            if (enable_foundation_debug.toBoolean()) {
-                systemProperty('foundation.dump', 'true')
-                systemProperty('foundation.verbose', 'true')
+    if (project.outlands) {
+        outlands {
+            loader nfrVersion('outlands_version')
+            if (devAccessTransformer != null) accessTransformer devAccessTransformer
+            jarMetadata {
+                license 'MIT'
+                if (is_coremod.toBoolean()) {
+                    coreMod coremod_plugin_class_name
+                    alsoMod coremod_includes_mod.toBoolean()
+                }
+                if (use_access_transformer.toBoolean()) at(access_transformer_locations)
             }
-            if (is_coremod.toBoolean()) systemProperty('fml.coreMods.load', coremod_plugin_class_name)
+            runs.all {
+                args += ['--username', minecraft_username]
+                if (is_coremod.toBoolean()) systemProperty('fml.coreMods.load', coremod_plugin_class_name)
+            }
+        }
+    } else {
+        cleanroom {
+            if (devAccessTransformer != null) {
+                accessTransformer devAccessTransformer
+            }
+            loader nfrVersion('cleanroom_version')
+            runs.preLaunch('client', ':addons:ui-enhancements:prepareCombinedClientRun')
+            runs.preLaunch('client', ':addons:ui-enhancements-controller:prepareCombinedClientRun')
+            runs.preLaunch('client', ':addons:electric-elytra:prepareCombinedClientRun')
+            runs.preLaunch('client', ':addons:mui-xml-showcase:prepareCombinedClientRun')
+            runs.preLaunch('client', ':addons:inline-content-showcase:prepareCombinedClientRun')
+            runs.preLaunch('client', ':addons:typst-renderer:prepareCombinedClientRun')
+            runs.all {
+                args += ['--username', minecraft_username]
+                // Dev runs use MCP-mapped classes, so reference-map remapping must stay disabled.
+                // Packaged jars still ship and use the refmap, so production SRG remapping is unaffected.
+                systemProperty('mixin.env.disableRefMap', 'true')
+                systemProperty('fml.noSplash', 'true')
+                if (extra_jvm_args?.trim()) jvmArgs += extra_jvm_args.split('\\s+').toList()
+                if (enable_foundation_debug.toBoolean()) {
+                    systemProperty('foundation.dump', 'true')
+                    systemProperty('foundation.verbose', 'true')
+                }
+                if (is_coremod.toBoolean()) systemProperty('fml.coreMods.load', coremod_plugin_class_name)
+            }
         }
     }
     defaultRemapJar = false
     def jarTaskName = enable_shadow.toBoolean() ? 'shadowJar' : 'jar'
-    remap(tasks.named(jarTaskName).get())
+    configureTargetRemap(delegate, jarTaskName)
     mods {
         remap(configurations.modCompileOnly)
         remap(configurations.modRuntimeOnly)
@@ -257,7 +302,7 @@ compileJava {
 
 def configureModManifest = { archiveTask ->
     archiveTask.doFirst {
-        def manifestAttributes = ['ModType': 'CRL']
+        def manifestAttributes = project.outlands ? [:] : ['ModType': 'CRL']
         if (is_coremod.toBoolean()) {
             manifestAttributes['FMLCorePlugin'] = coremod_plugin_class_name
             if (coremod_includes_mod.toBoolean()) manifestAttributes['FMLCorePluginContainsFMLMod'] = true

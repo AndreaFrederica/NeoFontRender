@@ -449,7 +449,7 @@ public abstract class MixinFontRenderer {
         float blue = (packedColor & 255) / 255.0F;
         this.setColor(red, green, blue, alpha);
         this.sfr$colorBuffer.clear();
-        GL11.glGetFloat(GL11.GL_CURRENT_COLOR, this.sfr$colorBuffer);
+        GlStateManager.getFloat(GL11.GL_CURRENT_COLOR, this.sfr$colorBuffer);
         int r = Math.max(0, Math.min(255, Math.round(this.sfr$colorBuffer.get(0) * 255.0F)));
         int g = Math.max(0, Math.min(255, Math.round(this.sfr$colorBuffer.get(1) * 255.0F)));
         int b = Math.max(0, Math.min(255, Math.round(this.sfr$colorBuffer.get(2) * 255.0F)));

@@ -172,12 +172,19 @@ jobs:
           ./gradlew :engine:typst-render:test :addons:typst-renderer:stageTypstRendererRelease
           :addons:inline-content-showcase:stageInlineContentShowcaseRelease
           -PtypstNativeBundleDir="${{ github.workspace }}/typst-natives" --no-daemon
+      - name: Build and stage the Outlands addons
+        run: >-
+          ./gradlew -PloaderTarget=otl -Dorg.gradle.jvmargs=-Xmx6G --max-workers=2 --project-cache-dir=.gradle/otl-project :addons:typst-renderer:stageTypstRendererRelease
+          :addons:inline-content-showcase:stageInlineContentShowcaseRelease
+          -PtypstNativeBundleDir="${{ github.workspace }}/typst-natives" --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: neofontrender-typst-renderer-desktop
           path: |
             build/release/typst-renderer/*.jar
+            build/otl/release/typst-renderer/*-otl.jar
             build/release/inline-content-showcase/*.jar
+            build/otl/release/inline-content-showcase/*-otl.jar
           if-no-files-found: error
           retention-days: 14
       - name: Publish Typst and inline content showcase
@@ -188,6 +195,8 @@ jobs:
           name: Revo Typst ${{ needs.release-meta.outputs.version }}
           files: |
             build/release/typst-renderer/*.jar
+            build/otl/release/typst-renderer/*-otl.jar
             build/release/inline-content-showcase/*.jar
+            build/otl/release/inline-content-showcase/*-otl.jar
           generate_release_notes: true
           fail_on_unmatched_files: true

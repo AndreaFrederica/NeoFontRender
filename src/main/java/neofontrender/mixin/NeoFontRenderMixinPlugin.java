@@ -1,6 +1,7 @@
 package neofontrender.mixin;
 
 import neofontrender.api.config.NfrMixinConfig;
+import neofontrender.build.BuildFeatures;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 import org.objectweb.asm.tree.ClassNode;
@@ -34,6 +35,7 @@ public final class NeoFontRenderMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        if (BuildFeatures.OUTLANDS && mixinClassName.endsWith(".MixinGuiScreen")) return false;
         if (!NfrMixinConfig.enabled(mixinClassName)) return false;
         if (mixinClassName.endsWith("MixinTileEntitySignRenderer")) {
             return signMixinEnabled;

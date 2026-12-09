@@ -3,6 +3,7 @@ package neofontrender.core.font.support;
 import neofontrender.NeoFontRender;
 import neofontrender.build.BuildFeatures;
 import neofontrender.core.config.NeofontrenderConfig;
+import net.minecraft.client.renderer.GlStateManager;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 import org.lwjgl.opengl.GL13;
@@ -161,7 +162,7 @@ public final class FontRenderDiagnostics {
 
     private static String currentColor() {
         FloatBuffer value = BufferUtils.createFloatBuffer(4);
-        GL11.glGetFloat(GL11.GL_CURRENT_COLOR, value);
+        GlStateManager.getFloat(GL11.GL_CURRENT_COLOR, value);
         return String.format(java.util.Locale.ROOT, "(%.3f,%.3f,%.3f,%.3f)",
                 value.get(0), value.get(1), value.get(2), value.get(3));
     }

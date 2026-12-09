@@ -1,8 +1,9 @@
 plugins {
     id 'java'
     id 'java-library'
-    id 'xyz.wagyourtail.unimined' version '1.4.26-kappa'
 }
+
+apply from: rootProject.file('gradle/scripts/minecraft-target.gradle')
 
 group = 'neofontrender.addons'
 version = nfrVersion('typst_renderer_version')
@@ -22,16 +23,17 @@ repositories {
 unimined.minecraft {
     version nfrVersion('minecraft_version')
     mappings { mcp(nfrVersion('minecraft_mappings_channel'), nfrVersion('minecraft_mappings_version')) }
-    cleanroom { loader nfrVersion('cleanroom_version'); runs.off = true }
+    configureTargetLoader(delegate)
     defaultRemapJar = false
-    remap(tasks.named('jar').get())
+    configureTargetRemap(delegate, 'jar')
 }
 
 dependencies {
     compileOnly project(':')
     compileOnly project(':addons:ui-enhancements')
     compileOnly project(':engine:text-core')
-    compileOnly("io.github.andreafrederica:modularui:${nfrVersion('modularui_version')}") { transitive = false }
+    if (outlands) compileOnly project(':modularui-otl')
+    else compileOnly("io.github.andreafrederica:modularui:${nfrVersion('modularui_version')}") { transitive = false }
     implementation typstEngine
     testImplementation project(':')
     testImplementation 'org.junit.jupiter:junit-jupiter:6.0.3'

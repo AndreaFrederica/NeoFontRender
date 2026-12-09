@@ -2,8 +2,9 @@ plugins {
     id 'java'
     id 'java-library'
     id 'org.jetbrains.kotlin.jvm' version '2.3.20'
-    id 'xyz.wagyourtail.unimined' version '1.4.26-kappa'
 }
+
+apply from: rootProject.file('gradle/scripts/minecraft-target.gradle')
 
 group = 'neofontrender.addons'
 version = nfrVersion('ui_enhancements_version')
@@ -79,6 +80,7 @@ sourceSets {
         java.srcDir(generatedUiBuildFeaturesDir)
     }
     main {
+        java.srcDir(outlands ? 'src/otl/java' : 'src/cleanroom/java')
         java.srcDir(generatedUiBuildFeaturesDir)
         java.srcDir '../ui-enhancements-common/src/main/java'
         java.srcDir 'vendor/tabbychat-upstream/src/main/java'
@@ -92,12 +94,9 @@ sourceSets {
 unimined.minecraft {
     version nfrVersion('minecraft_version')
     mappings { mcp(nfrVersion('minecraft_mappings_channel'), nfrVersion('minecraft_mappings_version')) }
-    cleanroom {
-        loader nfrVersion('cleanroom_version')
-        runs.off = true
-    }
+    configureTargetLoader(delegate, [coreMod: 'neofontrender.addons.mixin.UiEnhancementsMixinLoader'])
     defaultRemapJar = false
-    remap(tasks.named('jar').get())
+    configureTargetRemap(delegate, 'jar')
 }
 
 dependencies {
@@ -106,7 +105,10 @@ dependencies {
     compileOnly project(':')
     implementation uiTextProject
     uiTextEmbed uiTextProject
-    if (localModularUiPath) {
+    if (outlands) {
+        compileOnly project(':modularui-otl')
+        testImplementation project(':modularui-otl')
+    } else if (localModularUiPath) {
         compileOnly files(localModularUiPath)
     } else {
         compileOnly("io.github.andreafrederica:modularui:${nfrVersion('modularui_version')}") { transitive = false }
@@ -120,6 +122,7 @@ dependencies {
     compileOnly 'org.lwjgl.lwjgl:lwjgl:2.9.4-nightly-20150209'
     compileOnly 'org.lwjgl.lwjgl:lwjgl_util:2.9.4-nightly-20150209'
     compileOnly 'org.lwjgl:lwjgl:3.4.1'
+    if (outlands) compileOnly 'org.lwjgl:lwjgl-sdl:3.4.3'
     compileOnly 'org.lwjgl:lwjgl-opengl:3.4.1'
 
     // Embedded TabbyChat spell-check engine. FML extracts this nested jar at launch.
@@ -132,7 +135,7 @@ dependencies {
     contain 'com.google.code.gson:gson:2.12.1'
     // Cleanroom supplies commons-lang3 to Jieba.
     extrasBundle('com.huaban:jieba-analysis:1.0.2') { transitive = false }
-    annotationProcessor "com.cleanroommc:sponge-mixin:${nfrVersion('sponge_mixin_version')}"
+    if (!outlands) annotationProcessor "com.cleanroommc:sponge-mixin:${nfrVersion('sponge_mixin_version')}"
     // Embedded SQL database backing the chat-history persistence layer.
     contain 'com.h2database:h2:2.3.232'
 
@@ -142,9 +145,9 @@ dependencies {
     testImplementation 'org.junit.jupiter:junit-jupiter:6.0.3'
     testImplementation 'com.h2database:h2:2.3.232'
     testImplementation project(':')
-    if (localModularUiPath) {
+    if (!outlands && localModularUiPath) {
         testRuntimeOnly files(localModularUiPath)
-    } else {
+    } else if (!outlands) {
         testRuntimeOnly("io.github.andreafrederica:modularui:${nfrVersion('modularui_version')}") { transitive = false }
     }
     testImplementation 'org.lwjgl:lwjgl:3.4.1'
@@ -172,8 +175,13 @@ def exportMixinMappings = tasks.named('exportMappings') {
 
 tasks.named('compileJava', JavaCompile).configure {
     dependsOn tasks.named('generateUiBuildFeatures')
+<<<<<<< HEAD
     dependsOn exportMixinMappings
     def mcpSrgFile = mcpSrg.get().asFile
+=======
+    if (outlands) return
+    def mcpSrgFile = mcpSrg.absoluteFile
+>>>>>>> edfde5fe (feat(build): add Cleanroom/Outlands dual-target build support and split platform source sets)
     inputs.file(mcpSrgFile)
     outputs.files(mixinSrg, mixinRefMap)
     options.compilerArgs.addAll(
@@ -252,15 +260,15 @@ jar {
     from({ configurations.uiTextEmbed.collect { zipTree(it) } }) {
         exclude 'META-INF/MANIFEST.MF'
     }
-    from(configurations.contain) { into '/' }
-    from(mixinRefMap)
+    if (!outlands) from(configurations.contain) { into '/' }
+    if (!outlands) from(mixinRefMap)
     doFirst {
         def attributes = [
                 'ModType': 'CRL',
                 'FMLCorePlugin': 'neofontrender.addons.mixin.UiEnhancementsMixinLoader',
                 'FMLCorePluginContainsFMLMod': true
         ]
-        if (!configurations.contain.isEmpty()) {
+        if (!outlands && !configurations.contain.isEmpty()) {
             attributes['ContainedDeps'] = configurations.contain.collect { it.name }.join(' ')
             attributes['NonModDeps'] = true
         }
@@ -324,11 +332,46 @@ tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask).configur
     compilerOptions.jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_25
 }
 
+def stagedUiEnhancementsJar = layout.buildDirectory.file("libs/neofontrender-ui-enhancements-${project.version}.jar")
+def uiEnhancementsWithController
+if (outlands) {
+    def controllerProject = project(':addons:ui-enhancements-controller')
+    def controllerVersion = nfrVersion('ui_enhancements_controller_version')
+    def controllerJarName = "neofontrender-ui-enhancements-controller-${controllerVersion}.jar"
+    def controllerJar = controllerProject.layout.buildDirectory.file("libs/${controllerJarName}")
+    def bundledJar = layout.buildDirectory.file("bundled/neofontrender-ui-enhancements-${project.version}.jar")
+    uiEnhancementsWithController = tasks.register('bundleOutlandsController') {
+        dependsOn tasks.named('remapJar'), ':addons:ui-enhancements-controller:remapJar'
+        inputs.files(stagedUiEnhancementsJar, controllerJar)
+        outputs.file(bundledJar)
+        doLast {
+            def output = bundledJar.get().asFile.toPath()
+            java.nio.file.Files.createDirectories(output.parent)
+            java.nio.file.Files.copy(stagedUiEnhancementsJar.get().asFile.toPath(), output,
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            java.nio.file.FileSystems.newFileSystem(output).withCloseable { zip ->
+                def metadataPath = zip.getPath('/mcmod.info')
+                def metadata = new groovy.json.JsonSlurper().parseText(java.nio.file.Files.readString(metadataPath))
+                def controllerPath = "META-INF/libraries/${controllerJarName}"
+                metadata.jar.containedDeps.add([
+                        id: 'neofontrender_ui_enhancements_controller',
+                        version: controllerVersion,
+                        path: controllerPath,
+                        kind: 'MOD'
+                ])
+                java.nio.file.Files.copy(controllerJar.get().asFile.toPath(), zip.getPath('/' + controllerPath))
+                java.nio.file.Files.writeString(metadataPath,
+                        groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(metadata)))
+            }
+        }
+    }
+}
+
 tasks.register('stageUiEnhancementsRelease', Sync) {
     group = 'distribution'
     description = 'Stages the installable UI Enhancements JAR and its optional Extras JAR.'
     dependsOn tasks.named('build'), tasks.named('remapJar')
-    from(layout.buildDirectory.file("libs/neofontrender-ui-enhancements-${project.version}.jar"))
+    from(outlands ? uiEnhancementsWithController : stagedUiEnhancementsJar)
     from(uiEnhancementsExtrasJar.flatMap { it.archiveFile })
     into rootProject.layout.buildDirectory.dir('release/uie')
 }
@@ -342,4 +385,9 @@ jar {
         into 'META-INF'
         rename { 'NOTICE-NFR-UI-ENHANCEMENTS.md' }
     }
+}
+
+if (outlands) {
+    bundleOutlandsLibraries(configurations.contain)
+    mergeOutlandsRefmap('remapJar', 'mixins.neofontrender_ui_enhancements-refmap.json')
 }

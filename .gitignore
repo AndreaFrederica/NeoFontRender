@@ -53,6 +53,13 @@ src/main/java/io/
 .claude/
 .mimocode/
 
+# local Maven Central credentials and signing material
+.env
+.env.*
+!.env.example
+/tools/maven/local-gnupg/
+/tools/maven/central-token.txt
+
 # vendored arc3d scratch (not wired into any build; use the dev.icyllis:arc3d-core dependency)
 /icyllis/
 

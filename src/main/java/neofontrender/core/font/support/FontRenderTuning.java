@@ -4,6 +4,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import neofontrender.core.config.NeofontrenderConfig;
+import net.minecraft.client.renderer.GlStateManager;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
 
@@ -60,10 +61,10 @@ public final class FontRenderTuning {
 
             FloatBuffer buffer = MATRIX_BUFFER.get();
             buffer.clear();
-            GL11.glGetFloat(GL11.GL_MODELVIEW_MATRIX, buffer);
+            GlStateManager.getFloat(GL11.GL_MODELVIEW_MATRIX, buffer);
             buffer.get(MODELVIEW);
             buffer.clear();
-            GL11.glGetFloat(GL11.GL_PROJECTION_MATRIX, buffer);
+            GlStateManager.getFloat(GL11.GL_PROJECTION_MATRIX, buffer);
             buffer.get(PROJECTION);
 
             float[] origin = projectToFramebuffer(

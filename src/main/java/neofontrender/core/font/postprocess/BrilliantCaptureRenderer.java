@@ -366,7 +366,7 @@ final class BrilliantCaptureRenderer implements TextGlComponent {
 
         static CaptureTransform capture(float guiScale) {
             FloatBuffer matrix = BufferUtils.createFloatBuffer(16);
-            GL11.glGetFloat(GL11.GL_MODELVIEW_MATRIX, matrix);
+            GlStateManager.getFloat(GL11.GL_MODELVIEW_MATRIX, matrix);
             float sx = finitePositive(matrix.get(0), 1.0F);
             float sy = finitePositive(matrix.get(5), 1.0F);
             return new CaptureTransform(matrix.get(12), matrix.get(13), sx, sy,
@@ -666,7 +666,7 @@ final class BrilliantCaptureRenderer implements TextGlComponent {
 
     private static int[] readViewport() {
         IntBuffer values = BufferUtils.createIntBuffer(4);
-        GL11.glGetInteger(GL11.GL_VIEWPORT, values);
+        GlStateManager.glGetInteger(GL11.GL_VIEWPORT, values);
         return new int[]{values.get(0), values.get(1), values.get(2), values.get(3)};
     }
 
@@ -780,14 +780,14 @@ final class BrilliantCaptureRenderer implements TextGlComponent {
 
         private static boolean[] readColorMask() {
             IntBuffer values = BufferUtils.createIntBuffer(4);
-            GL11.glGetInteger(GL11.GL_COLOR_WRITEMASK, values);
+            GlStateManager.glGetInteger(GL11.GL_COLOR_WRITEMASK, values);
             return new boolean[]{values.get(0) != 0, values.get(1) != 0,
                     values.get(2) != 0, values.get(3) != 0};
         }
 
         private static float[] readFloat4(int property) {
             FloatBuffer values = BufferUtils.createFloatBuffer(4);
-            GL11.glGetFloat(property, values);
+            GlStateManager.getFloat(property, values);
             return new float[]{values.get(0), values.get(1), values.get(2), values.get(3)};
         }
 

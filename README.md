@@ -497,7 +497,7 @@ API is also available and never relocated.
 
 ## Development
 
-The project uses the current [CleanroomModTemplate](https://github.com/CleanroomMC/CleanroomModTemplate): Gradle 9.6, Unimined, Cleanroom Loader, and a Java 25 toolchain.
+The default Gradle target is Cleanroom. Both loaders use Java 25.
 
 ```bash
 ./gradlew runClient
@@ -506,6 +506,15 @@ The project uses the current [CleanroomModTemplate](https://github.com/Cleanroom
 ```
 
 `packageVariants` creates the full, core, and resources distribution jars in `build/libs`. The local build compiles the Cosmic JNI library with Cargo; CI assembles a multi-platform native bundle.
+
+Use the pinned Outlands loader and Unimined fork with `-PloaderTarget=otl`. To stage ModularUI and all three Revo Font variants:
+
+```bash
+./gradlew -PloaderTarget=otl -Dorg.gradle.jvmargs=-Xmx6G --max-workers=2 \
+  --project-cache-dir=.gradle/otl-project :modularui-otl:stageModularUiRelease stageMainRelease
+```
+
+The addon release tasks accept the same flag. Outlands release assets go under `build/otl/release` with an `-otl.jar` suffix. The GitHub release workflows build both loader targets.
 
 ## Project
 

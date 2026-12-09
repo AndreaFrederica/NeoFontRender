@@ -20,7 +20,9 @@ dependencies {
     // Unimined must treat ModularUI as a mod dependency so its core plugin and
     // early Mixin configuration are available during the LaunchWrapper phase.
     def localModularUiPath = project.findProperty('local_modularui_jar')?.toString()?.trim()
-    if (localModularUiPath) {
+    if (outlands) {
+        implementation project(':modularui-otl')
+    } else if (localModularUiPath) {
         modImplementation files(file(localModularUiPath))
     } else {
         modImplementation("io.github.andreafrederica:modularui:${nfrVersion('modularui_version')}") {

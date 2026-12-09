@@ -1,7 +1,8 @@
 plugins {
     id 'java'
-    id 'xyz.wagyourtail.unimined' version '1.4.26-kappa'
 }
+
+apply from: rootProject.file('gradle/scripts/minecraft-target.gradle')
 
 group = 'neofontrender.addons'
 version = nfrVersion('electric_elytra_version')
@@ -21,13 +22,10 @@ repositories {
 unimined.minecraft {
     version nfrVersion('minecraft_version')
     mappings { mcp(nfrVersion('minecraft_mappings_channel'), nfrVersion('minecraft_mappings_version')) }
-    cleanroom {
-        loader nfrVersion('cleanroom_version')
-        accessTransformer project.file('src/main/resources/neofontrender_electric_elytra_at.cfg')
-        runs.off = true
-    }
+    configureTargetLoader(delegate, [coreMod: 'neofontrender.addons.electricelytra.mixin.ElectricElytraMixinLoader'],
+            file('src/main/resources/neofontrender_electric_elytra_at.cfg'))
     defaultRemapJar = false
-    remap(tasks.named('jar').get())
+    configureTargetRemap(delegate, 'jar')
 }
 
 dependencies {

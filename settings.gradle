@@ -22,7 +22,20 @@ rootProject.name = rootProject.projectDir.getName()
 def nfrVersions = new Properties()
 file('gradle/versions.properties').withInputStream { nfrVersions.load(it) }
 gradle.ext.nfrVersions = nfrVersions
+def loaderTarget = providers.gradleProperty('loaderTarget').getOrElse('cleanroom')
+if (!(loaderTarget in ['cleanroom', 'otl'])) {
+    throw new GradleException("Unknown loaderTarget '${loaderTarget}'. Use cleanroom or otl.")
+}
+gradle.ext.outlands = loaderTarget == 'otl'
+if (gradle.outlands) {
+    include 'modularui-otl'
+    project(':modularui-otl').projectDir = file('gradle/modularui-otl')
+}
 gradle.beforeProject { project ->
+    project.ext.outlands = gradle.outlands
+    if (gradle.outlands) {
+        project.layout.buildDirectory.set(project.layout.projectDirectory.dir('build/otl'))
+    }
     project.ext.nfrVersion = { key ->
         project.providers.gradleProperty(key.toString())
                 .getOrElse(gradle.nfrVersions.getProperty(key.toString()))

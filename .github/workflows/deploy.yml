@@ -309,6 +309,11 @@ jobs:
           -PcosmicNativeBundleDir="${{ github.workspace }}/cosmic-natives"
           --no-daemon
 
+      - name: Build and stage Outlands main distributions
+        run: >-
+          ./gradlew -PloaderTarget=otl -Dorg.gradle.jvmargs=-Xmx6G --max-workers=2 --project-cache-dir=.gradle/otl-project stageMainRelease :modularui-otl:stageModularUiRelease
+          -PcosmicNativeBundleDir="${{ github.workspace }}/cosmic-natives" --configure-on-demand --no-daemon
+
       - name: Verify staged main distributions
         shell: bash
         env:
@@ -366,7 +371,9 @@ jobs:
           name: neofontrender-${{ needs.release-meta.outputs.version || 'ci' }}
           path: |
             build/release/main/*.jar
+            build/otl/release/main/*-otl.jar
             build/release/modularui/*.jar
+            build/otl/release/modularui/*-otl.jar
           if-no-files-found: error
           retention-days: 14
 
@@ -378,7 +385,9 @@ jobs:
           name: Revo Font ${{ needs.release-meta.outputs.version }}
           files: |
             build/release/main/*.jar
+            build/otl/release/main/*-otl.jar
             build/release/modularui/*.jar
+            build/otl/release/modularui/*-otl.jar
           generate_release_notes: true
           fail_on_unmatched_files: true
 
@@ -451,6 +460,22 @@ jobs:
           :addons:mui-xml-showcase:stageMuiXmlShowcaseRelease
           --no-daemon
 
+      - name: Build and stage Outlands Revo UI bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          stages=(
+            :modularui-otl:stageModularUiRelease
+            :addons:ui-enhancements:stageUiEnhancementsRelease
+            :addons:ui-enhancements-server:stageUiEnhancementsServerRelease
+            :addons:electric-elytra:stageElectricElytraRelease
+            :addons:mui-xml-showcase:stageMuiXmlShowcaseRelease
+          )
+          for stage in "${stages[@]}"; do
+            ./gradlew -PloaderTarget=otl -Dorg.gradle.jvmargs=-Xmx6G --max-workers=2 \
+              --project-cache-dir=.gradle/otl-project --configure-on-demand --no-daemon "$stage"
+          done
+
       - name: Verify staged Revo UI bundle
         shell: bash
         env:
@@ -500,11 +525,16 @@ jobs:
           name: revo-ui-bundle-${{ needs.release-meta.outputs.version }}
           path: |
             build/release/modularui/*.jar
+            build/otl/release/modularui/*-otl.jar
             build/release/uie/*.jar
+            build/otl/release/uie/*-otl.jar
             build/release/uie-controller/*.jar
             build/release/uie-server/*.jar
+            build/otl/release/uie-server/*-otl.jar
             build/release/electric-elytra/*.jar
+            build/otl/release/electric-elytra/*-otl.jar
             build/release/mui-xml-showcase/*.jar
+            build/otl/release/mui-xml-showcase/*-otl.jar
           if-no-files-found: error
           retention-days: 14
 
@@ -519,11 +549,16 @@ jobs:
             Add the matching Revo UI Extras JAR for MP3, FLAC, WAV, seeking, local album tags, and Simplified Chinese spell checking.
           files: |
             build/release/modularui/*.jar
+            build/otl/release/modularui/*-otl.jar
             build/release/uie/neofontrender-ui-enhancements-${{ needs.release-meta.outputs.version }}.jar
             build/release/uie/neofontrender-ui-enhancements-extras-${{ needs.release-meta.outputs.version }}.jar
+            build/otl/release/uie/*-otl.jar
             build/release/uie-controller/*.jar
             build/release/uie-server/*.jar
+            build/otl/release/uie-server/*-otl.jar
             build/release/electric-elytra/*.jar
+            build/otl/release/electric-elytra/*-otl.jar
             build/release/mui-xml-showcase/*.jar
+            build/otl/release/mui-xml-showcase/*-otl.jar
           generate_release_notes: true
           fail_on_unmatched_files: true
