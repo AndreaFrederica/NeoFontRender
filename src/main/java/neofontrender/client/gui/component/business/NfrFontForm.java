@@ -22,6 +22,7 @@ public final class NfrFontForm extends ParentWidget<NfrFontForm> implements ILay
     private final IWidget oversample;
     private final IWidget preview;
     private final boolean cosmic;
+    private boolean sodium;
 
     public NfrFontForm(NfrLabeledTextField fontName, NfrLabeledTextField fontPath,
                        NfrLabeledTextField fallbacks, NfrLabeledTextField shadowMasks,
@@ -60,6 +61,34 @@ public final class NfrFontForm extends ParentWidget<NfrFontForm> implements ILay
         child(preview);
     }
 
+    public NfrFontForm sodium(boolean enabled) {
+        sodium = enabled;
+        return this;
+    }
+
+    public int preferredHeight(int width) {
+        return sodium ? compactRows(width, false) : preferredHeight();
+    }
+
+    private int compactRows(int width, boolean place) {
+        int y = 0;
+        for (IWidget widget : getChildren()) {
+            boolean show = visible(widget);
+            if (place && widget.isEnabled() != show) widget.setEnabled(show);
+            if (!show) continue;
+            boolean inline = width >= 210;
+            int h = 18;
+            if (widget instanceof NfrLabeledTextField) {
+                if (place) ((NfrLabeledTextField) widget).inline(inline);
+                if (!inline) h = FIELD_HEIGHT;
+            } else if (widget == metrics) h = FIELD_HEIGHT;
+            else if (widget == preview) h = 150;
+            if (place) NfrLayout.place(widget, 0, y, width, h);
+            y += h + 4;
+        }
+        return Math.max(0, y - 4);
+    }
+
     public int preferredHeight() {
         int rows = 0;
         if (visible(fontName)) rows++;
@@ -77,6 +106,10 @@ public final class NfrFontForm extends ParentWidget<NfrFontForm> implements ILay
     @Override
     public boolean layoutWidgets() {
         int width = getArea().w();
+        if (sodium) {
+            compactRows(width, true);
+            return true;
+        }
         int height = getArea().h();
         int y = 0;
         y = placeIfVisible(fontName, width, y);

@@ -1,5 +1,7 @@
 package neofontrender.addons.controls;
 
+import cc.sirrus.modernconfig.ui.widget.SettingsTheme;
+import cc.sirrus.modernconfig.ui.widget.SettingsActions;
 import com.cleanroommc.modularui.api.layout.ILayoutWidget;
 import com.cleanroommc.modularui.factory.ClientGUI;
 import com.cleanroommc.modularui.screen.ModularPanel;
@@ -59,15 +61,20 @@ public final class ControlsScreen {
 
     public static void open(@Nullable GuiScreen parentScreen, GameSettings options,
                             Tab initialTab, boolean pausesGame) {
+        open(parentScreen, options, initialTab, pausesGame, SettingsTheme.sodium());
+    }
+
+    public static void open(@Nullable GuiScreen parentScreen, GameSettings options,
+                            Tab initialTab, boolean pausesGame, boolean sodium) {
         ControlsModel model = new ControlsModel(options);
         ModularPanel panel = new ModularPanel("revo_controls").relativeToScreen().full();
-        if (Minecraft.getMinecraft().world == null) {
+        if (sodium || Minecraft.getMinecraft().world == null) {
             panel.disableThemeBackground(true).disableHoverThemeBackground(true);
         }
-        RootLayout root = new RootLayout(parentScreen, options, model, initialTab);
+        RootLayout root = new RootLayout(parentScreen, options, model, initialTab, sodium);
         panel.child(root.relativeToParent().full());
         ClientGUI.open(new ControlsModularScreen(parentScreen, model, root, panel)
-                .useTheme("neofontrender_modern")
+                .useTheme(SettingsTheme.id(sodium))
                 .pausesGame(pausesGame));
     }
 
@@ -164,8 +171,8 @@ public final class ControlsScreen {
         private final NfrTextButton controllerTabBtn;
         private final NfrTextButton wheelTabBtn;
         private final NfrTextButton vanillaBtn;
-        private final NfrTextButton cancelBtn;
-        private final NfrTextButton doneBtn;
+        private final SettingsActions actions;
+        private String wheelSnapshot = ActionWheelConfig.snapshot();
 
         private final ControlsKeyboardTab keyboardTab;
         @Nullable
@@ -182,7 +189,7 @@ public final class ControlsScreen {
         private ItemPickerOverlay itemPickerOverlay;
 
         private RootLayout(@Nullable GuiScreen parentScreen, GameSettings options,
-                           ControlsModel model, Tab initialTab) {
+                           ControlsModel model, Tab initialTab, boolean sodium) {
             this.parentScreen = parentScreen;
             this.options = options;
             this.model = model;
@@ -215,24 +222,16 @@ public final class ControlsScreen {
                         return true;
                     });
 
-            this.cancelBtn = new NfrTextButton(
-                    () -> AddonI18n.tr("neofontrender_ui_enhancements.controls.cancel"), true)
-                    .onMousePressed(b -> {
-                        if (b != 0) return false;
-                        closeAndCancel();
-                        return true;
-                    });
+            this.actions = new SettingsActions(this::closeAndCancel, () -> {
+                cancelAllCaptures();
+                model.saveOptions();
+                model.captureSnapshot();
+                ActionWheelConfig.save();
+                wheelSnapshot = ActionWheelConfig.snapshot();
+            }, this::closeAndSave, () -> model.hasChanges() || !wheelSnapshot.equals(ActionWheelConfig.lastSaved()));
 
-            this.doneBtn = new NfrTextButton(
-                    () -> AddonI18n.tr("neofontrender_ui_enhancements.controls.done"), true)
-                    .onMousePressed(b -> {
-                        if (b != 0) return false;
-                        closeAndSave();
-                        return true;
-                    });
-
-            this.keyboardTab = new ControlsKeyboardTab(model, this::startKeyCapture, this::cancelAllCaptures);
-            this.controllerTab = hasController ? new ControlsControllerTab(model) : null;
+            this.keyboardTab = new ControlsKeyboardTab(model, this::startKeyCapture, this::cancelAllCaptures, sodium);
+            this.controllerTab = hasController ? new ControlsControllerTab(model, sodium) : null;
             this.wheelTab = new ControlsWheelTab(model, this::startWheelKeyCapture,
                     this::cancelAllCaptures, this::openItemPicker);
 
@@ -240,8 +239,7 @@ public final class ControlsScreen {
             child(controllerTabBtn);
             child(wheelTabBtn);
             child(vanillaBtn);
-            child(cancelBtn);
-            child(doneBtn);
+            child(actions);
             child(keyboardTab);
             if (controllerTab != null) child(controllerTab);
             child(wheelTab);
@@ -313,7 +311,7 @@ public final class ControlsScreen {
             cancelled = true;
             cancelAllCaptures();
             model.restoreInitialSnapshot();
-            ActionWheelConfig.load();
+            ActionWheelConfig.restore(wheelSnapshot);
             Minecraft.getMinecraft().displayGuiScreen(parentScreen);
         }
 
@@ -409,7 +407,7 @@ public final class ControlsScreen {
             boolean hasCtrl = controllerTab != null;
             controllerTabBtn.setEnabled(hasCtrl);
 
-            int tabW = Math.min(116, Math.max(82, innerW / 6));
+            int tabW = Math.min(116, Math.min(Math.max(82, innerW / 6), (innerW - 96) / (hasCtrl ? 3 : 2)));
             int x = PAD;
             NfrLayout.place(keyboardTabBtn, x, PAD, tabW, TOP_BAR_H);
             x += tabW + 4;
@@ -425,9 +423,8 @@ public final class ControlsScreen {
             NfrLayout.place(vanillaBtn, w - PAD - vanillaW, PAD, vanillaW, TOP_BAR_H);
 
             int bottomY = Math.max(PAD + TOP_BAR_H + GAP, h - PAD - BOTTOM_BAR_H);
-            int actionW = 92;
-            NfrLayout.place(doneBtn, w - PAD - actionW, bottomY, actionW, BOTTOM_BAR_H);
-            NfrLayout.place(cancelBtn, w - PAD - actionW * 2 - 6, bottomY, actionW, BOTTOM_BAR_H);
+            int actionW = SettingsActions.preferredWidth(innerW);
+            NfrLayout.place(actions, w - PAD - actionW, bottomY, actionW, 20);
 
             int contentY = PAD + TOP_BAR_H + GAP;
             int contentH = Math.max(0, bottomY - contentY - GAP);

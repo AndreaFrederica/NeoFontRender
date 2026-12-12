@@ -56,7 +56,7 @@ final class ControlsControllerTab extends ParentWidget<ControlsControllerTab> im
     private ControllerFilter filter = ControllerFilter.ALL;
     private boolean confirmClearAll;
 
-    ControlsControllerTab(ControlsModel model) {
+    ControlsControllerTab(ControlsModel model, boolean sodium) {
         this.model = model;
 
         this.searchField = new TextFieldWidget()
@@ -81,9 +81,9 @@ final class ControlsControllerTab extends ParentWidget<ControlsControllerTab> im
         this.filterUnbound = filterButton(ControllerFilter.UNBOUND, "neofontrender_ui_enhancements.controls.filter.unbound");
         this.filterShared = filterButton(ControllerFilter.SHARED, "neofontrender_ui_enhancements.controls.filter.controller_shared");
 
-        this.categoryList = new ControlsVirtualList(22, 2);
+        this.categoryList = new ControlsVirtualList(sodium ? 18 : 22, sodium ? 1 : 2);
         this.categoryPane = new NfrScrollablePane(categoryList);
-        this.bindingList = new ControlsVirtualList(ROW_HEIGHT, 3);
+        this.bindingList = new ControlsVirtualList(sodium ? 18 : ROW_HEIGHT, sodium ? 1 : 3);
         this.bindingPane = new NfrScrollablePane(bindingList);
 
         this.clearAllButton = new NfrTextButton(

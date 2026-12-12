@@ -387,3 +387,5 @@ neofontrender.gui.overlay_style.vanilla=原版风格
 neofontrender.gui.overlay_style.cards=分组卡片
 neofontrender.gui.overlay_style.minimal=极简无底
 neofontrender.tooltip.overlay_style=开启 F3 文本优化后的外观风格：现代面板（整列深色底）、原版风格（逐行灰底紧贴文字）、分组卡片（按空行拆分为独立边框卡片）、极简无底（无背景矩形，仅保留文字阴影）。
+neofontrender.gui.settings_theme=主题：%s
+neofontrender.gui.filter_hint=搜索选项……

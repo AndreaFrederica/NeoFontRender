@@ -387,3 +387,5 @@ neofontrender.gui.overlay_style.vanilla=Vanilla
 neofontrender.gui.overlay_style.cards=Grouped Cards
 neofontrender.gui.overlay_style.minimal=Minimal (Shadow Only)
 neofontrender.tooltip.overlay_style=Visual layout for the optimized F3 overlay: Modern Panel (unified backdrop), Vanilla (per-line gray bars), Grouped Cards (framed sections), or Minimal (no background with text shadow).
+neofontrender.gui.settings_theme=Theme: %s
+neofontrender.gui.filter_hint=Search options...

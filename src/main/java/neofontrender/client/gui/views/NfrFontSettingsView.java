@@ -58,14 +58,14 @@ public final class NfrFontSettingsView extends ParentWidget<NfrFontSettingsView>
 
     private final IWidget selector;
     private final NfrScrollablePane form;
-    private final java.util.function.IntSupplier formHeight;
+    private final java.util.function.IntUnaryOperator formHeight;
 
     public NfrFontSettingsView(NfrSettingsDraft draft, NfrSettingsControls controls, Runnable preview,
                                Runnable reloadAfterFontSelection, Runnable openFontFolder) {
         NfrFontFieldRefs refs = new NfrFontFieldRefs();
         NfrFontList[] listRef = new NfrFontList[1];
         this.selector = selector(draft, controls, refs, listRef, reloadAfterFontSelection, openFontFolder);
-        NfrFontForm fontForm = form(draft, controls, refs, preview);
+        NfrFontForm fontForm = form(draft, controls, refs, preview).sodium(draft.sodiumSettings);
         this.form = new NfrScrollablePane(fontForm);
         this.formHeight = fontForm::preferredHeight;
         child(selector);
@@ -84,7 +84,7 @@ public final class NfrFontSettingsView extends ParentWidget<NfrFontSettingsView>
         int formWidth = Math.max(0, width - formX);
         NfrLayout.place(selector, 0, 0, selectorWidth, height);
         form.layout(formX, 0, formWidth, height, Math.max(0, formWidth - 6),
-                Math.max(height, formHeight.getAsInt()));
+                Math.max(height, formHeight.applyAsInt(Math.max(0, formWidth - 6))));
         return true;
     }
 

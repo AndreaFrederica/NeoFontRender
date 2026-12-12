@@ -51,12 +51,29 @@ public final class ActionWheelConfig {
         save();
     }
 
+    public static synchronized String snapshot() {
+        return GSON.toJson(profiles(), PROFILE_LIST_TYPE);
+    }
+
+    public static synchronized void restore(String snapshot) {
+        profiles = GSON.fromJson(snapshot, PROFILE_LIST_TYPE);
+        save();
+    }
+
+    private static String savedProfiles;
+
+    public static synchronized String lastSaved() {
+        if (savedProfiles == null) savedProfiles = snapshot();
+        return savedProfiles;
+    }
+
     public static synchronized void save() {
+        savedProfiles = snapshot();
         try {
             Path parent = configPath.getParent();
             if (parent != null) Files.createDirectories(parent);
             try (Writer writer = Files.newBufferedWriter(configPath, StandardCharsets.UTF_8)) {
-                GSON.toJson(profiles, PROFILE_LIST_TYPE, writer);
+                writer.write(savedProfiles);
             }
         } catch (IOException error) {
             NfrUiEnhancements.LOGGER.warn("Failed to save action wheel config to {}", configPath, error);

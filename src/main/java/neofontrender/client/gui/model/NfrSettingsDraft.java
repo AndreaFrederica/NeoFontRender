@@ -213,6 +213,129 @@ public final class NfrSettingsDraft {
     public String enchantmentBackend = originalEnchantmentBackend;
     public String enchantmentFonts = originalEnchantmentFonts;
     public boolean splashFontOverride = originalSplashFontOverride;
+    public boolean sodiumSettings = cc.sirrus.modernconfig.ui.widget.SettingsTheme.sodium();
+    private final boolean originalTheme = sodiumSettings;
+    private final java.util.Map<String, java.util.function.BooleanSupplier> extensionChanges = new java.util.LinkedHashMap<>();
+
+    public <T> void trackSetting(String id, java.util.function.Supplier<T> read) {
+        extensionChanges.computeIfAbsent(id, key -> {
+            T initial = read.get();
+            return () -> !java.util.Objects.equals(initial, read.get());
+        });
+    }
+
+    public boolean hasChanges() {
+        for (java.util.function.BooleanSupplier changed : extensionChanges.values()) {
+            if (changed.getAsBoolean()) return true;
+        }
+        return sodiumSettings != originalTheme
+                || enabled != originalEnabled
+                || forceUnicodeFont != originalForceUnicodeFont
+                || !java.util.Objects.equals(engine, originalEngine)
+                || !java.util.Objects.equals(compatRasterBackend, originalCompatRasterBackend)
+                || !java.util.Objects.equals(debugOverlayEngine, originalDebugOverlayEngine)
+                || optimizeDebugOverlay != originalOptimizeDebugOverlay
+                || debugOverlayRefreshHz != originalDebugOverlayRefreshHz
+                || !java.util.Objects.equals(debugOverlayStyle, originalDebugOverlayStyle)
+                || advancedStringMode != originalAdvancedStringMode
+                || sdfEnabled != originalSdfEnabled
+                || !java.util.Objects.equals(sdfDistanceRange, originalSdfDistanceRange)
+                || !java.util.Objects.equals(sdfEdgeSoftness, originalSdfEdgeSoftness)
+                || gpuGlyphRasterization != originalGpuGlyphRasterization
+                || cosmicRgbaAtlas != originalCosmicRgbaAtlas
+                || glyphAtlasEnabled != originalGlyphAtlasEnabled
+                || adaptiveRasterScale != originalAdaptiveRasterScale
+                || excludeIntegerScale != originalExcludeIntegerScale
+                || excludeHighMagnification != originalExcludeHighMagnification
+                || anisotropicFiltering != originalAnisotropicFiltering
+                || interpolation != originalInterpolation
+                || mipmap != originalMipmap
+                || enhancedTextPipeline != originalEnhancedTextPipeline
+                || shaderTextPipeline != originalShaderTextPipeline
+                || !java.util.Objects.equals(glyphBatchingMode, originalGlyphBatchingMode)
+                || !java.util.Objects.equals(glyphBatchBufferMode, originalGlyphBatchBufferMode)
+                || vanillaFormattingCompatibility != originalVanillaFormattingCompatibility
+                || brilliantTextEnabled != originalBrilliantTextEnabled
+                || debugRenderStats != originalDebugRenderStats
+                || debugCacheOverlay != originalDebugCacheOverlay
+                || cacheOverlayOpacity != originalCacheOverlayOpacity
+                || cacheOverlayFps != originalCacheOverlayFps
+                || signModelLod != originalSignModelLod
+                || signBlockOcclusionCulling != originalSignBlockOcclusionCulling
+                || !java.util.Objects.equals(brightness, originalBrightness)
+                || !java.util.Objects.equals(shadowMode, originalShadowMode)
+                || !java.util.Objects.equals(shadowMaskFonts, originalShadowMaskFonts)
+                || !java.util.Objects.equals(shadowMaskCodepoints, originalShadowMaskCodepoints)
+                || shadowLength != originalShadowLength
+                || shadowOpacity != originalShadowOpacity
+                || modernShadow != originalModernShadow
+                || shadowOffsetX != originalShadowOffsetX
+                || shadowOffsetY != originalShadowOffsetY
+                || !java.util.Objects.equals(shadowBlurBackend, originalShadowBlurBackend)
+                || shadowBlurRadius != originalShadowBlurRadius
+                || shadowColor != originalShadowColor
+                || !java.util.Objects.equals(shadowColorMode, originalShadowColorMode)
+                || shadowColoredRatio != originalShadowColoredRatio
+                || !java.util.Objects.equals(shadowColoredFunction, originalShadowColoredFunction)
+                || !java.util.Objects.equals(shadowColorOverrides, originalShadowColorOverrides)
+                || fixImeInput != originalFixImeInput
+                || fixUnicodeTextDeletion != originalFixUnicodeTextDeletion
+                || fixCjkLineBreak != originalFixCjkLineBreak
+                || relaxedObfuscation != originalRelaxedObfuscation
+                || obfuscationRefreshHz != originalObfuscationRefreshHz
+                || allowSignPaste != originalAllowSignPaste
+                || laboratoryHexChat != originalLaboratoryHexChat
+                || laboratoryHexChatResetStyles != originalLaboratoryHexChatResetStyles
+                || laboratoryTextUndoRedo != originalLaboratoryTextUndoRedo
+                || laboratoryBrilliantAnyPosition != originalLaboratoryBrilliantAnyPosition
+                || laboratoryTextAnimatorEnabled != originalLaboratoryTextAnimatorEnabled
+                || laboratoryTextAnimatorAnyPosition != originalLaboratoryTextAnimatorAnyPosition
+                || !java.util.Objects.equals(laboratoryTextAnimatorEffects, originalLaboratoryTextAnimatorEffects)
+                || !java.util.Objects.equals(laboratoryTextAnimatorTypewriterSpeed, originalLaboratoryTextAnimatorTypewriterSpeed)
+                || !java.util.Objects.equals(laboratoryTextAnimatorTypewriterMode, originalLaboratoryTextAnimatorTypewriterMode)
+                || !java.util.Objects.equals(laboratoryTextAnimatorPulseMinimum, originalLaboratoryTextAnimatorPulseMinimum)
+                || !java.util.Objects.equals(laboratoryTextAnimatorPulseMaximum, originalLaboratoryTextAnimatorPulseMaximum)
+                || compatModernSplash != originalCompatModernSplash
+                || compatTinkersAntique != originalCompatTinkersAntique
+                || compatThaumcraftTooltip != originalCompatThaumcraftTooltip
+                || compatCustomMainMenu != originalCompatCustomMainMenu
+                || compatFancyMenu != originalCompatFancyMenu
+                || showMainMenuBranding != originalShowMainMenuBranding
+                || !java.util.Objects.equals(textColorPaletteProvider, originalTextColorPaletteProvider)
+                || !java.util.Objects.equals(customTextColorPalette, originalCustomTextColorPalette)
+                || !java.util.Objects.equals(enchantmentBackend, originalEnchantmentBackend)
+                || !java.util.Objects.equals(enchantmentFonts, originalEnchantmentFonts)
+                || splashFontOverride != originalSplashFontOverride
+                || !java.util.Objects.equals(fontName, originalFontName)
+                || !java.util.Objects.equals(fontPath, originalFontPath)
+                || !java.util.Objects.equals(cosmicRegular, originalCosmicRegular)
+                || !java.util.Objects.equals(cosmicBold, originalCosmicBold)
+                || !java.util.Objects.equals(cosmicItalic, originalCosmicItalic)
+                || !java.util.Objects.equals(cosmicBoldItalic, originalCosmicBoldItalic)
+                || cosmicVariantOverridesOnlySwitchFont != originalCosmicVariantOverridesOnlySwitchFont
+                || !java.util.Objects.equals(fontFallbacks, originalFontFallbacks)
+                || fontStyle != originalFontStyle
+                || !java.util.Objects.equals(variableWeight, originalVariableWeight)
+                || !java.util.Objects.equals(fontSize, originalFontSize)
+                || !java.util.Objects.equals(oversample, originalOversample)
+                || autoBaseline != originalAutoBaseline
+                || !java.util.Objects.equals(baselineShift, originalBaselineShift)
+                || antialias != originalAntialias
+                || !java.util.Objects.equals(antialiasMode, originalAntialiasMode)
+                || fractionalMetrics != originalFractionalMetrics
+                || builtinFallbacks != originalBuiltinFallbacks
+                || !java.util.Objects.equals(textCacheMin, originalTextCacheMin)
+                || !java.util.Objects.equals(textCacheMax, originalTextCacheMax)
+                || !java.util.Objects.equals(textCacheTtl, originalTextCacheTtl)
+                || generationalTextCache != originalGenerationalTextCache
+                || adaptiveTextTemplateCache != originalAdaptiveTextTemplateCache
+                || !java.util.Objects.equals(monospaceCharacterCacheMax, originalMonospaceCharacterCacheMax)
+                || asyncFontRendering != originalAsyncFontRendering
+                || !java.util.Objects.equals(asyncFallbackGlyphMax, originalAsyncFallbackGlyphMax)
+                || !java.util.Objects.equals(asyncWorkerThreads, originalAsyncWorkerThreads)
+                || monospaceCharacterCache != originalMonospaceCharacterCache
+                || !java.util.Objects.equals(measureCacheMax, originalMeasureCacheMax);
+    }
     public int categoryScroll;
     public String fontName = originalFontName;
     public String fontPath = originalFontPath;
@@ -410,6 +533,7 @@ public final class NfrSettingsDraft {
         NeofontrenderConfig.setCompatThaumcraftTooltip(compatThaumcraftTooltip);
         NeofontrenderConfig.setCompatCustomMainMenu(compatCustomMainMenu);
         NeofontrenderConfig.setCompatFancyMenu(compatFancyMenu);
+        if (save) cc.sirrus.modernconfig.ui.widget.SettingsTheme.save(sodiumSettings);
         NeofontrenderConfig.setShowMainMenuBranding(showMainMenuBranding);
         NeofontrenderConfig.setTextColorPaletteProvider(textColorPaletteProvider);
         NeofontrenderConfig.setCustomTextColorPalette(customTextColorPalette);

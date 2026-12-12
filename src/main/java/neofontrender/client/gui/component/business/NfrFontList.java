@@ -20,6 +20,7 @@ import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import org.lwjgl.opengl.GL11;
 
+import cc.sirrus.modernconfig.ui.widget.SettingsTheme;
 import java.util.Collections;
 import java.util.List;
 import java.util.function.BooleanSupplier;
@@ -99,9 +100,11 @@ public final class NfrFontList extends ListWidget<IWidget, NfrFontList> {
             if (w <= PADDING_LEFT + PADDING_RIGHT || h <= 2) return;
 
             boolean sel = isSelected.getAsBoolean();
+            boolean sodium = SettingsTheme.isSodium(context);
+            int selectedColor = sodium ? SettingsTheme.ACCENT : SELECTED_TEXT_COLOR;
             int textLeft = PADDING_LEFT;
             if (sel) {
-                Gui.drawRect(1, 2, 3, h - 2, SELECTED_BAR_COLOR);
+                Gui.drawRect(1, 2, 3, h - 2, sodium ? SettingsTheme.ACCENT : SELECTED_BAR_COLOR);
                 textLeft += 2;
             }
             int availW = Math.max(1, w - textLeft - PADDING_RIGHT);
@@ -111,9 +114,9 @@ public final class NfrFontList extends ListWidget<IWidget, NfrFontList> {
                 float drawW = Math.min(availW, preview.widthGui);
                 float maxU = preview.widthGui > 0.0F ? Math.min(1.0F, drawW / preview.widthGui) : 1.0F;
                 float drawY = (h - preview.heightGui) * 0.5F;
-                float r = sel ? 0.48F : 1.0F;
-                float g = sel ? 0.91F : 1.0F;
-                float b = sel ? 0.95F : 1.0F;
+                float r = sel ? ((selectedColor >> 16) & 255) / 255f : 1.0F;
+                float g = sel ? ((selectedColor >> 8) & 255) / 255f : 1.0F;
+                float b = sel ? (selectedColor & 255) / 255f : 1.0F;
 
                 GlStateManager.enableTexture2D();
                 GlStateManager.enableBlend();
@@ -144,7 +147,7 @@ public final class NfrFontList extends ListWidget<IWidget, NfrFontList> {
             String label = (sel ? "> " : "") + font.displayName;
             String visible = renderer.trimStringToWidth(label, availW);
             int textY = Math.max(0, (h - renderer.FONT_HEIGHT) / 2);
-            renderer.drawString(visible, textLeft, textY, sel ? SELECTED_TEXT_COLOR : NORMAL_TEXT_COLOR);
+            renderer.drawString(visible, textLeft, textY, sel ? selectedColor : NORMAL_TEXT_COLOR);
         }
     }
 

@@ -73,7 +73,7 @@ final class ControlsKeyboardTab extends ParentWidget<ControlsKeyboardTab> implem
     private KeyBinding capturingBinding;
 
     ControlsKeyboardTab(ControlsModel model, Consumer<KeyBinding> onStartKeyCapture,
-                        Runnable onCancelCaptures) {
+                        Runnable onCancelCaptures, boolean sodium) {
         this.model = model;
         this.onStartKeyCapture = onStartKeyCapture;
         this.onCancelCaptures = onCancelCaptures;
@@ -122,9 +122,9 @@ final class ControlsKeyboardTab extends ParentWidget<ControlsKeyboardTab> implem
                 () -> AddonI18n.tr("neofontrender_ui_enhancements.controls.filter.modified"));
 
         this.mouseBar = new ControlsMouseBar(model.options());
-        this.categoryList = new ControlsVirtualList(22, 2);
+        this.categoryList = new ControlsVirtualList(sodium ? 18 : 22, sodium ? 1 : 2);
         this.categoryPane = new NfrScrollablePane(categoryList);
-        this.bindingList = new ControlsVirtualList(ROW_HEIGHT, 3);
+        this.bindingList = new ControlsVirtualList(sodium ? 18 : ROW_HEIGHT, sodium ? 1 : 3);
         this.bindingPane = new NfrScrollablePane(bindingList);
 
         this.resetCategoryButton = new NfrTextButton(

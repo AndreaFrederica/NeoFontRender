@@ -44,7 +44,11 @@ public final class NfrGlobalSearchView extends ParentWidget<NfrGlobalSearchView>
     private String cachedStatusText = "";
 
     public NfrGlobalSearchView(List<PageSource> sources) {
-        this.resultsGrid = new NfrOptionsGrid(260, 24, 8, true);
+        this(sources, false);
+    }
+
+    public NfrGlobalSearchView(List<PageSource> sources, boolean sodium) {
+        this.resultsGrid = NfrOptionsGrid.settings(sodium);
         this.pane = new NfrScrollablePane(resultsGrid);
         populateIndex(sources);
         refreshStatusText();
@@ -64,7 +68,7 @@ public final class NfrGlobalSearchView extends ParentWidget<NfrGlobalSearchView>
                 .alignment(Alignment.CenterRight)
                 .color(0x9FB4C8);
 
-        child(searchField);
+        if (!sodium) child(searchField);
         child(statusLabel);
         child(pane.widget());
     }
@@ -133,10 +137,10 @@ public final class NfrGlobalSearchView extends ParentWidget<NfrGlobalSearchView>
         int height = getArea().h();
         int statusW = Math.min(140, Math.max(90, width / 4));
         int fieldW = Math.max(80, width - statusW - 8);
-        NfrLayout.place(searchField, 0, 0, fieldW, HEADER_HEIGHT);
+        if (searchField.hasParent()) NfrLayout.place(searchField, 0, 0, fieldW, HEADER_HEIGHT);
         NfrLayout.place(statusLabel, fieldW + 8, 0, statusW, HEADER_HEIGHT);
 
-        int contentTop = HEADER_HEIGHT + HEADER_GAP;
+        int contentTop = searchField.hasParent() ? HEADER_HEIGHT + HEADER_GAP : HEADER_HEIGHT;
         int contentHeight = Math.max(0, height - contentTop);
         int innerWidth = Math.max(0, width - 6);
         int gridHeight = resultsGrid.preferredHeight(innerWidth);

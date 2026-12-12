@@ -55,10 +55,10 @@ public final class ControlsModel {
     private final GameSettings options;
     private final List<KeyBinding> allBindings;
     private final Map<KeyBinding, SavedKey> initialSnapshot = new IdentityHashMap<>();
-    private final float initialSensitivity;
-    private final boolean initialInvertMouse;
-    private final boolean initialTouchscreen;
-    private final boolean initialAutoJump;
+    private float initialSensitivity;
+    private boolean initialInvertMouse;
+    private boolean initialTouchscreen;
+    private boolean initialAutoJump;
     private final Map<KeyBinding, List<KeyBinding>> conflicts = new IdentityHashMap<>();
     private final List<CategorySummary> categories = new ArrayList<>();
 
@@ -71,19 +71,34 @@ public final class ControlsModel {
 
     public ControlsModel(GameSettings options) {
         this.options = options;
-        this.initialSensitivity = options == null ? 0.5F : options.mouseSensitivity;
-        this.initialInvertMouse = options != null && options.invertMouse;
-        this.initialTouchscreen = options != null && options.touchscreen;
-        this.initialAutoJump = options != null && options.autoJump;
         this.allBindings = new ArrayList<>();
         if (options != null && options.keyBindings != null) {
             Collections.addAll(this.allBindings, options.keyBindings);
         }
+        captureSnapshot();
+        this.allBindings.sort(KeyBinding::compareTo);
+        recomputeConflictsAndCategories();
+    }
+
+    boolean hasChanges() {
+        if (options != null && (options.mouseSensitivity != initialSensitivity || options.invertMouse != initialInvertMouse
+                || options.touchscreen != initialTouchscreen || options.autoJump != initialAutoJump)) return true;
+        for (Map.Entry<KeyBinding, SavedKey> entry : initialSnapshot.entrySet()) {
+            KeyBinding key = entry.getKey();
+            SavedKey saved = entry.getValue();
+            if (key.getKeyCode() != saved.keyCode || key.getKeyModifier() != saved.modifier) return true;
+        }
+        return false;
+    }
+
+    void captureSnapshot() {
+        this.initialSensitivity = options == null ? 0.5F : options.mouseSensitivity;
+        this.initialInvertMouse = options != null && options.invertMouse;
+        this.initialTouchscreen = options != null && options.touchscreen;
+        this.initialAutoJump = options != null && options.autoJump;
         for (KeyBinding kb : this.allBindings) {
             this.initialSnapshot.put(kb, new SavedKey(kb.getKeyCode(), kb.getKeyModifier()));
         }
-        this.allBindings.sort(KeyBinding::compareTo);
-        recomputeConflictsAndCategories();
     }
 
     public void restoreInitialSnapshot() {

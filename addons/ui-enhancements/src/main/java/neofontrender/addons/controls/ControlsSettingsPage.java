@@ -71,7 +71,7 @@ final class ControlsSettingsPage implements NfrSettingsPage {
                                 if (button != 0) return false;
                                 ControlsConfig.save();
                                 Minecraft mc = Minecraft.getMinecraft();
-                                ControlsScreen.open(mc.currentScreen, mc.gameSettings, ControlsScreen.Tab.KEYBOARD);
+                                ControlsScreen.open(mc.currentScreen, mc.gameSettings, ControlsScreen.Tab.KEYBOARD, true, c.draft().sodiumSettings);
                                 return true;
                             }))
                     .add(new NfrTextButton(
@@ -80,7 +80,7 @@ final class ControlsSettingsPage implements NfrSettingsPage {
                                 if (button != 0) return false;
                                 ControlsConfig.save();
                                 Minecraft mc = Minecraft.getMinecraft();
-                                ControlsScreen.open(mc.currentScreen, mc.gameSettings, ControlsScreen.Tab.WHEEL);
+                                ControlsScreen.open(mc.currentScreen, mc.gameSettings, ControlsScreen.Tab.WHEEL, true, c.draft().sodiumSettings);
                                 return true;
                             }));
             return new PageView(grid);

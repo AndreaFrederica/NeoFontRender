@@ -7,7 +7,9 @@ import neofontrender.client.gui.component.base.NfrLayout;
 import neofontrender.client.gui.component.base.NfrScrollablePane;
 import neofontrender.client.gui.component.business.NfrSettingsFooter;
 
+import cc.sirrus.modernconfig.ui.widget.SettingsFrame;
 import java.util.function.IntSupplier;
+import java.util.function.IntBinaryOperator;
 
 /** Application-shell layout shared by every settings route: title, search, layer switch, tabs, view slot, and footer. */
 public final class NfrSettingsLayout extends ParentWidget<NfrSettingsLayout> implements ILayoutWidget {
@@ -17,6 +19,7 @@ public final class NfrSettingsLayout extends ParentWidget<NfrSettingsLayout> imp
     private final NfrSettingsFooter footer;
     private final IntSupplier tabsHeight;
     private final int initialTabsScroll;
+    private final IntBinaryOperator revealSelection;
 
     public NfrSettingsLayout(IWidget title, NfrScrollablePane tabs, IWidget view, NfrSettingsFooter footer,
                              IntSupplier tabsHeight, int initialTabsScroll) {
@@ -26,6 +29,13 @@ public final class NfrSettingsLayout extends ParentWidget<NfrSettingsLayout> imp
     public NfrSettingsLayout(IWidget title, IWidget searchField, IWidget layerSwitch,
                              NfrScrollablePane tabs, IWidget view, NfrSettingsFooter footer,
                              IntSupplier tabsHeight, int initialTabsScroll) {
+        this(title, searchField, layerSwitch, tabs, view, footer, tabsHeight, initialTabsScroll, (y, h) -> y);
+    }
+
+    public NfrSettingsLayout(IWidget title, IWidget searchField, IWidget layerSwitch,
+                             NfrScrollablePane tabs, IWidget view, NfrSettingsFooter footer,
+                             IntSupplier tabsHeight, int initialTabsScroll, IntBinaryOperator revealSelection) {
+        this.revealSelection = revealSelection;
         this.title = title;
         this.searchField = searchField;
         this.layerSwitch = layerSwitch;
@@ -34,7 +44,7 @@ public final class NfrSettingsLayout extends ParentWidget<NfrSettingsLayout> imp
         this.footer = footer;
         this.tabsHeight = tabsHeight;
         this.initialTabsScroll = initialTabsScroll;
-        child(title);
+        if (title != null) child(title);
         if (searchField != null) child(searchField);
         if (layerSwitch != null) child(layerSwitch);
         child(tabs.widget());
@@ -44,6 +54,14 @@ public final class NfrSettingsLayout extends ParentWidget<NfrSettingsLayout> imp
 
     @Override public boolean layoutWidgets() {
         int width=getArea().w(), height=getArea().h(), contentTop=PAD+28, footerHeight=footer.preferredHeight();
+        if (title == null) {
+            SettingsFrame frame = new SettingsFrame(width, height, layerSwitch != null);
+            frame.layout(searchField, layerSwitch, tabs, tabsHeight.getAsInt());
+            tabs.restoreScrollOnce(revealSelection.applyAsInt(initialTabsScroll, frame.body));
+            NfrLayout.place(view, frame.viewX, frame.top + 26, frame.viewWidth, frame.body);
+            NfrLayout.place(footer, frame.left, frame.footerY, frame.inner, footerHeight);
+            return true;
+        }
         int contentHeight=Math.max(0,height-contentTop-PAD-footerHeight-GAP);
         int rightCursor = width - PAD;
         if (layerSwitch != null) {
@@ -61,7 +79,7 @@ public final class NfrSettingsLayout extends ParentWidget<NfrSettingsLayout> imp
         NfrLayout.place(title, PAD, PAD, Math.max(40, rightCursor - PAD), 16);
         int tabsWidth=clamp(width/8,104,150), viewX=PAD+tabsWidth+GAP;
         tabs.layout(PAD,contentTop,tabsWidth,contentHeight,tabsWidth,tabsHeight.getAsInt());
-        tabs.restoreScrollOnce(initialTabsScroll);
+        tabs.restoreScrollOnce(revealSelection.applyAsInt(initialTabsScroll, contentHeight));
         NfrLayout.place(view,viewX,contentTop,Math.max(0,width-viewX-PAD),contentHeight);
         NfrLayout.place(footer,PAD,height-PAD-footerHeight,Math.max(0,width-PAD*2),footerHeight);
         return true;

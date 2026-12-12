@@ -41,6 +41,16 @@ public final class NfrSettingsControls {
     private final NfrSettingsDraft draft;
     private final Runnable preview;
     private final IntConsumer reloadRoute;
+    private String extension;
+
+    public NfrSettingsControls trackExtension(String id) {
+        extension = id;
+        return this;
+    }
+
+    private void track(String name, Supplier<?> getter) {
+        if (extension != null) draft.trackSetting(extension + ":" + name, getter);
+    }
 
     public NfrSettingsControls(NfrSettingsDraft draft, Runnable preview, IntConsumer reloadRoute) {
         this.draft = draft;
@@ -49,7 +59,7 @@ public final class NfrSettingsControls {
     }
 
     public NfrOptionsGrid grid() {
-        return new NfrOptionsGrid(260, 24, 8, true);
+        return NfrOptionsGrid.settings(draft.sodiumSettings);
     }
 
     public NfrSettingsDraft draft() {
@@ -80,6 +90,7 @@ public final class NfrSettingsControls {
 
     public IWidget toggleText(Supplier<String> label, Supplier<String> tooltipText,
                               Supplier<Boolean> getter, Consumer<Boolean> setter, Runnable afterChange) {
+        if (extension != null) track(label.get(), getter);
         IWidget control = tooltipText(new NfrContentButton(label, false, new NfrToggleIndicator(getter))
             .size(260, 24)
             .onMousePressed(mouseButton -> {
@@ -101,6 +112,7 @@ public final class NfrSettingsControls {
     public NfrOptionDropdown dropdownText(String name, Supplier<String> label, Supplier<String> getter,
                                           Consumer<String> setter, Iterable<String> values,
                                           Function<String, String> display) {
+        track(name, getter);
         return NfrSettingsSearch.register(new NfrOptionDropdown(name, label, getter, setter, values, display, false),
             label, name);
     }
@@ -120,6 +132,7 @@ public final class NfrSettingsControls {
 
     public NfrColorPickerButton colorText(String name, Supplier<String> label, IntSupplier getter,
                                           IntConsumer setter, boolean alpha, Runnable afterChange) {
+        track(name, getter::getAsInt);
         return NfrSettingsSearch.register(new NfrColorPickerButton(name, label, getter, setter, alpha, afterChange),
             label, name, "color");
     }
@@ -349,6 +362,7 @@ public final class NfrSettingsControls {
     /** Addon-safe overload for namespaces that provide their own translation fallback. */
     public IWidget decimalSlider(Supplier<String> label, Supplier<Float> getter, Consumer<Float> setter,
                                  float min, float max, float step, Runnable afterChange) {
+        if (extension != null) track(label.get(), getter);
         NfrDecimalSlider slider = new NfrDecimalSlider(label,
             () -> String.format(Locale.ROOT, step < 0.1F ? "%.2f" : "%.1f", getter.get()));
         slider.value(new NfrDoubleValue(() -> (double) getter.get(), value -> {
