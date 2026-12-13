@@ -35,6 +35,8 @@
     "InvokerGuiIngameCrosshair",
     "InvokerGuiNewChatHistory",
     "MixinEntityRendererScreenEffects",
+    "MixinEntityRendererWorldSnapshot",
+    "MixinForgeHooksClientWorldSnapshot",
     "MixinEntityRendererMouseInputEvent",
     "MixinEntityRendererUiNavigationPointer",
     "MixinEntityRendererCameraPresentation",

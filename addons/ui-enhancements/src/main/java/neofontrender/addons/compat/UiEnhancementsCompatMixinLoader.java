@@ -36,6 +36,8 @@ public final class UiEnhancementsCompatMixinLoader implements ILateMixinLoader {
             "mixins.neofontrender_ui_enhancements_shouldersurfing_matteroverdrive.json";
     static final String BETTER_COMBAT_CONFIG =
             "mixins.neofontrender_ui_enhancements_bettercombat.json";
+    static final String TIPS_RENDER_CONFIG = "mixins.neofontrender_ui_enhancements_tips_render.json";
+    static final String BACKGROUND_TRACE_CONFIG = "mixins.neofontrender_ui_enhancements_background_trace.json";
     static final String THAUMCRAFT_CONFIG =
             "mixins.neofontrender_ui_enhancements_thaumcraft.json";
     static final String CLEANROOM_COMMAND_SUGGESTIONS_CONFIG =
@@ -215,12 +217,14 @@ public final class UiEnhancementsCompatMixinLoader implements ILateMixinLoader {
                 SHOULDER_SURFING_CONFIG, SHOULDER_SURFING_TCONSTRUCT_CONFIG,
                 SHOULDER_SURFING_MATTER_OVERDRIVE_CONFIG, BETTER_COMBAT_CONFIG,
                 THAUMCRAFT_CONFIG, CLEANROOM_COMMAND_SUGGESTIONS_CONFIG,
-                DRAGONCORE_CONFIG, RPGHUDLITE_CONFIG);
+                DRAGONCORE_CONFIG, RPGHUDLITE_CONFIG, TIPS_RENDER_CONFIG, BACKGROUND_TRACE_CONFIG);
     }
 
     @Override
     public boolean shouldMixinConfigQueue(Context context) {
         String config = context.mixinConfig();
+        if (TIPS_RENDER_CONFIG.equals(config)) return classResourcePresent("net/darkhax/tips/TipsAPI.class");
+        if (BACKGROUND_TRACE_CONFIG.equals(config)) return classResourcePresent("com/smd/loadingscreens/render/BackgroundRenderer.class");
         if (PREGEN_CONFIG.equals(config)) {
             return context.isModPresent("chunkpregenerator")
                     && classResourcePresent("pregenerator/impl/client/ClientHandler.class")
@@ -245,12 +249,12 @@ public final class UiEnhancementsCompatMixinLoader implements ILateMixinLoader {
             return context.isModPresent("quark")
                     && classResourcePresent("vazkii/quark/client/feature/MapTooltip.class");
         }
-        if (LEMONSKIN_CONFIG.equals(config)) {
-            return context.isModPresent("lemonskin") || context.isModPresent("appleskin");
-        }
         if (SD_CONFIG.equals(config)) {
             return context.isModPresent("simpledifficulty")
                     && classResourcePresent("com/charles445/simpledifficulty/client/gui/ThirstGui.class");
+        }
+        if (LEMONSKIN_CONFIG.equals(config)) {
+            return context.isModPresent("lemonskin") || context.isModPresent("appleskin");
         }
         if (SHOULDER_SURFING_CONFIG.equals(config)) {
             return context.isModPresent("shouldersurfing")

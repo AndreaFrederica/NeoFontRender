@@ -10,12 +10,12 @@ import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.server.integrated.IntegratedServer;
 import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.ScreenShotHelper;
+import net.minecraft.client.renderer.RenderGlobal;
+import net.minecraft.client.renderer.OpenGlHelper;
+import net.minecraft.client.shader.Framebuffer;
 import neofontrender.addons.ui.NfrUiEnhancements;
 
 import javax.imageio.ImageIO;
-import java.awt.Graphics2D;
-import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
@@ -26,6 +26,7 @@ import java.nio.file.StandardCopyOption;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -38,114 +39,127 @@ public enum WorldLoadingSnapshotManager {
     INSTANCE;
 
     private static final String SNAPSHOT_DIRECTORY = "neofontrender-ui";
-    private static final String SNAPSHOT_FILE = "last-exit.png";
+    // Legacy screenshots may already contain a menu. Never use them as a fallback.
+    static final String SNAPSHOT_FILE = "last-exit-v2.png";
     private static final String SERVER_SNAPSHOT_DIRECTORY = "neofontrender-ui-loading";
-    private static final int MAX_CAPTURE_WIDTH = 1920;
-    private static final int MAX_CAPTURE_HEIGHT = 1080;
     private final ExecutorService writer = Executors.newSingleThreadExecutor(runnable -> {
         Thread thread = new Thread(runnable, "NFR World Snapshot Writer");
         thread.setDaemon(true);
         return thread;
     });
 
-    private BufferedImage cleanExitFrame;
-    private String cleanExitWorld;
-    private String cleanExitServer;
-    private boolean cleanCaptureRequested;
-    private volatile BufferedImage pendingExitFrame;
-    private volatile String pendingExitWorld;
-    private volatile BufferedImage pendingServerFrame;
-    private volatile String pendingServerAddress;
+    private ExitSnapshotRequest request;
+    private final ConcurrentHashMap<File, BufferedImage> pending = new ConcurrentHashMap<>();
     private DynamicTexture texture;
     private ResourceLocation textureLocation;
     private int textureWidth;
     private int textureHeight;
 
-    /** Requests a world-only frame when the pause menu opens; no framebuffer is read here. */
-    public void requestCleanExitFrame() {
-        if (!WorldLoadingConfig.lastExitSnapshot) return;
-        Minecraft mc = Minecraft.getMinecraft();
-        IntegratedServer server = mc.getIntegratedServer();
-        if (mc.world == null) return;
-        cleanCaptureRequested = true;
-        cleanExitWorld = server == null ? null : server.getFolderName();
-        ServerData serverData = mc.getCurrentServerData();
-        cleanExitServer = server == null && serverData != null
-                ? cleanServerAddress(serverData.serverIP) : null;
-        if (cleanExitWorld == null && cleanExitServer == null) cleanCaptureRequested = false;
+    final WorldSnapshotBuffer exitFrame = new WorldSnapshotBuffer();
+
+    private static boolean wantsFrame() {
+        return WorldLoadingConfig.enabled && WorldLoadingConfig.worldExit && WorldLoadingConfig.exitLastFrame;
     }
 
-    /**
-     * Reads a freshly rendered world at EntityRenderer's pre-overlay boundary. The mixin calls
-     * this only after renderWorld ran in the same updateCameraAndRender invocation, so a paused or
-     * skipped world frame can never reuse an older framebuffer containing a complete GuiScreen.
-     */
-    public void captureRequestedWorldFrame() {
-        if (!cleanCaptureRequested) return;
+    public void requestCleanExitFrame(GuiIngameMenu menu) {
+        request = null;
         Minecraft mc = Minecraft.getMinecraft();
+        exitFrame.release();
+        if ((!WorldLoadingConfig.lastExitSnapshot && !wantsFrame()) || mc.world == null) return;
         IntegratedServer server = mc.getIntegratedServer();
-        ServerData serverData = mc.getCurrentServerData();
-        String currentServer = serverData == null
-                ? cleanExitServer : cleanServerAddress(serverData.serverIP);
-        boolean matchingWorld = server != null && server.getFolderName().equals(cleanExitWorld);
-        boolean matchingServer = server == null && cleanExitServer != null
-                && cleanExitServer.equalsIgnoreCase(currentServer);
-        if (!WorldLoadingConfig.lastExitSnapshot || mc.world == null
-                || !(mc.currentScreen instanceof GuiIngameMenu)
-                || (!matchingWorld && !matchingServer)) {
-            cleanCaptureRequested = false;
-            return;
+        String folder = server == null ? null : server.getFolderName();
+        ServerData data = mc.getCurrentServerData();
+        String address = server == null && data != null ? cleanServerAddress(data.serverIP) : null;
+        if (folder != null || address != null) {
+            request = new ExitSnapshotRequest(mc.world, menu, mc.world.provider.getDimension(), folder, address);
         }
-        cleanCaptureRequested = false;
+    }
+
+    private static boolean matches(ExitSnapshotRequest candidate, Minecraft mc) {
+        return (WorldLoadingConfig.lastExitSnapshot || wantsFrame()) && mc.world != null
+                && candidate.matches(mc.world, mc.currentScreen, mc.world.provider.getDimension());
+    }
+
+    public void beginFrame() {
+        if (request != null && (!matches(request, Minecraft.getMinecraft()) || !request.beginFrame())) {
+            request = null;
+            exitFrame.release();
+        }
+    }
+
+    public void endFrame() {
+        if (request != null) request.endFrame();
+    }
+
+    public void enterPass(int pass) {
+        if (request != null) request.enterPass(pass);
+    }
+
+    public void leavePass() {
+        if (request != null) request.leavePass();
+    }
+
+    public void captureWorldBeforeRenderLast(RenderGlobal context) {
+        ExitSnapshotRequest candidate = request;
+        if (candidate == null || !candidate.claimPass()) return;
+        Minecraft mc = Minecraft.getMinecraft();
+        if (!matches(candidate, mc) || context != mc.renderGlobal || !OpenGlHelper.isFramebufferEnabled()) return;
+        Framebuffer target = mc.getFramebuffer();
+        if (target.framebufferWidth != mc.displayWidth || target.framebufferHeight != mc.displayHeight) return;
         try {
-            cleanExitFrame = scaledCapture(ScreenShotHelper.createScreenshot(
-                    mc.displayWidth, mc.displayHeight, mc.getFramebuffer()));
-        } catch (Throwable throwable) {
-            NfrUiEnhancements.LOGGER.warn("Could not capture the world-only exit frame", throwable);
-            cleanExitFrame = null;
-            cleanExitWorld = null;
-            cleanExitServer = null;
+            long start = System.nanoTime();
+            candidate.complete(WorldSnapshotBuffer.capture(target.framebufferObject,
+                    target.framebufferTexture, target.framebufferWidth, target.framebufferHeight,
+                    wantsFrame() ? exitFrame : null, WorldLoadingConfig.lastExitSnapshot), exitFrame.ready());
+            LoadingTrace.duration("snapshot.copy", start, System.nanoTime());
+        } catch (RuntimeException | LinkageError failure) {
+            request = null;
+            NfrUiEnhancements.LOGGER.warn("Could not capture world snapshot", failure);
         }
     }
 
-    /** Called at the head of Minecraft.loadWorld(null), before the integrated server is discarded. */
     public void saveCurrentWorldAndRelease() {
         Minecraft mc = Minecraft.getMinecraft();
-        IntegratedServer server = mc.getIntegratedServer();
-        // launchIntegratedServer starts with loadWorld(null) even though there is no old world.
-        // Keep the snapshot prepared at launch HEAD across that harmless cleanup call.
+        ExitSnapshotRequest candidate = request;
+        request = null;
+        // launchIntegratedServer also calls loadWorld(null) with the new background prepared.
         if (mc.world == null) return;
-        ServerData serverData = mc.getCurrentServerData();
-        String address = server == null
-                ? cleanServerAddress(serverData == null ? cleanExitServer : serverData.serverIP) : null;
-        if (!WorldLoadingConfig.lastExitSnapshot || (server == null && address == null)) {
-            releaseActive();
+        releaseActive();
+        if (candidate == null || !matches(candidate, mc)) {
+            exitFrame.release();
             return;
         }
-
+        if (!WorldLoadingConfig.lastExitSnapshot) return;
+        IntegratedServer server = mc.getIntegratedServer();
         String folder = server == null ? null : server.getFolderName();
-        boolean matchingWorld = folder != null && folder.equals(cleanExitWorld);
-        boolean matchingServer = address != null && address.equalsIgnoreCase(cleanExitServer);
-        BufferedImage image = (matchingWorld || matchingServer) ? cleanExitFrame : null;
-        // Never fall back to this framebuffer: loadWorld(null) runs after the pause/menu HUD.
-        cleanCaptureRequested = false;
-        cleanExitFrame = null;
-        cleanExitWorld = null;
-        cleanExitServer = null;
-        if (image != null && folder != null) enqueueWrite(folder, image);
-        if (image != null && address != null) enqueueServerWrite(address, image);
-        releaseActive();
+        ServerData data = mc.getCurrentServerData();
+        String address = data == null ? candidate.server : cleanServerAddress(data.serverIP);
+        BufferedImage image = candidate.result(folder, address);
+        if (image == null) return;
+        File destination = folder != null ? snapshotFile(folder) : serverSnapshotFile(address);
+        if (destination == null) return;
+        pending.put(destination, image);
+        writer.execute(() -> {
+            try {
+                writeAtomically(destination.toPath(), image);
+            } finally {
+                pending.remove(destination, image);
+            }
+        });
     }
 
     /** Loads the matching save's last screenshot before its integrated server starts. */
     public void prepareForWorld(String folder) {
         releaseActive();
         if (!WorldLoadingConfig.lastExitSnapshot) return;
-        BufferedImage image = folder != null && folder.equals(pendingExitWorld) ? pendingExitFrame : null;
         File file = snapshotFile(folder);
+        BufferedImage image = file == null ? null : pending.get(file);
         if (image == null && (file == null || !file.isFile())) return;
         try {
+            long start = System.nanoTime();
             if (image == null) image = ImageIO.read(file);
+            long decoded = System.nanoTime();
+            LoadingTrace.duration("snapshot.decode", start, decoded);
             if (image == null || image.getWidth() <= 0 || image.getHeight() <= 0) return;
             textureWidth = image.getWidth();
             textureHeight = image.getHeight();
@@ -153,6 +167,7 @@ public enum WorldLoadingSnapshotManager {
             texture.setBlurMipmap(true, false);
             textureLocation = Minecraft.getMinecraft().getTextureManager()
                     .getDynamicTextureLocation("nfr_world_loading", texture);
+            LoadingTrace.duration("snapshot.upload", decoded, System.nanoTime());
         } catch (Throwable throwable) {
             NfrUiEnhancements.LOGGER.warn("Could not load world snapshot {}", file, throwable);
             releaseActive();
@@ -165,12 +180,12 @@ public enum WorldLoadingSnapshotManager {
         if (!WorldLoadingConfig.lastExitSnapshot) return;
         String safeAddress = cleanServerAddress(address);
         if (safeAddress == null) return;
-        BufferedImage pending = safeAddress.equalsIgnoreCase(pendingServerAddress)
-                ? pendingServerFrame : null;
-        File file = serverSnapshotFile(address);
-        if (pending == null && (file == null || !file.isFile())) return;
+        File file = serverSnapshotFile(safeAddress);
+        if (file == null) return;
+        BufferedImage queued = pending.get(file);
+        if (queued == null && !file.isFile()) return;
         try {
-            BufferedImage image = pending == null ? ImageIO.read(file) : pending;
+            BufferedImage image = queued == null ? ImageIO.read(file) : queued;
             if (image == null || image.getWidth() <= 0 || image.getHeight() <= 0) return;
             textureWidth = image.getWidth();
             textureHeight = image.getHeight();
@@ -189,7 +204,7 @@ public enum WorldLoadingSnapshotManager {
     }
 
     /** Draws the image with aspect-fill cropping so no stretching or letterboxing is introduced. */
-    public boolean draw(int width, int height, float alpha) {
+    public boolean draw(int width, int height, float alpha, float imageProgress) {
         if (!hasActive() || width <= 0 || height <= 0 || alpha <= 0.0F) return false;
         float imageAspect = textureWidth / (float) textureHeight;
         float screenAspect = width / (float) height;
@@ -217,7 +232,12 @@ public enum WorldLoadingSnapshotManager {
         buffer.pos(width, height, 0.0D).tex(u1, v1).endVertex();
         buffer.pos(width, 0.0D, 0.0D).tex(u1, v0).endVertex();
         buffer.pos(0.0D, 0.0D, 0.0D).tex(u0, v0).endVertex();
-        Tessellator.getInstance().draw();
+        int previous = LoadingImageBlur.begin(imageProgress, textureWidth, textureHeight);
+        try {
+            Tessellator.getInstance().draw();
+        } finally {
+            LoadingImageBlur.end(previous);
+        }
         GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
         return true;
     }
@@ -230,35 +250,6 @@ public enum WorldLoadingSnapshotManager {
         textureLocation = null;
         textureWidth = 0;
         textureHeight = 0;
-    }
-
-    private void enqueueWrite(String folder, BufferedImage image) {
-        File destination = snapshotFile(folder);
-        if (destination == null) return;
-        pendingExitWorld = folder;
-        pendingExitFrame = image;
-        writer.execute(() -> {
-            writeAtomically(destination.toPath(), image);
-            if (pendingExitFrame == image) {
-                pendingExitFrame = null;
-                pendingExitWorld = null;
-            }
-        });
-    }
-
-    private void enqueueServerWrite(String address, BufferedImage image) {
-        File destination = serverSnapshotFile(address);
-        if (destination == null) return;
-        String safeAddress = cleanServerAddress(address);
-        pendingServerAddress = safeAddress;
-        pendingServerFrame = image;
-        writer.execute(() -> {
-            writeAtomically(destination.toPath(), image);
-            if (pendingServerFrame == image) {
-                pendingServerFrame = null;
-                pendingServerAddress = null;
-            }
-        });
     }
 
     private static void writeAtomically(Path destination, BufferedImage image) {
@@ -319,36 +310,16 @@ public enum WorldLoadingSnapshotManager {
         return result.isEmpty() ? null : result;
     }
 
-    private static String serverSnapshotName(String address) {
+    static String serverSnapshotName(String address) {
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256")
                     .digest(address.toLowerCase(java.util.Locale.ROOT)
                             .getBytes(StandardCharsets.UTF_8));
             StringBuilder result = new StringBuilder(digest.length * 2 + 9);
             for (byte value : digest) result.append(String.format("%02x", value & 0xFF));
-            return result.append("-last-exit.png").toString();
+            return result.append('-').append(SNAPSHOT_FILE).toString();
         } catch (NoSuchAlgorithmException exception) {
             throw new IllegalStateException("SHA-256 is unavailable", exception);
         }
-    }
-
-    private static BufferedImage scaledCapture(BufferedImage source) {
-        if (source == null) return null;
-        double scale = Math.min(1.0D, Math.min(
-                MAX_CAPTURE_WIDTH / (double) source.getWidth(),
-                MAX_CAPTURE_HEIGHT / (double) source.getHeight()));
-        if (scale >= 1.0D) return source;
-        int width = Math.max(1, (int) Math.round(source.getWidth() * scale));
-        int height = Math.max(1, (int) Math.round(source.getHeight() * scale));
-        BufferedImage result = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
-        Graphics2D graphics = result.createGraphics();
-        try {
-            graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
-                    RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-            graphics.drawImage(source, 0, 0, width, height, null);
-        } finally {
-            graphics.dispose();
-        }
-        return result;
     }
 }

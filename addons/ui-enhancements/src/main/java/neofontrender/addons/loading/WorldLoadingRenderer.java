@@ -37,10 +37,17 @@ import neofontrender.api.text.ModernTextApi;
 import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.GL11;
 
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.chunk.Chunk;
+
 import java.io.IOException;
-import java.util.Collections;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
+import com.mojang.authlib.GameProfile;
+import com.mojang.authlib.minecraft.MinecraftSessionService;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import neofontrender.addons.loading.WorldTransitionSession.Phase;
 
 /**
  * Independent 1.12 implementation of a bottom-anchored world-loading presentation.
@@ -52,13 +59,16 @@ public enum WorldLoadingRenderer {
     INSTANCE;
 
     private static final int MATERIAL_GRADIENT_SEGMENTS = 24;
-    private static final long RENDERER_FRAME_INTERVAL_NANOS = 50_000_000L;
+    private final WorldTransitionSession transition = new WorldTransitionSession();
+    private long exitStart, menuStart, lastExitFrame;
+    public static long frameMillis() { return 1000L / WorldLoadingConfig.loadingFps; }
     private static final float[] MATERIAL_GRADIENT_AMOUNTS = createMaterialGradientAmounts();
     private final WorldLoadingProgress progress = new WorldLoadingProgress();
     private final Arc3DLoadingBarRenderer arc3dBar = new Arc3DLoadingBarRenderer();
     private final Arc3DMaterialSpinnerRenderer materialSpinner =
             new Arc3DMaterialSpinnerRenderer();
-    private final Set<Long> preparedSpawnChunks = Collections.newSetFromMap(new ConcurrentHashMap<>());
+    private volatile SpawnPreview spawnPreview;
+    private final SpawnPreviewRenderer previewRenderer = new SpawnPreviewRenderer();
     private boolean active;
     private boolean fading;
     private boolean sessionEnabled;
@@ -99,7 +109,7 @@ public enum WorldLoadingRenderer {
         if (server.serverIsInRunLoop()) return;
         trackedIntegratedServer = server;
         integratedPreparationActive = true;
-        preparedSpawnChunks.clear();
+        spawnPreview = null;
     }
 
     @SubscribeEvent
@@ -108,15 +118,33 @@ public enum WorldLoadingRenderer {
         if (!(event.getWorld().getMinecraftServer() instanceof IntegratedServer)) return;
         IntegratedServer server = (IntegratedServer) event.getWorld().getMinecraftServer();
         if (server != trackedIntegratedServer || server.serverIsInRunLoop()) return;
-        int x = event.getChunk().x;
-        int z = event.getChunk().z;
-        preparedSpawnChunks.add((x & 0xFFFFFFFFL) | ((z & 0xFFFFFFFFL) << 32));
+        SpawnPreview map = spawnPreview;
+        if (map != null) map.loaded(map.index(event.getChunk().x, event.getChunk().z));
+    }
+
+    private void recordSpawnTile(SpawnPreview map, int index, Chunk chunk) {
+        int[] colors = null;
+        if (chunk != null && !"status".equals(map.style)) {
+            try {
+                colors = SpawnSurfaceSampler.sample(chunk, map.scale, WorldLoadingConfig.previewShade);
+            } catch (RuntimeException unsupportedMapColor) {
+                // Modded map colours can require a fully loaded world. Keep the status tile.
+            }
+        }
+        map.add(index, colors, System.nanoTime());
+    }
+
+    String traceState() {
+        return " integrated=" + integratedLaunchActive + " preparing=" + rendererPreparationActive
+                + " session=" + sessionEnabled + " active=" + active + " enabled=" + WorldLoadingConfig.enabled
+                + " join=" + WorldLoadingConfig.worldJoin + " owns=" + loadingOwns(Minecraft.getMinecraft().currentScreen);
     }
 
     @SubscribeEvent
     public void onGuiOpen(GuiOpenEvent event) {
-        if (event.getGui() instanceof GuiIngameMenu) {
-            WorldLoadingSnapshotManager.INSTANCE.requestCleanExitFrame();
+        if (WorldLoadingConfig.loadingDiagnostics) LoadingTrace.mark("open:" + LoadingTrace.name(event.getGui()));
+        if (event.getGui() instanceof GuiIngameMenu menu) {
+            WorldLoadingSnapshotManager.INSTANCE.requestCleanExitFrame(menu);
         }
         if (event.getGui() instanceof GuiDownloadTerrain) {
             Minecraft mc = Minecraft.getMinecraft();
@@ -137,14 +165,20 @@ public enum WorldLoadingRenderer {
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void beforeScreenDraw(GuiScreenEvent.DrawScreenEvent.Pre event) {
+        if (event.getGui() instanceof GuiScreenWorking) LoadingTrace.mark("GuiScreenWorking.pre");
+        if (event.getGui() instanceof GuiDownloadTerrain) LoadingTrace.mark("GuiDownloadTerrain.pre");
         if (event.getGui() instanceof GuiScreenWorking
                 && WorldLoadingConfig.enabled
                 && WorldLoadingConfig.worldJoin
-                && WorldLoadingSnapshotManager.INSTANCE.hasActive()
-                && Minecraft.getMinecraft().getIntegratedServer() != null
-                && Minecraft.getMinecraft().world == null) {
+                && transition.integrated && integratedLaunchActive
+                && Minecraft.getMinecraft().getIntegratedServer() != null) {
             event.setCanceled(true);
-            render(event.getGui().width, event.getGui().height, 0.99F, 1.0F, System.nanoTime());
+            long now = System.nanoTime();
+            if (transition.phase == Phase.SERVER) transition.move(Phase.HANDOFF, now);
+            vanillaStage = I18n.format("connect.connecting");
+            vanillaDetail = "";
+            integratedDisplayedProgress = Math.max(.82F, integratedDisplayedProgress);
+            render(event.getGui().width, event.getGui().height, integratedDisplayedProgress, 1.0F, now);
             return;
         }
         if (!(event.getGui() instanceof GuiDownloadTerrain) || !WorldLoadingConfig.enabled) return;
@@ -167,9 +201,11 @@ public enum WorldLoadingRenderer {
         if (mc.world == null || mc.currentScreen instanceof GuiDownloadTerrain) return;
 
         long now = System.nanoTime();
+        if (fadeStartedNanos == 0) fadeStartedNanos = now;
         float alpha = fadeAlpha(now);
         if (alpha <= 0.0F) {
             fading = false;
+            transition.move(Phase.IDLE, now);
             WorldLoadingSnapshotManager.INSTANCE.releaseActive();
             return;
         }
@@ -199,6 +235,11 @@ public enum WorldLoadingRenderer {
         long now = System.nanoTime();
         loadingHostScreen = Minecraft.getMinecraft().currentScreen;
         integratedLaunchActive = WorldLoadingConfig.enabled && WorldLoadingConfig.worldJoin;
+        spawnPreview = null;
+        endMenuFade();
+        active = fading = false;
+        hasStableWorld = false;
+        transition.move(integratedLaunchActive ? Phase.SERVER : Phase.IDLE, now);
         integratedLaunchStartedNanos = now;
         renderedIntegratedServer = null;
         integratedDisplayedProgress = 0.02F;
@@ -212,7 +253,106 @@ public enum WorldLoadingRenderer {
         return integratedLaunchActive;
     }
 
+    /** Keep login ordered: no packet is sent and no client tick runs until authlib returns. */
+    public GameProfile awaitLocalProfile(MinecraftSessionService service, GameProfile profile, boolean secure) {
+        Minecraft mc = Minecraft.getMinecraft();
+        if (!integratedLaunchActive || !WorldLoadingConfig.smoothHandoff || mc.loadingScreen == null
+                || !mc.isCallingFromMinecraftThread() || !(mc.currentScreen instanceof GuiScreenWorking)
+                || !service.getClass().getName().equals("com.mojang.authlib.yggdrasil.YggdrasilMinecraftSessionService")) {
+            return service.fillProfileProperties(profile, secure);
+        }
+        long start = System.nanoTime();
+        transition.move(Phase.HANDOFF, start);
+        FutureTask<GameProfile> task = new FutureTask<>(() -> service.fillProfileProperties(profile, secure));
+        Thread worker = new Thread(task, "UIE local profile lookup");
+        worker.setDaemon(true);
+        worker.start();
+        boolean interrupted = false;
+        try {
+            while (true) {
+                try {
+                    return task.get(frameMillis(), TimeUnit.MILLISECONDS);
+                } catch (TimeoutException waiting) {
+                    if (mc.currentScreen instanceof GuiScreenWorking) mc.loadingScreen.setLoadingProgress(-1);
+                } catch (InterruptedException signal) {
+                    interrupted = true;
+                } catch (ExecutionException failure) {
+                    if (failure.getCause() instanceof RuntimeException error) throw error;
+                    if (failure.getCause() instanceof Error error) throw error;
+                    throw new IllegalStateException(failure.getCause());
+                }
+            }
+        } finally {
+            if (interrupted) Thread.currentThread().interrupt();
+            LoadingTrace.duration("localProfile", start, System.nanoTime());
+        }
+    }
+
+    private String exitKey;
+
+    static boolean shouldExit(boolean enabled, boolean hasWorld, boolean hasNextWorld) {
+        return enabled && hasWorld && !hasNextWorld;
+    }
+
+    public void beginExit(WorldClient nextWorld) {
+        exitKey = null;
+        Minecraft mc = Minecraft.getMinecraft();
+        if (transition.phase == Phase.MENU_FADE) endMenuFade();
+        if (!shouldExit(WorldLoadingConfig.enabled && WorldLoadingConfig.worldExit, mc.world != null, nextWorld != null)
+                || mc.loadingScreen == null || !mc.isCallingFromMinecraftThread()
+                || mc.currentScreen instanceof net.minecraft.client.gui.GuiDisconnected) return;
+        exitKey = mc.getIntegratedServer() != null ? "neofontrender_ui_enhancements.loading.saving_exit"
+                : "neofontrender_ui_enhancements.loading.disconnect_exit";
+        LoadingTrace.mark("exit.begin");
+        active = fading = false;
+        exitStart = System.nanoTime();
+        lastExitFrame = menuStart = 0;
+        transition.move(Phase.SAVING, exitStart);
+        // No swap here: the disconnect has already been sent but shutdown is not yet scheduled.
+    }
+
+    public void tickShutdownWait() {
+        if (exitKey == null || transition.phase != Phase.SAVING || rendererFrameInProgress) return;
+        long now = System.nanoTime();
+        if (now - lastExitFrame < frameMillis() * 1_000_000L) return;
+        lastExitFrame = now;
+        rendererFrameInProgress = true;
+        try { Minecraft.getMinecraft().loadingScreen.setLoadingProgress(-1); }
+        finally { rendererFrameInProgress = false; }
+    }
+
+    public void endExit() {
+        if (exitKey == null) return;
+        LoadingTrace.mark("exit.end");
+        if (WorldLoadingConfig.exitAnimation && WorldLoadingConfig.menuFadeMs > 0) {
+            transition.move(Phase.MENU_FADE, System.nanoTime());
+        } else endMenuFade();
+    }
+
+    private void endMenuFade() {
+        exitKey = null;
+        WorldLoadingSnapshotManager.INSTANCE.exitFrame.release();
+        transition.move(Phase.IDLE, System.nanoTime());
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void afterMenu(GuiScreenEvent.DrawScreenEvent.Post event) {
+        if (transition.phase != Phase.MENU_FADE) return;
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc.world != null || !(event.getGui() instanceof GuiMainMenu
+                || event.getGui() instanceof net.minecraft.client.gui.GuiMultiplayer)) {
+            endMenuFade();
+            return;
+        }
+        long now = System.nanoTime();
+        if (menuStart == 0) menuStart = now;
+        float alpha = 1 - WorldTransitionSession.ease(now - menuStart, WorldLoadingConfig.menuFadeMs);
+        if (alpha <= 0) endMenuFade();
+        else render(event.getGui().width, event.getGui().height, 0, alpha, now);
+    }
+
     public boolean isLoadingScreenPresentationActive() {
+        if (exitKey != null) return transition.phase == Phase.SAVING;
         GuiScreen current = Minecraft.getMinecraft().currentScreen;
         return shouldPresentLoadingScreen(
                 integratedLaunchActive,
@@ -243,6 +383,7 @@ public enum WorldLoadingRenderer {
 
     /** Drives modded prompt screens while launchIntegratedServer is blocking Minecraft's run loop. */
     public void renderForeignPrompt(int width, int height) {
+        if (exitKey != null) return;
         if (!(integratedLaunchActive || rendererPreparationActive)) return;
         Minecraft mc = Minecraft.getMinecraft();
         GuiScreen screen = mc.currentScreen;
@@ -307,18 +448,20 @@ public enum WorldLoadingRenderer {
 
         long now = System.nanoTime();
         rendererPreparationIntegrated = integratedLaunchActive && !dimensionChange;
+        transition.integrated = rendererPreparationIntegrated;
+        transition.move(Phase.RENDERER, now);
         rendererPreparationThread = Thread.currentThread();
         rendererChunksCompleted = 0;
         rendererChunksTotal = 0;
         lastRendererFrameNanos = 0L;
         rendererFrameInProgress = false;
         integratedDisplayedProgress = rendererPreparationIntegrated
-                ? Math.max(0.88F, integratedDisplayedProgress) : 0.02F;
+                ? Math.max(0.86F, integratedDisplayedProgress) : 0.02F;
         vanillaStage = AddonI18n.tr(
                 "neofontrender_ui_enhancements.loading.preparing_renderer");
         vanillaDetail = "";
         if (!rendererPreparationIntegrated) arc3dBar.reset(now);
-        TipManager.INSTANCE.reset();
+        if (!rendererPreparationIntegrated) TipManager.INSTANCE.reset();
     }
 
     public void finishClientWorldLoad(WorldClient nextWorld) {
@@ -366,7 +509,7 @@ public enum WorldLoadingRenderer {
     private void requestRendererPreparationFrame(boolean force) {
         if (rendererFrameInProgress) return;
         long now = System.nanoTime();
-        if (!force && now - lastRendererFrameNanos < RENDERER_FRAME_INTERVAL_NANOS) return;
+        if (!force && now - lastRendererFrameNanos < (1_000_000_000L / WorldLoadingConfig.loadingFps)) return;
         Minecraft mc = Minecraft.getMinecraft();
         if (mc.loadingScreen == null || !mc.isCallingFromMinecraftThread()) return;
         lastRendererFrameNanos = now;
@@ -400,18 +543,31 @@ public enum WorldLoadingRenderer {
         integratedPreparationActive = true;
         exactPreparedSpawnChunks = 0;
         exactSpawnCounterObserved = false;
-        preparedSpawnChunks.clear();
+        BlockPos spawn = server.getWorld(0).getSpawnPoint();
+        spawnPreview = new SpawnPreview(spawn.getX() >> 4, spawn.getZ() >> 4,
+                integratedLaunchActive && WorldLoadingConfig.spawnPreview ? WorldLoadingConfig.previewScale : 0,
+                WorldLoadingConfig.previewStyle);
     }
 
-    public void recordExactSpawnChunk(MinecraftServer server) {
+    public void recordExactSpawnChunk(MinecraftServer server, int x, int z) {
         if (server != trackedIntegratedServer || exactPreparedSpawnChunks < 0) return;
+        exactPreparedSpawnChunks = Math.min(SpawnPreview.COUNT, exactPreparedSpawnChunks + 1);
         exactSpawnCounterObserved = true;
-        exactPreparedSpawnChunks = Math.min(625, exactPreparedSpawnChunks + 1);
+        // Already resident chunks do not fire ChunkEvent.Load again.
+        SpawnPreview map = spawnPreview;
+        if (map == null || map.scale == 0) return;
+        int index = map.index(x, z);
+        if (map.needsCompletion(index)) {
+            Chunk chunk = "status".equals(map.style) ? null : server.getWorld(0).getChunkProvider().getLoadedChunk(x, z);
+            recordSpawnTile(map, index, chunk);
+        }
     }
 
     public void finishExactSpawnPreparation(MinecraftServer server) {
         if (server != trackedIntegratedServer || exactPreparedSpawnChunks < 0) return;
-        if (exactSpawnCounterObserved) exactPreparedSpawnChunks = 625;
+        SpawnPreview map = spawnPreview;
+        if (map != null) map.close();
+        if (exactSpawnCounterObserved) exactPreparedSpawnChunks = SpawnPreview.COUNT;
         else exactPreparedSpawnChunks = -1;
     }
 
@@ -434,13 +590,26 @@ public enum WorldLoadingRenderer {
      */
     public void renderLoadingScreen(int width, int height, int vanillaProgress,
                                     String stage, String detail) {
-        if (!WorldLoadingConfig.enabled || !isLoadingScreenPresentationActive()) return;
+        boolean present = WorldLoadingConfig.enabled && isLoadingScreenPresentationActive();
+        LoadingTrace.loading(vanillaProgress, present);
+        if (!present) return;
+        if (exitKey != null) {
+            render(width, height, 0, 1.0F, System.nanoTime(), null);
+            return;
+        }
         Minecraft mc = Minecraft.getMinecraft();
         IntegratedServer server = mc.getIntegratedServer();
 
         if (server != null && renderedIntegratedServer != server) {
             renderedIntegratedServer = server;
             integratedDisplayedProgress = 0.02F;
+        }
+        if (integratedLaunchActive && server == null && !rendererPreparationActive) {
+            String hei = HeiLoadingStatus.current();
+            if (hei != null) {
+                render(width, height, integratedDisplayedProgress, 1.0F, System.nanoTime(), hei);
+                return;
+            }
         }
         float exact;
         if (rendererPreparationActive) {
@@ -449,14 +618,21 @@ public enum WorldLoadingRenderer {
             vanillaDetail = "";
             exact = rendererPreparationProgress(rendererPreparationIntegrated,
                     rendererChunksCompleted, rendererChunksTotal);
+        } else if (transition.phase == Phase.HANDOFF) {
+            vanillaStage = I18n.format("connect.connecting");
+            vanillaDetail = "";
+            exact = .82F;
         } else if (WorldLoadingConfig.singleplayerServerProgress && server != null
                 && server == trackedIntegratedServer) {
             updateVanillaStage(stage, detail);
-            int eventPrepared = preparedSpawnChunks.size();
-            int serverPercent = server.percentDone;
+            SpawnPreview map = spawnPreview;
+            int eventPrepared = map == null ? 0 : map.count();
+            // Ignore stale percentDone and speculative neighbour loads before the first return.
+            int serverPercent = map == null || exactPreparedSpawnChunks == 0 ? 0 : server.percentDone;
+            if (exactPreparedSpawnChunks == 0) eventPrepared = 0;
             float spawnProgress = authoritativeSpawnProgress(exactSpawnCounterObserved,
                     exactPreparedSpawnChunks, eventPrepared, serverPercent);
-            exact = serverPhaseProgress(spawnProgress);
+            exact = map == null ? 0.02F : serverPhaseProgress(spawnProgress);
         } else {
             updateVanillaStage(stage, detail);
             float seconds = Math.max(0.0F,
@@ -489,11 +665,11 @@ public enum WorldLoadingRenderer {
     }
 
     static float serverPhaseProgress(float spawnProgress) {
-        return 0.08F + Math.max(0.0F, Math.min(1.0F, spawnProgress)) * 0.80F;
+        return 0.08F + Math.max(0.0F, Math.min(1.0F, spawnProgress)) * 0.74F;
     }
 
     static float clientPhaseProgress(float clientReadiness) {
-        return mapClientPhase(clientReadiness, 0.92F, 0.99F);
+        return mapClientPhase(clientReadiness, 0.94F, 0.99F);
     }
 
     static float multiplayerClientPhaseProgress(float clientReadiness) {
@@ -503,8 +679,8 @@ public enum WorldLoadingRenderer {
     static float rendererPreparationProgress(boolean integrated, int completed, int total) {
         float amount = total <= 0 ? 0.0F
                 : Math.max(0.0F, Math.min(1.0F, completed / (float) total));
-        float start = integrated ? 0.88F : 0.02F;
-        float end = integrated ? 0.92F : 0.12F;
+        float start = integrated ? 0.86F : 0.02F;
+        float end = integrated ? 0.94F : 0.12F;
         return start + amount * (end - start);
     }
 
@@ -516,6 +692,8 @@ public enum WorldLoadingRenderer {
         boolean dimensionChange = hasStableWorld && mc.player != null
                 && mc.player.dimension != stableDimension;
         boolean continuingIntegratedLaunch = integratedLaunchActive && !dimensionChange;
+        transition.integrated = continuingIntegratedLaunch;
+        transition.move(Phase.TERRAIN, now);
         boolean continuingRendererPreparation = rendererPreparationCompleted;
         rendererPreparationCompleted = false;
         sessionEnabled = WorldLoadingConfig.enabled
@@ -524,7 +702,7 @@ public enum WorldLoadingRenderer {
         fading = false;
         startedNanos = now;
         lastDrawNanos = now;
-        clientPhaseStart = continuingIntegratedLaunch ? 0.92F
+        clientPhaseStart = continuingIntegratedLaunch ? 0.94F
                 : continuingRendererPreparation ? 0.12F : 0.0F;
         clientPhaseEnd = continuingIntegratedLaunch ? 0.99F
                 : continuingRendererPreparation ? 0.97F : 1.0F;
@@ -533,7 +711,7 @@ public enum WorldLoadingRenderer {
                 : continuingRendererPreparation ? clientPhaseStart : 0.02F;
         progress.reset(now);
         if (!continuingIntegratedLaunch && !continuingRendererPreparation) arc3dBar.reset(now);
-        TipManager.INSTANCE.reset();
+        if (!continuingIntegratedLaunch) TipManager.INSTANCE.reset();
     }
 
     private void finish(long now) {
@@ -541,11 +719,13 @@ public enum WorldLoadingRenderer {
         if (!sessionEnabled || !WorldLoadingConfig.fadeOut
                 || WorldLoadingConfig.fadeOutDurationMillis <= 0) {
             fading = false;
+            transition.move(Phase.IDLE, now);
             WorldLoadingSnapshotManager.INSTANCE.releaseActive();
             return;
         }
         displayedProgress = 1.0F;
-        fadeStartedNanos = now;
+        fadeStartedNanos = 0;
+        transition.move(Phase.ENTER_FADE, now);
         fading = true;
     }
 
@@ -570,33 +750,59 @@ public enum WorldLoadingRenderer {
     }
 
     private void render(int width, int height, float amount, float alpha, long now) {
+        render(width, height, amount, alpha, now, null);
+    }
+
+    private void render(int width, int height, float amount, float alpha, long now, String hei) {
+        transition.frame(now);
+        boolean exiting = exitKey != null;
+        long elapsed = now - exitStart;
+        float reveal = exiting && WorldLoadingConfig.exitAnimation ? WorldTransitionSession.ease(elapsed, 220) : 1;
+        if (exiting) LoadingTrace.mark("UIE.exit");
+        else LoadingTrace.overlay(amount, hei != null);
         Minecraft mc = Minecraft.getMinecraft();
         FontRenderer font = mc.fontRenderer;
-        float visualAmount = arc3dBar.update(amount, now);
+        float visualAmount = exiting ? 0 : arc3dBar.update(amount, now);
         int margin = Math.max(12, Math.min(28, width / 32));
         int bottom = height - Math.max(13, height / 28);
-        int textBottom = bottom - 4;
+        int textBottom = bottom - 4 + Math.round(6 * (1 - reveal));
 
         GlStateManager.disableLighting();
         GlStateManager.disableDepth();
         LoadingBlendMode.enableSourceOver();
 
-        boolean snapshot = WorldLoadingSnapshotManager.INSTANCE.draw(width, height, alpha);
-        if (!snapshot && mc.world == null) {
+        float zoom = exiting && WorldLoadingConfig.exitAnimation && WorldLoadingConfig.exitZoom
+                ? 1 + .025F * WorldTransitionSession.ease(elapsed, 1200) : 1;
+        float imageProgress = !exiting && hei == null && WorldLoadingConfig.progressBlur && amount < 1
+                ? visualAmount : 1;
+        boolean snapshot = (exiting && WorldLoadingSnapshotManager.INSTANCE.exitFrame.draw(width, height,
+                alpha, zoom, WorldLoadingConfig.exitBlur)) || (WorldLoadingConfig.usePackResources && PackLoadingAssets.draw(width, height, alpha, imageProgress))
+                || WorldLoadingSnapshotManager.INSTANCE.draw(width, height, alpha, imageProgress);
+        if (!snapshot && (mc.world == null || exiting)) {
             // A new save or the first visit to a server cannot have a previous-world snapshot.
             // Use Minecraft's original tiled menu background instead of showing an empty panel.
             drawVanillaBackground(width, height, alpha);
         } else if (!snapshot) {
             Gui.drawRect(0, 0, width, height, scaledAlpha(0x18000000, alpha));
         }
+        if (exiting && WorldLoadingConfig.exitDim > 0) {
+            Gui.drawRect(0, 0, width, height, scaledAlpha(0xff000000, alpha * reveal * WorldLoadingConfig.exitDim / 100F));
+            LoadingBlendMode.enableSourceOver();
+        }
         if (WorldLoadingConfig.bottomShade) {
             drawVerticalGradient(0, Math.max(0, height * 3 / 5), width, height,
                     scaledAlpha(0x00000000, alpha), scaledAlpha(0xC8000000, alpha));
         }
 
-        String label = currentStageLabel(visualAmount) + animatedDots(now);
+        if (!exiting && hei == null && transition.integrated && WorldLoadingConfig.spawnPreview) {
+            boolean visible = transition.phase == Phase.SERVER || (WorldLoadingConfig.keepMap
+                    && (transition.phase == Phase.HANDOFF || transition.phase == Phase.RENDERER));
+            previewRenderer.draw(spawnPreview, width, height, now, alpha, visible);
+        }
+        String label = (exiting ? AddonI18n.tr(exitKey) : hei == null ? currentStageLabel(visualAmount)
+                : AddonI18n.tr("neofontrender_ui_enhancements.loading.hei")) + animatedDots(now);
         float titleScale = width >= 700 ? 2.5F : width >= 420 ? 2.0F : 1.55F;
-        int titleColor = scaledAlpha(WorldLoadingConfig.textColor, alpha);
+        int titleColor = scaledAlpha(WorldLoadingConfig.textColor, alpha * (.2F + .8F * reveal));
         if (ModernTextApi.isAvailable()) {
             // Request a real large logical font from NFR's public engine-independent API. UIE has
             // no knowledge of Cosmic or SFR/AWT and never scales a small cached texture.
@@ -611,15 +817,17 @@ public enum WorldLoadingRenderer {
             GlStateManager.popMatrix();
         }
 
-        String detail = currentDetailLabel(label);
+        String detail = exiting ? "" : hei == null ? currentDetailLabel(label)
+                : font.trimStringToWidth(hei, Math.max(1, width - 2 * margin - 32));
         if (!detail.isEmpty()) {
             font.drawString(detail, margin, textBottom + 2,
                     scaledAlpha(0xFFB8C0CC, alpha), false);
         }
 
         // Tips above the title
-        if (TipsConfig.enabled && TipsConfig.showOnWorldLoading) {
-            TipManager.INSTANCE.update(now, TipsConfig.cycleTimeMillis);
+        if (!exiting && TipsConfig.enabled && TipsConfig.showOnWorldLoading) {
+            TipManager.INSTANCE.updateWorld(now, TipsConfig.cycleTimeMillis, WorldLoadingConfig.usePackResources,
+                    WorldLoadingConfig.readTipsResources);
             float titleFontSize = Math.max(1.0F, font.FONT_HEIGHT * titleScale);
             int titleTop = (int) (textBottom - titleFontSize);
             TipRenderer.draw(width, height, margin, titleTop, alpha, WorldLoadingConfig.textColor);
@@ -630,13 +838,13 @@ public enum WorldLoadingRenderer {
         if (WorldLoadingConfig.spinner) {
             materialSpinner.draw(spinnerX, spinnerY, WorldLoadingConfig.accentColor, alpha, now);
         }
-        if (WorldLoadingConfig.percentage) {
+        if (!exiting && hei == null && WorldLoadingConfig.percentage) {
             String percent = Math.round(visualAmount * 100.0F) + "%";
             int right = WorldLoadingConfig.spinner ? spinnerX - 17 : width - margin;
             font.drawString(percent, right - font.getStringWidth(percent), bottom - font.FONT_HEIGHT - 1,
                     scaledAlpha(WorldLoadingConfig.textColor, alpha), false);
         }
-        if (WorldLoadingConfig.progressBar) {
+        if (!exiting && hei == null && WorldLoadingConfig.progressBar) {
             arc3dBar.draw(width, height, visualAmount, WorldLoadingConfig.accentColor, alpha, now);
         }
 
