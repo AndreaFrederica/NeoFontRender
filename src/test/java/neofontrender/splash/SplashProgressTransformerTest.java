@@ -71,8 +71,10 @@ class SplashProgressTransformerTest {
         run.visitCode();
         run.visitMethodInsn(Opcodes.INVOKESTATIC, "org/lwjgl/opengl/Display", "update", "()V", false);
         run.visitMethodInsn(Opcodes.INVOKESTATIC, "org/lwjgl/opengl/Display", "update", "()V", false);
+        run.visitInsn(Opcodes.ICONST_0);
+        run.visitMethodInsn(Opcodes.INVOKESTATIC, "org/lwjgl/opengl/Display", "update", "(Z)V", false);
         run.visitInsn(Opcodes.RETURN);
-        run.visitMaxs(0, 0);
+        run.visitMaxs(1, 1);
         run.visitEnd();
         fixture.visitEnd();
 
@@ -102,6 +104,6 @@ class SplashProgressTransformerTest {
             }
         }, 0);
 
-        assertEquals(2, calls[0]);
+        assertEquals(3, calls[0]);
     }
 }
