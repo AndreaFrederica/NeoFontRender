@@ -39,6 +39,7 @@ public final class CompatibilityNotificationRegistry {
         try (Reader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
             FileModel model = GSON.fromJson(reader, FileModel.class);
             entries = sanitize(model == null ? null : model.notifications);
+            if (model != null && model.defaultsVersion < 1) migrateNutrition(entries, defaults());
         } catch (IOException | RuntimeException exception) {
             NfrUiEnhancements.LOGGER.error("Failed to load compatibility notifications from {}", path, exception);
             entries = defaults();
@@ -69,6 +70,7 @@ public final class CompatibilityNotificationRegistry {
             Files.createDirectories(path.getParent());
             try (Writer writer = Files.newBufferedWriter(path, StandardCharsets.UTF_8)) {
                 FileModel model = new FileModel();
+                model.defaultsVersion = 1;
                 model.notifications = entries;
                 GSON.toJson(model, writer);
             }
@@ -101,7 +103,18 @@ public final class CompatibilityNotificationRegistry {
         }
     }
 
+    // Upgrade old generated lists in memory. Never re-enable disabled/custom entries or rewrite pack files on load.
+    static void migrateNutrition(List<CompatibilityNotification> target, List<CompatibilityNotification> bundled) {
+        if (target.isEmpty()) return;
+        for (CompatibilityNotification entry : bundled) {
+            if (!("appleskin".equals(entry.modid) || "lemonskin".equals(entry.modid))) continue;
+            if (target.stream().noneMatch(old -> entry.modid.equals(old.modid)
+                    || entry.resolvedId().equals(old.resolvedId()))) target.add(entry);
+        }
+    }
+
     private static final class FileModel {
+        int defaultsVersion;
         List<CompatibilityNotification> notifications = new ArrayList<>();
     }
 }

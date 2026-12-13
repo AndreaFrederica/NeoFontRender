@@ -17,20 +17,16 @@ import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Items;
 import net.minecraft.inventory.EntityEquipmentSlot;
 import net.minecraft.item.Item;
-import net.minecraft.item.ItemFood;
 import net.minecraft.item.ItemPotion;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.ItemTippedArrow;
-import net.minecraft.potion.PotionEffect;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.text.TextFormatting;
 import net.minecraftforge.client.GuiIngameForge;
 import net.minecraftforge.event.entity.player.ItemTooltipEvent;
 import net.minecraftforge.fml.common.Loader;
-import neofontrender.addons.hud.AppleCoreCompat;
 import org.lwjgl.opengl.GL11;
 
-import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.text.DecimalFormat;
 import java.util.ArrayList;
@@ -61,24 +57,12 @@ public final class QuarkTooltipVisuals {
     private static final ThreadLocal<Integer> MODERN_POST_TEXT_DEPTH = new ThreadLocal<>();
     private static volatile QuarkMethods methods;
     private static volatile boolean methodsResolved;
-    private static volatile Field foodPotionEffectField;
-    private static volatile boolean foodPotionEffectFieldResolved;
-
     private QuarkTooltipVisuals() {}
 
     /** Quark's food handler contributes only transport whitespace, so modern mode owns it fully. */
     public static boolean replaceFoodTooltip(ItemTooltipEvent event) {
-        return captureFoodTooltip(event);
-    }
-
-    /** Captures food data for the shared renderer even when Quark is absent. */
-    public static boolean captureFoodTooltip(ItemTooltipEvent event) {
-        if (!ownsModernTooltip() || event == null || event.getItemStack() == null
-                || event.getItemStack().isEmpty()) return false;
-        FoodValues values = FoodValues.resolve(event.getItemStack());
-        if (values == null) return false;
-        capture(event.getItemStack()).food = true;
-        return true;
+        return neofontrender.addons.hud.NutritionOptions.ENABLED.on() && ownsModernTooltip()
+                && event != null && !event.getItemStack().isEmpty();
     }
 
     /** Quark's book handler contributes only transport whitespace, so modern mode owns it fully. */
@@ -125,14 +109,10 @@ public final class QuarkTooltipVisuals {
             EquipmentBlock block = EquipmentBlock.create(stack, font, available);
             if (block != null) plan.addAfter(0, block);
         }
-        if (captured.food) {
-            FoodBlock block = FoodBlock.create(stack, available);
-            if (block != null) plan.addAfter(0, block);
-        }
         if (captured.enchantedBook) addEnchantedBookBlocks(plan, stack, lines, available);
     }
 
-    private static boolean ownsModernTooltip() {
+    public static boolean ownsModernTooltip() {
         return TooltipConfig.enabled && Arc3DRuntimeSupport.isAvailable()
                 && !HeiTooltipCompat.isCustomTooltipActive();
     }
@@ -181,11 +161,6 @@ public final class QuarkTooltipVisuals {
                 && "ancient_tome".equals(id.getPath());
     }
 
-    private static int divisor() {
-        QuarkMethods resolved = methods();
-        return resolved == null ? 2 : resolved.divisor();
-    }
-
     static int[] foodDimensionsFor(int iconCount, int maxWidth) {
         if (iconCount <= 0) return new int[]{0, 0};
         int columns = Math.max(1, Math.min(iconCount,
@@ -202,34 +177,6 @@ public final class QuarkTooltipVisuals {
                 ((itemCount + columns - 1) / columns) * 9};
     }
 
-    private static boolean isPoisonous(ItemFood food) {
-        Field field = foodPotionEffectField();
-        if (field == null) return false;
-        try {
-            Object value = field.get(food);
-            return value instanceof PotionEffect
-                    && ((PotionEffect) value).getPotion().isBadEffect();
-        } catch (IllegalAccessException | RuntimeException | LinkageError ignored) {
-            return false;
-        }
-    }
-
-    private static Field foodPotionEffectField() {
-        if (foodPotionEffectFieldResolved) return foodPotionEffectField;
-        synchronized (QuarkTooltipVisuals.class) {
-            if (foodPotionEffectFieldResolved) return foodPotionEffectField;
-            for (Field field : ItemFood.class.getDeclaredFields()) {
-                if (PotionEffect.class.isAssignableFrom(field.getType())) {
-                    field.setAccessible(true);
-                    foodPotionEffectField = field;
-                    break;
-                }
-            }
-            foodPotionEffectFieldResolved = true;
-            return foodPotionEffectField;
-        }
-    }
-
     private static QuarkMethods methods() {
         if (methodsResolved) return methods;
         synchronized (QuarkTooltipVisuals.class) {
@@ -240,13 +187,10 @@ public final class QuarkTooltipVisuals {
                         "vazkii.quark.client.feature.VisualStatDisplay", false, loader);
                 Class<?> enchantedBooks = Class.forName(
                         "vazkii.quark.client.feature.EnchantedBooksShowItems", false, loader);
-                Class<?> foodTooltip = Class.forName(
-                        "vazkii.quark.client.feature.FoodTooltip", false, loader);
                 methods = new QuarkMethods(
                         visualStats.getMethod("getModifiers", ItemStack.class,
                                 EntityEquipmentSlot.class),
-                        enchantedBooks.getMethod("getItemsForEnchantment", Enchantment.class),
-                        foodTooltip.getField("divisor"));
+                        enchantedBooks.getMethod("getItemsForEnchantment", Enchantment.class));
             } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
                 methods = null;
             }
@@ -320,130 +264,9 @@ public final class QuarkTooltipVisuals {
         final ItemStack stack;
         boolean visualStats;
         boolean enchantedBook;
-        boolean food;
 
         Capture(ItemStack stack) {
             this.stack = stack;
-        }
-    }
-
-    private static final class FoodBlock implements TooltipVisualBlock {
-        private static final int MAX_REPEATED_ICONS = 10;
-        final float hunger;
-        final float saturation;
-        final int pips;
-        final int count;
-        final int columns;
-        final boolean poisonous;
-        final String multiplier;
-        final int multiplierWidth;
-
-        private FoodBlock(float hunger, float saturation, int pips, int count, int columns, boolean poisonous,
-                          String multiplier, int multiplierWidth) {
-            this.hunger = hunger;
-            this.saturation = saturation;
-            this.pips = pips;
-            this.count = count;
-            this.columns = columns;
-            this.poisonous = poisonous;
-            this.multiplier = multiplier;
-            this.multiplierWidth = multiplierWidth;
-        }
-
-        static FoodBlock create(ItemStack stack, int maxWidth) {
-            FoodValues values = FoodValues.resolve(stack);
-            if (values == null) return null;
-            ItemFood food = stack.getItem() instanceof ItemFood ? (ItemFood) stack.getItem() : null;
-            int pips = Math.max(0, Math.round(values.hunger));
-            if (pips <= 0) return null;
-            int perIcon = divisor();
-            int count = 1 + (pips - 1) / perIcon;
-            if (count > MAX_REPEATED_ICONS) {
-                String multiplier = "x" + count;
-                int width = Minecraft.getMinecraft().fontRenderer.getStringWidth(multiplier);
-                return new FoodBlock(values.hunger, values.saturation, pips, 1, 1,
-                        food != null && isPoisonous(food), multiplier, width + 3);
-            }
-            int columns = foodDimensionsFor(count, maxWidth)[0] / ICON_SIZE;
-            return new FoodBlock(values.hunger, values.saturation, pips, count, columns,
-                    food != null && isPoisonous(food), "", 0);
-        }
-
-        @Override public int width() {
-            return Math.min(count, columns) * ICON_SIZE + multiplierWidth;
-        }
-
-        @Override public int height() {
-            return ((count + columns - 1) / columns) * ROW_HEIGHT + 20;
-        }
-
-        @Override public String debugLabel() {
-            return "quark-food";
-        }
-
-        @Override public void draw(int x, int y, FontRenderer font) {
-            Minecraft minecraft = Minecraft.getMinecraft();
-            GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);
-            GlStateManager.pushMatrix();
-            try {
-                GlStateManager.disableLighting();
-                GlStateManager.disableDepth();
-                GlStateManager.enableTexture2D();
-                GlStateManager.enableBlend();
-                GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-                minecraft.getTextureManager().bindTexture(GuiIngameForge.ICONS);
-                for (int index = 0; index < count; index++) {
-                    int iconX = x + index % columns * ICON_SIZE;
-                    int iconY = y + index / columns * ROW_HEIGHT;
-                    int backgroundU = poisonous ? 133 : 16;
-                    Gui.drawModalRectWithCustomSizedTexture(
-                            iconX, iconY, backgroundU, 27, ICON_SIZE, ICON_SIZE, 256, 256);
-                    int fillU = 52;
-                    if (multiplier.isEmpty() && (pips & 1) != 0 && index == 0) fillU += 9;
-                    if (poisonous) fillU += 36;
-                    Gui.drawModalRectWithCustomSizedTexture(
-                            iconX, iconY, fillU, 27, ICON_SIZE, ICON_SIZE, 256, 256);
-                }
-                if (!multiplier.isEmpty()) {
-                    font.drawStringWithShadow(multiplier, x + ICON_SIZE + 2, y, 0xFFFFFFFF);
-                }
-                String hungerText = AddonI18n.tr("neofontrender_ui_enhancements.tooltip.food.hunger")
-                        + ": " + formatValue(hunger);
-                String saturationText = AddonI18n.tr("neofontrender_ui_enhancements.tooltip.food.saturation")
-                        + ": " + formatValue(saturation);
-                font.drawStringWithShadow(hungerText, x, y + height() - 20, 0xFFFFD580);
-                font.drawStringWithShadow(saturationText, x, y + height() - 10, 0xFFB8D8FF);
-            } finally {
-                GlStateManager.popMatrix();
-                GL11.glPopAttrib();
-            }
-        }
-
-        private static String formatValue(float value) {
-            return String.format(java.util.Locale.ROOT, "%.2f", value)
-                    .replaceAll("0+$", "").replaceAll("\\.$", "");
-        }
-    }
-
-    private static final class FoodValues {
-        final float hunger;
-        final float saturation;
-
-        private FoodValues(float hunger, float saturation) {
-            this.hunger = hunger;
-            this.saturation = saturation;
-        }
-
-        static FoodValues resolve(ItemStack stack) {
-            EntityPlayer player = Minecraft.getMinecraft().player;
-            AppleCoreCompat.FoodValue dynamic = AppleCoreCompat.foodValue(stack, player);
-            if (dynamic != null) {
-                return new FoodValues(dynamic.hunger, 2.0F * dynamic.hunger * dynamic.saturationModifier);
-            }
-            if (!(stack.getItem() instanceof ItemFood)) return null;
-            ItemFood food = (ItemFood) stack.getItem();
-            return new FoodValues(food.getHealAmount(stack),
-                    2.0F * food.getHealAmount(stack) * food.getSaturationModifier(stack));
         }
     }
 
@@ -706,12 +529,10 @@ public final class QuarkTooltipVisuals {
     private static final class QuarkMethods {
         final Method getModifiers;
         final Method getItems;
-        final Field divisor;
 
-        QuarkMethods(Method getModifiers, Method getItems, Field divisor) {
+        QuarkMethods(Method getModifiers, Method getItems) {
             this.getModifiers = getModifiers;
             this.getItems = getItems;
-            this.divisor = divisor;
         }
 
         @SuppressWarnings("unchecked")
@@ -732,14 +553,6 @@ public final class QuarkTooltipVisuals {
                 return value instanceof List ? (List<ItemStack>) value : Collections.emptyList();
             } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
                 return Collections.emptyList();
-            }
-        }
-
-        int divisor() {
-            try {
-                return Math.max(1, divisor.getInt(null));
-            } catch (IllegalAccessException | RuntimeException | LinkageError ignored) {
-                return 2;
             }
         }
     }

@@ -107,7 +107,7 @@ final class MicaBackdrop {
         GL13.glActiveTexture(GL13.GL_TEXTURE0);
         int oldTexture = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
         IntBuffer viewport = BufferUtils.createIntBuffer(4);
-        GL11.glGetInteger(GL11.GL_VIEWPORT, viewport);
+        org.lwjgl.opengl.GL11C.glGetIntegerv(GL11.GL_VIEWPORT, viewport);
 
         try {
             ensureTargets(width, height, downWidth, downHeight);

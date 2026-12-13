@@ -10,6 +10,7 @@ final class HudBarsConfig {
     static boolean absorption = true;
     static boolean armor = true;
     static boolean toughness = true;
+    static boolean thirst = true;
     static boolean food = true;
     static boolean air = true;
     static boolean mountHealth = true;
@@ -30,21 +31,22 @@ final class HudBarsConfig {
     static int absorptionColor = 0xFFFFC928;
     static int armorColor = 0xFFB7C4D6;
     static int toughnessColor = 0xFF8068B3;
-    static int foodColor = 0xFFD77B24;
-    static int saturationColor = 0xFFFFD54F;
-    static int airColor = 0xFF39C7E8;
+    static int foodColor = 0xFFD97836;
+    static int saturationColor = 0xFFFFCB66;
+    static int airColor = 0xFF47D6CB;
     static int mountColor = 0xFFE46A6A;
 
     private HudBarsConfig() {}
 
     static void load() {
         NfrConfigFile f = UiEnhancementsConfig.file();
-        f.define("hudBars.enabled", true, "Master switch; false leaves every vanilla HUD element untouched.")
+        f.define("hudBars.enabled", true, "Enable bar replacements; enhanced icons are independent.")
                 .define("hudBars.yieldToClassicBar", true, "Disable this renderer when Classic Bar is installed.")
                 .define("hudBars.health", true, "Replace vanilla health hearts.")
                 .define("hudBars.absorption", true, "Show absorption as a separate bar.")
                 .define("hudBars.armor", true, "Replace vanilla armor icons.")
                 .define("hudBars.toughness", true, "Show armor toughness when non-zero.")
+                .define("hudBars.thirst", true, "Replace SimpleDifficulty thirst icons.")
                 .define("hudBars.food", true, "Replace hunger and render saturation, exhaustion and food preview.")
                 .define("hudBars.air", true, "Replace underwater air bubbles.")
                 .define("hudBars.mountHealth", true, "Replace mount hearts.")
@@ -53,7 +55,7 @@ final class HudBarsConfig {
                 .define("hudBars.smoothValues", true, "Animate fill changes.")
                 .define("hudBars.rounded", true, "Use rounded analytic geometry.")
                 .define("hudBars.theme", HudBarTheme.MODERN.id,
-                        "Visual theme: modern, flat, glass, segmented or minimal.")
+                        "Visual theme: modern, continuous, flat, glass, segmented, minimal or classic.")
                 .define("hudBars.width", 81, "Bar width in GUI pixels (48-160).")
                 .define("hudBars.height", 9, "Bar height in GUI pixels (7-16).")
                 .define("hudBars.gap", 2, "Vertical gap between bars (0-8).")
@@ -76,6 +78,7 @@ final class HudBarsConfig {
         absorption = f.getBoolean("hudBars.absorption", true);
         armor = f.getBoolean("hudBars.armor", true);
         toughness = f.getBoolean("hudBars.toughness", true);
+        thirst = f.getBoolean("hudBars.thirst", true);
         food = f.getBoolean("hudBars.food", true);
         air = f.getBoolean("hudBars.air", true);
         mountHealth = f.getBoolean("hudBars.mountHealth", true);
@@ -108,7 +111,7 @@ final class HudBarsConfig {
                 .set("hudBars.yieldToClassicBar", yieldToClassicBar)
                 .set("hudBars.health", health).set("hudBars.absorption", absorption)
                 .set("hudBars.armor", armor).set("hudBars.toughness", toughness)
-                .set("hudBars.food", food).set("hudBars.air", air).set("hudBars.mountHealth", mountHealth)
+                .set("hudBars.thirst", thirst).set("hudBars.food", food).set("hudBars.air", air).set("hudBars.mountHealth", mountHealth)
                 .set("hudBars.showNumbers", showNumbers).set("hudBars.showIcons", showIcons)
                 .set("hudBars.smoothValues", smoothValues)
                 .set("hudBars.rounded", rounded).set("hudBars.theme", theme).set("hudBars.width", width)
@@ -122,9 +125,9 @@ final class HudBarsConfig {
                 .set("hudBars.color.mount", color(mountColor)).save();
     }
 
-    private static String color(int value) { return String.format("#%08X", value); }
+    static String color(int value) { return String.format("#%08X", value); }
     static String textPosition(String value) { return "classic".equalsIgnoreCase(value) ? "classic" : "center"; }
-    private static int parse(String value, int fallback) {
+    static int parse(String value, int fallback) {
         try { return (int) Long.parseLong(value.startsWith("#") ? value.substring(1) : value, 16); }
         catch (RuntimeException ignored) { return fallback; }
     }

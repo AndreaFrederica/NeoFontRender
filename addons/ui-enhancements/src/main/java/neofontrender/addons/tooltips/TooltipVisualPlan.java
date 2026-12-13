@@ -51,6 +51,7 @@ final class TooltipVisualPlan {
             ThaumcraftAspectTooltipCompat.Chart chart =
                     ThaumcraftAspectTooltipCompat.chart(stack, font, maxWidth);
             if (chart != null) plan.addAfter(0, chart);
+            NutritionTooltipBlock.add(plan, FoodTooltipHandler.resolve(stack, lines), font, maxWidth);
             QuarkTooltipVisuals.populate(plan, stack, lines, font, maxWidth);
         }
         if (UiBuildFeatures.DIAGNOSTIC_LOGS && shouldDiagnostic(LAST_COLLECT_DIAGNOSTIC)) {

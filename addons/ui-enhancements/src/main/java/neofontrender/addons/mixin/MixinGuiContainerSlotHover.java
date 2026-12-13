@@ -59,9 +59,9 @@ public abstract class MixinGuiContainerSlotHover {
         boolean blend = GL11.glIsEnabled(GL11.GL_BLEND);
         boolean texture = GL11.glIsEnabled(GL11.GL_TEXTURE_2D);
         FloatBuffer currentColor = BufferUtils.createFloatBuffer(4);
-        GL11.glGetFloat(GL11.GL_CURRENT_COLOR, currentColor);
+        org.lwjgl.opengl.GL11C.glGetFloatv(GL11.GL_CURRENT_COLOR, currentColor);
         IntBuffer currentColorMask = BufferUtils.createIntBuffer(4);
-        GL11.glGetInteger(GL11.GL_COLOR_WRITEMASK, currentColorMask);
+        org.lwjgl.opengl.GL11C.glGetIntegerv(GL11.GL_COLOR_WRITEMASK, currentColorMask);
 
         try {
             GlStateManager.disableLighting();

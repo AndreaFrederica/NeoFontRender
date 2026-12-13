@@ -116,6 +116,14 @@
     },
     {
       "section": "31_content",
+      "name": "LemonSkin",
+      "version": "4.0.0",
+      "license": "MIT",
+      "source": "https://github.com/myxazaur/LemonSkin",
+      "evidence": "META-INF/licenses/LemonSkin.txt"
+    },
+    {
+      "section": "31_content",
       "name": "Mod Name Tooltip",
       "version": "",
       "license": "MIT",

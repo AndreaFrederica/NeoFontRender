@@ -5,7 +5,7 @@
   "compatibilityLevel": "JAVA_25",
   "target": "@env(DEFAULT)",
   "client": [
-    "compat.MixinLemonSkinTooltipHelper",
-    "compat.MixinLemonSkinTooltipOverlay"
+    "compat.MixinNutritionTooltipOwnership",
+    "compat.MixinNutritionDebugOwnership"
   ]
 }

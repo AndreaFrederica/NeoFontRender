@@ -29,7 +29,7 @@ final class PreviewRenderTarget {
         int modelDepth = GL11.glGetInteger(GL11.GL_MODELVIEW_STACK_DEPTH);
         int projectionDepth = GL11.glGetInteger(GL11.GL_PROJECTION_STACK_DEPTH);
         IntBuffer viewport = BufferUtils.createIntBuffer(4);
-        GL11.glGetInteger(GL11.GL_VIEWPORT, viewport);
+        org.lwjgl.opengl.GL11C.glGetIntegerv(GL11.GL_VIEWPORT, viewport);
         try (ModernTooltipRenderer.CallerGlState ignored = ModernTooltipRenderer.CallerGlState.capture()) {
             GlStateManager.setActiveTexture(OpenGlHelper.defaultTexUnit);
             int textureDepth = GL11.glGetInteger(GL11.GL_TEXTURE_STACK_DEPTH);

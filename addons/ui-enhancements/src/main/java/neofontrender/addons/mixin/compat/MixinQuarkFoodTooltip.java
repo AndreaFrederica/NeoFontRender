@@ -21,6 +21,6 @@ public abstract class MixinQuarkFoodTooltip {
     @Inject(method = "renderTooltip", at = @At("HEAD"), cancellable = true,
             require = 1, remap = false)
     private void nfrUi$suppressFoodDrawing(RenderTooltipEvent.PostText event, CallbackInfo ci) {
-        if (QuarkTooltipVisuals.replaceOriginalDrawing()) ci.cancel();
+        if (neofontrender.addons.hud.NutritionOptions.ENABLED.on() && QuarkTooltipVisuals.replaceOriginalDrawing()) ci.cancel();
     }
 }

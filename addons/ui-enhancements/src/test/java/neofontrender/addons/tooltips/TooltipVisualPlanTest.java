@@ -11,6 +11,19 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 class TooltipVisualPlanTest {
+    @Test void wrappedDrinkAndFoodReserveHeightBeforeDurabilityAndModName() {
+        TooltipVisualPlan plan = new TooltipVisualPlan(3);
+        plan.addAfter(0, new StubBlock(54, 30));
+        plan.addAfter(0, new StubBlock(72, 40));
+        var wrapped = plan.constrain(80).remap(Arrays.asList(1, 2, 3), 4);
+        assertEquals(2, wrapped.after(1).size());
+        assertEquals(0, wrapped.after(3).size());
+        var advances = Arrays.asList(12, 12, 10, 10);
+        var lines = Arrays.asList("Purified", "Canteen", "3 / 3", "SimpleDifficulty");
+        assertEquals(70, TooltipLayout.textFlowHeight(advances, 2, lines, wrapped)
+                - TooltipLayout.textFlowHeight(advances, 2, lines, null));
+    }
+
     @Test
     void previewPanelReservesInsetsWhenWrappingAndEmptyPlansStayEmpty() {
         TooltipConfig.Snapshot original = TooltipConfig.snapshot();

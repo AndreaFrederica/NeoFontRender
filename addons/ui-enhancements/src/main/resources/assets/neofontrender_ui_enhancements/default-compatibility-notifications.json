@@ -17,6 +17,18 @@
       "enabled": true,
       "showOnce": true,
       "priority": 110
+    },
+    {
+      "modid": "appleskin",
+      "enabled": true,
+      "showOnce": true,
+      "priority": 85
+    },
+    {
+      "modid": "lemonskin",
+      "enabled": true,
+      "showOnce": true,
+      "priority": 84
     }
   ]
 }

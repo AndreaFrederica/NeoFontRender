@@ -28,6 +28,7 @@ public final class NfrUiEnhancementsServer {
         FlightRollServerConfig.load(event.getModConfigurationDirectory());
         UiEnhancementsServerConfig.load(event.getModConfigurationDirectory());
         ChatCharacterNetwork.initialize();
+        neofontrender.addons.nutrition.NutritionNetwork.initialize(null);
     }
 
     @Mod.EventHandler

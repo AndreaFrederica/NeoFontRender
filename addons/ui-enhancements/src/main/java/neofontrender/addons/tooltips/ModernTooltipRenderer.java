@@ -114,11 +114,9 @@ final class ModernTooltipRenderer {
             TooltipLayoutCompat.publish(event.getFontRenderer(), layout.lines, layout.x, layout.y,
                     layout.width, layout.height);
             try {
-                LemonSkinTooltipCompat.publish(post, content);
                 MinecraftForge.EVENT_BUS.post(post);
             } finally {
                 TooltipLayoutCompat.clear();
-                LemonSkinTooltipCompat.clear();
                 QuarkTooltipVisuals.endModernPostText();
             }
             drawDebugLayout(layout, content, event.getFontRenderer(), event.getStack());
@@ -848,13 +846,13 @@ final class ModernTooltipRenderer {
 
         private static float[] readColor() {
             FloatBuffer values = BufferUtils.createFloatBuffer(4);
-            GL11.glGetFloat(GL11.GL_CURRENT_COLOR, values);
+            org.lwjgl.opengl.GL11C.glGetFloatv(GL11.GL_CURRENT_COLOR, values);
             return new float[]{values.get(0), values.get(1), values.get(2), values.get(3)};
         }
 
         private static boolean[] readColorMask() {
             IntBuffer values = BufferUtils.createIntBuffer(4);
-            GL11.glGetInteger(GL11.GL_COLOR_WRITEMASK, values);
+            org.lwjgl.opengl.GL11C.glGetIntegerv(GL11.GL_COLOR_WRITEMASK, values);
             return new boolean[]{values.get(0) != 0, values.get(1) != 0,
                     values.get(2) != 0, values.get(3) != 0};
         }

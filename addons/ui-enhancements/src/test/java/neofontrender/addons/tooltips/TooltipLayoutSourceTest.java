@@ -31,14 +31,6 @@ class TooltipLayoutSourceTest {
     }
 
     @Test
-    void lemonSkinPlaceholdersStayAtVanillaIconSpacingAfterWrappingAndScaling() {
-        List<String> lines = new ArrayList<>(List.of("Food", "Spice of Life"));
-        LemonSkinTooltipCompat.reserve(lines, "\u00A0");
-        LemonSkinTooltipCompat.reserve(lines, "\u00A0");
-        assertEquals(List.of("Food", "Spice of Life"), lines);
-    }
-
-    @Test
     void shortLineUsesWholeScreenInsteadOfMouseSideAsWrapLimit() {
         TooltipVisualExtents extents = TooltipVisualExtents.calculate(
                 1.25F, 0.55F, 4.0F, 72, 0.0F, 2.0F);

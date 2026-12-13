@@ -85,7 +85,7 @@ public final class ModernTooltipScrollBar {
                 || minecraft.displayHeight <= 0) return false;
         FloatBuffer matrix = MODEL_VIEW.get();
         matrix.clear();
-        GL11.glGetFloat(GL11.GL_MODELVIEW_MATRIX, matrix);
+        org.lwjgl.opengl.GL11C.glGetFloatv(GL11.GL_MODELVIEW_MATRIX, matrix);
         ScaledResolution resolution = new ScaledResolution(minecraft);
         double mouseX = Mouse.getX() * resolution.getScaledWidth_double() / minecraft.displayWidth;
         double mouseY = (minecraft.displayHeight - Mouse.getY() - 1)

@@ -54,7 +54,7 @@ public final class HudWindowCompositor {
                 if (clip == null || clip.width <= 0 || clip.height <= 0) continue;
                 boolean scissorWasEnabled = GL11.glIsEnabled(GL11.GL_SCISSOR_TEST);
                 IntBuffer oldScissor = BufferUtils.createIntBuffer(4);
-                if (scissorWasEnabled) GL11.glGetInteger(GL11.GL_SCISSOR_BOX, oldScissor);
+                if (scissorWasEnabled) org.lwjgl.opengl.GL11C.glGetIntegerv(GL11.GL_SCISSOR_BOX, oldScissor);
                 applyScissor(clip);
                 try {
                     // A surface may contain third-party item/entity renderers. Reassert

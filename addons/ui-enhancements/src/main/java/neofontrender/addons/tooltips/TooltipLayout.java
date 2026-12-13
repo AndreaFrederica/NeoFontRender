@@ -342,7 +342,7 @@ final class TooltipLayout {
             String line = lines.get(i);
             float lineTop = 0.0F;
             float lineBottom;
-            if (line == null || line.trim().isEmpty() || LemonSkinTooltipCompat.isFoodRow(line)
+            if (line == null || line.trim().isEmpty()
                     || NfrTooltipAnchor.isAnchorLine(line)) {
                 lineBottom = lineAdvances.get(i);
             } else {
@@ -467,10 +467,6 @@ final class TooltipLayout {
                                                      IntUnaryOperator inlineContentHeight) {
         List<Integer> result = new ArrayList<>(lines.size());
         for (int i = 0; i < lines.size(); i++) {
-            if (LemonSkinTooltipCompat.isFoodRow(lines.get(i))) {
-                result.add(LemonSkinTooltipCompat.ROW_HEIGHT);
-                continue;
-            }
             if (NfrTooltipAnchor.isAnchorLine(lines.get(i))) {
                 // Marker lines carry position only; anchored content advances on its own.
                 result.add(0);
@@ -505,12 +501,12 @@ final class TooltipLayout {
      */
     static List<String> wrapLine(FontRenderer font, String line, int width) {
         return wrapLine(font, line, width,
-                !NfrTooltipAnchor.isAnchorLine(line) && !LemonSkinTooltipCompat.isFoodRow(line)
+                !NfrTooltipAnchor.isAnchorLine(line)
                         && hasInlineContent(font, line));
     }
 
     private static List<String> wrapLine(FontRenderer font, String line, int width, boolean inline) {
-        if (NfrTooltipAnchor.isAnchorLine(line) || LemonSkinTooltipCompat.isFoodRow(line)) {
+        if (NfrTooltipAnchor.isAnchorLine(line)) {
             return java.util.Collections.singletonList(line);
         }
         if (!inline) {
@@ -591,10 +587,6 @@ final class TooltipLayout {
                                             int titleLines) {
         List<Integer> widths = new ArrayList<>(lines.size());
         for (int i = 0; i < lines.size(); i++) {
-            if (LemonSkinTooltipCompat.isFoodRow(lines.get(i))) {
-                widths.add(LemonSkinTooltipCompat.ROW_WIDTH);
-                continue;
-            }
             float scale = profile.rowScale(i < titleLines, compactLines.get(i));
             widths.add(NfrTooltipAnchor.isAnchorLine(lines.get(i)) ? 0
                     : Math.max(1, (int) Math.ceil(textLines.get(i).bounds.width() * scale)));
