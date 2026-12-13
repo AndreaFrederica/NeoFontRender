@@ -119,13 +119,15 @@ public enum ChatHistoryManager {
 
     @SubscribeEvent
     public void connected(FMLNetworkEvent.ClientConnectedToServerEvent event) {
-        deactivateScope();
-        pendingScopeSelection = persistenceEnabled();
+        Minecraft.getMinecraft().addScheduledTask(() -> {
+            deactivateScope();
+            pendingScopeSelection = persistenceEnabled();
+        });
     }
 
     @SubscribeEvent
     public void disconnected(FMLNetworkEvent.ClientDisconnectionFromServerEvent event) {
-        deactivateScope();
+        Minecraft.getMinecraft().addScheduledTask(this::deactivateScope);
     }
 
     @SubscribeEvent

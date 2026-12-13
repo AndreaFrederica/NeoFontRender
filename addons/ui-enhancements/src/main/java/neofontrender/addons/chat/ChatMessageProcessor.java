@@ -72,6 +72,7 @@ public enum ChatMessageProcessor {
     public void received(ClientChatReceivedEvent event) {
         if (!EnhancedChatConfig.enabled || event.getType() == ChatType.GAME_INFO) return;
         ITextComponent component = event.getMessage();
+        if (ChatTrace.ENABLED) ChatTrace.stage(component, "received " + event.getType() + " siblings=" + component.getSiblings().size());
         UUID playerId = ChatHeadResolver.detectSender(component);
         String playerName = playerName(playerId);
         String text = component.getUnformattedText();
@@ -122,7 +123,9 @@ public enum ChatMessageProcessor {
                 outgoingMatch, privateBody, group);
         ChatMessageMetadataRegistry.put(component, metadata);
 
+        if (ChatTrace.ENABLED) ChatTrace.stage(component, "classified " + source);
         if (blocked(metadata, text)) {
+            ChatTrace.stage(component, "blocked");
             event.setCanceled(true);
             return;
         }

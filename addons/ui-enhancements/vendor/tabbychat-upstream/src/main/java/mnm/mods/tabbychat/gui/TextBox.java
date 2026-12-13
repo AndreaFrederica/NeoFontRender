@@ -1,5 +1,6 @@
 package mnm.mods.tabbychat.gui;
 
+import neofontrender.addons.chat.ChatLineMetrics;
 import com.google.common.eventbus.Subscribe;
 import mnm.mods.tabbychat.ChatManager;
 import mnm.mods.tabbychat.TabbyChat;
@@ -142,7 +143,8 @@ public class TextBox extends GuiComponent implements ChatInput {
 
         for (String text : getWrappedLines()) {
             TextRenderRouteLayout layout = TextRenderRouteApi.layout(fr, text);
-            int textLine = line + Math.max(0,
+            ChatLineMetrics metrics = ChatLineMetrics.measure(layout, fr.FONT_HEIGHT);
+            int textLine = line + metrics.origin() + Math.max(0,
                     (int) Math.ceil(layout.height()) - fr.FONT_HEIGHT);
 
             // cursor drawing
@@ -219,7 +221,7 @@ public class TextBox extends GuiComponent implements ChatInput {
                 end--;
                 totalPos++;
             }
-            line += (int) Math.ceil(layout.height()) + 2;
+            line += metrics.height() + 2;
         }
 
     }
@@ -243,6 +245,8 @@ public class TextBox extends GuiComponent implements ChatInput {
                     : Color.WHITE.getHex();
             String raw = rawLines.get(index);
             TextRenderRouteLayout layout = TextRenderRouteApi.layout(fr, raw);
+            ChatLineMetrics metrics = ChatLineMetrics.measure(layout, fr.FONT_HEIGHT);
+            yPos += metrics.origin();
             int textX = 3 + inputInset();
             int lineStart = fullText.indexOf(raw, sourceSearch);
             if (lineStart < 0) lineStart = Math.min(sourceSearch, fullText.length());
@@ -270,7 +274,7 @@ public class TextBox extends GuiComponent implements ChatInput {
             sourceSearch = Math.min(fullText.length(), lineStart + raw.length());
             lastTextX = textX;
             lastTextY = yPos;
-            yPos += (int) Math.ceil(layout.height()) + 2;
+            yPos += metrics.height() - metrics.origin() + 2;
         }
         drawCommandGhost(lastTextAdvance, lastTextX, lastTextY);
     }
@@ -731,7 +735,7 @@ public class TextBox extends GuiComponent implements ChatInput {
     private int contentHeight(List<String> lines) {
         int height = 0;
         for (String line : lines) {
-            height += TextRenderRouteApi.layout(fr, line).height() + 2;
+            height += ChatLineMetrics.measure(TextRenderRouteApi.layout(fr, line), fr.FONT_HEIGHT).height() + 2;
         }
         return Math.max(fr.FONT_HEIGHT + 2, height);
     }
@@ -739,7 +743,7 @@ public class TextBox extends GuiComponent implements ChatInput {
     private int heightBefore(List<String> lines, int row) {
         int height = 0;
         for (int index = 0; index < row; index++) {
-            height += TextRenderRouteApi.layout(fr, lines.get(index)).height() + 2;
+            height += ChatLineMetrics.measure(TextRenderRouteApi.layout(fr, lines.get(index)), fr.FONT_HEIGHT).height() + 2;
         }
         return height;
     }
@@ -748,7 +752,7 @@ public class TextBox extends GuiComponent implements ChatInput {
         if (y < 0) return -1;
         int top = 0;
         for (int row = 0; row < lines.size(); row++) {
-            top += TextRenderRouteApi.layout(fr, lines.get(row)).height() + 2;
+            top += ChatLineMetrics.measure(TextRenderRouteApi.layout(fr, lines.get(row)), fr.FONT_HEIGHT).height() + 2;
             if (y < top) return row;
         }
         return -1;

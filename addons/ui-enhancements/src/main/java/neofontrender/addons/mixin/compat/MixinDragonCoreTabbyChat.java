@@ -2,7 +2,7 @@ package neofontrender.addons.mixin.compat;
 
 import net.minecraft.client.gui.GuiChat;
 import net.minecraftforge.client.event.GuiOpenEvent;
-import neofontrender.addons.chat.EnhancedChatConfigAccess;
+import neofontrender.addons.chat.ChatRuntimeController;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.injection.At;
@@ -32,7 +32,7 @@ public abstract class MixinDragonCoreTabbyChat {
     private static void nfrUi$keepEmbeddedTabbyChat(GuiOpenEvent event, CallbackInfo ci) {
         if (event != null
                 && event.getGui() instanceof GuiChat
-                && EnhancedChatConfigAccess.tabbedChatEnabled()) {
+                && ChatRuntimeController.embeddedActive()) {
             ci.cancel();
         }
     }

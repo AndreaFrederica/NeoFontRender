@@ -6,7 +6,6 @@ import mnm.mods.tabbychat.gui.ChatBox;
 import mnm.mods.util.ILocation;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiChat;
-import net.minecraft.client.gui.GuiNewChat;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.ScaledResolution;
 import net.minecraftforge.client.event.MouseEvent;
@@ -33,6 +32,14 @@ public final class ChatHudWindowController {
 
     private ChatHudWindowController() {
         HudWindowCompositor.INSTANCE.register(surface);
+    }
+
+    public void clearQueue() {
+        queuedGui = null;
+    }
+
+    private boolean hasActiveQueue() {
+        return queuedGui != null && queuedGui == ChatRuntimeController.activeEmbeddedBackend();
     }
 
     public void queue(GuiNewChatTC gui, int counter) {
@@ -87,10 +94,9 @@ public final class ChatHudWindowController {
             // DragonCore can cancel the CHAT element before GuiIngame invokes
             // GuiNewChatTC.drawChat(). Refresh the embedded instance at the final
             // overlay boundary so the compositor does not lose its frame.
-            GuiNewChat current = GuiNewChatTC.getInstance();
-            if (current instanceof GuiNewChatTC && mc.ingameGUI != null) {
-                queue((GuiNewChatTC) current, mc.ingameGUI.getUpdateCounter());
-            }
+            GuiNewChatTC current = ChatRuntimeController.activeEmbeddedBackend();
+            if (current == null) clearQueue();
+            else queue(current, mc.ingameGUI.getUpdateCounter());
         }
         if (event.getType() == RenderGameOverlayEvent.ElementType.ALL && queuedGui != null) {
             if (hudInteractive && mc.currentScreen == null) {
@@ -102,7 +108,8 @@ public final class ChatHudWindowController {
     @SubscribeEvent
     public void clientTick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
-        boolean interact = EnhancedChatConfigAccess.persistentChatHudEnabled()
+        ChatRuntimeController.checkBackend(mc);
+        boolean interact = hasActiveQueue() && EnhancedChatConfigAccess.persistentChatHudEnabled()
                 && mc.currentScreen == null && mc.player != null && ChatKeyBindings.hudInteractionDown();
         if (interact == hudInteractive) return;
         hudInteractive = interact;
@@ -116,7 +123,7 @@ public final class ChatHudWindowController {
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void mouseInput(MouseEvent event) {
-        if (!hudInteractive || queuedGui == null) return;
+        if (!hudInteractive || !hasActiveQueue()) return;
         // While the compositor owns the pointer, no click, wheel or movement event may leak into
         // Minecraft. Events that hit a surface are forwarded after ownership is established.
         event.setCanceled(true);
@@ -150,7 +157,7 @@ public final class ChatHudWindowController {
         }
 
         @Override public boolean visible() {
-            return queuedGui != null && EnhancedChatConfigAccess.tabbedChatEnabled()
+            return hasActiveQueue()
                     && mc.player != null && mc.world != null;
         }
 

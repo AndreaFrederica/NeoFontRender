@@ -1,5 +1,6 @@
 package mnm.mods.tabbychat.util;
 
+import neofontrender.addons.chat.ChatTrace;
 import com.google.common.collect.Lists;
 import mnm.mods.tabbychat.ChatMessage;
 import mnm.mods.tabbychat.TabbyChat;
@@ -73,11 +74,13 @@ public class ChatTextUtils {
             if (body != null) display = body;
         }
         List<ITextComponent> chatlist = split(display, width);
+        if (ChatTrace.ENABLED) ChatTrace.stage(line.getMessage(), "wrapped fragments=" + chatlist.size());
         UUID senderId = line instanceof ChatMessage
             ? ((ChatMessage) line).nfrUi$getSenderId() : ChatHeadResolver.detect(line.getMessage());
         ChatMessage sourceMessage = line instanceof ChatMessage ? (ChatMessage) line : null;
         for (int i = chatlist.size() - 1; i >= 0; i--) {
             ITextComponent chat = chatlist.get(i);
+            ChatTrace.copy(line.getMessage(), chat);
             ChatMessageMetadata fragmentMetadata = metadata;
             if (privateView && metadata != null && !metadata.outgoing
                 && isOutgoingPrivate(line.getMessage())) {

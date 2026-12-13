@@ -1,5 +1,6 @@
 package mnm.mods.tabbychat.core;
 
+import neofontrender.addons.chat.ChatTrace;
 import com.google.common.collect.Sets;
 import com.google.common.eventbus.EventBus;
 import com.google.common.util.concurrent.Runnables;
@@ -121,6 +122,7 @@ public class GuiNewChatTC extends GuiNewChat implements ChatScreen {
     }
 
     public void addMessage(ITextComponent ichat, int id) {
+        ChatTrace.stage(ichat, "embedded-receive");
         ITextComponent received = ichat;
         // chat listeners
         ChatReceivedEvent chatevent = new ChatReceivedEvent(ichat, id);
@@ -131,7 +133,9 @@ public class GuiNewChatTC extends GuiNewChat implements ChatScreen {
         ChatMessageMetadataRegistry.copy(received, ichat);
         ChatSourceChannels.route(chatevent, ichat);
         id = chatevent.id;
-        if (ichat != null && !ichat.getUnformattedText().isEmpty()) {
+        if (ichat == null || ichat.getUnformattedText().isEmpty()) {
+            ChatTrace.stage(received, "filtered-or-empty");
+        } else {
             ChatAnimationController.messageAdded();
             // GuiNewChatTC overrides the vanilla method targeted by NFR's base mixin. Record the
             // post-filter component here; replay is suppressed by ChatHistoryManager itself.
@@ -150,6 +154,8 @@ public class GuiNewChatTC extends GuiNewChat implements ChatScreen {
             Set<Channel> channels = chatevent.channels.stream()
                     .filter(it -> !ignored.contains(it.getName()))
                     .collect(Collectors.toSet());
+            if (ChatTrace.ENABLED) ChatTrace.stage(ichat, "routed count=" + channels.size()
+                    + " active=" + channels.contains(chat.getActiveChannel()));
             for (Channel channel : channels) {
                 channel.addMessage(ichat, id);
                 if (msg) {

@@ -1,5 +1,6 @@
 package mnm.mods.tabbychat;
 
+import neofontrender.addons.chat.ChatTrace;
 import com.google.common.base.Strings;
 import com.google.common.collect.Lists;
 import mnm.mods.tabbychat.api.Channel;
@@ -162,6 +163,7 @@ public class ChatChannel implements Channel {
         //TabbyChat.getInstance().getBus().post(event);
         MinecraftForge.EVENT_BUS.post(event);
         if (event.text == null) {
+            ChatTrace.stage(chat, "channel-filtered");
             return;
         }
         ChatMessageMetadataRegistry.copy(chat, event.text);
@@ -181,6 +183,7 @@ public class ChatChannel implements Channel {
         Message msg = new ChatMessage(uc, event.text, id, true);
         int addedPixelHeight = preserveScroll ? chatbox.measureMessagePixelHeight(msg) : 0;
         this.getMessages().add(0, msg);
+        ChatTrace.stage(event.text, getStatus() == ChannelStatus.ACTIVE ? "stored-active" : "stored-other");
 
         trim(TabbyChat.getInstance().settings.advanced.historyLen.get());
 

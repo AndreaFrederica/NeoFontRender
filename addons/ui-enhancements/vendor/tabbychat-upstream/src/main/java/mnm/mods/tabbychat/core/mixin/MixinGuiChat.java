@@ -22,7 +22,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.lwjgl.input.Keyboard;
-import neofontrender.addons.chat.EnhancedChatConfigAccess;
+import neofontrender.addons.chat.ChatRuntimeController;
 import neofontrender.addons.chat.ExternalChatCompat;
 import neofontrender.addons.chat.ChatAnimationController;
 import neofontrender.addons.chat.ChatKeyBindings;
@@ -63,7 +63,7 @@ public abstract class MixinGuiChat extends GuiScreen implements ITabCompleter {
 
     @Inject(method = "<init>*", at = @At("RETURN"))
     private void onInitialization(CallbackInfo ci) {
-        if (!EnhancedChatConfigAccess.tabbedChatEnabled()) return;
+        if (!ChatRuntimeController.embeddedActive()) return;
         this.nfrUi$explicitInitialText = !this.defaultInputFieldText.isEmpty();
 
         this.chatGui = tc.getChatGui();
@@ -77,7 +77,7 @@ public abstract class MixinGuiChat extends GuiScreen implements ITabCompleter {
 
     @Inject(method = "initGui()V", at = @At("RETURN"))
     private void onInitGui(CallbackInfo ci) {
-        if (!EnhancedChatConfigAccess.tabbedChatEnabled()) return;
+        if (!ChatRuntimeController.embeddedActive()) return;
         if (this.textBox == null) this.onInitialization(null);
         this.inputField = this.textBox.getTextField();
         ((IChatTabCompleter) this.tabCompleter).setTextField(this.inputField);
@@ -100,7 +100,7 @@ public abstract class MixinGuiChat extends GuiScreen implements ITabCompleter {
 
     @Inject(method = "drawScreen(IIF)V", at = @At("HEAD"))
     private void nfrUi$updateTextCursor(int mouseX, int mouseY, float partialTicks, CallbackInfo ci) {
-        if (!EnhancedChatConfigAccess.tabbedChatEnabled() || this.chat == null) return;
+        if (!ChatRuntimeController.embeddedActive() || this.chat == null) return;
         // The embedded text box is drawn during the HUD pass, before TextInputModule starts the
         // GuiScreen frame and clears cursor requests. Request the cursor here instead, using the
         // component's fully scaled screen bounds rather than TabbyChat's raw LWJGL draw coords.
@@ -134,7 +134,7 @@ public abstract class MixinGuiChat extends GuiScreen implements ITabCompleter {
 
     @Inject(method = "keyTyped(CI)V", at = @At("HEAD"), cancellable = true)
     private void nfrUi$removePrivateCommandBlock(char key, int code, CallbackInfo ci) {
-        if (!EnhancedChatConfigAccess.tabbedChatEnabled() || code != Keyboard.KEY_BACK
+        if (!ChatRuntimeController.embeddedActive() || code != Keyboard.KEY_BACK
                 || this.chat == null || this.inputField == null) return;
         if (this.inputField.getCursorPosition() == 0
                 && this.inputField.getSelectionEnd() == 0
@@ -152,7 +152,7 @@ public abstract class MixinGuiChat extends GuiScreen implements ITabCompleter {
 
     @Inject(method = "keyTyped(CI)V", at = @At("HEAD"), cancellable = true)
     private void nfrUi$terminalHistory(char key, int code, CallbackInfo ci) {
-        if (!EnhancedChatConfigAccess.tabbedChatEnabled()
+        if (!ChatRuntimeController.embeddedActive()
                 || code != Keyboard.KEY_UP && code != Keyboard.KEY_DOWN) return;
         List<String> history = this.chatGui.getSentMessages();
         int end = history.size();
@@ -193,7 +193,7 @@ public abstract class MixinGuiChat extends GuiScreen implements ITabCompleter {
                     target = "Lnet/minecraft/client/Minecraft;displayGuiScreen(Lnet/minecraft/client/gui/GuiScreen;)V",
                     ordinal = 1))
     private void keepChatOpen(char key, int code, CallbackInfo ci) {
-        if (!EnhancedChatConfigAccess.tabbedChatEnabled()) return;
+        if (!ChatRuntimeController.embeddedActive()) return;
         this.chatGui.resetScroll();
         this.chat.clearActiveDraft();
         this.sentHistoryCursor = this.chatGui.getSentMessages().size();
@@ -211,7 +211,7 @@ public abstract class MixinGuiChat extends GuiScreen implements ITabCompleter {
                     value = "INVOKE",
                     target = "Lnet/minecraft/client/gui/GuiChat;drawRect(IIIII)V"))
     private void onDrawScreen(int x1, int y1, int x2, int y2, int color) {
-        if (!EnhancedChatConfigAccess.tabbedChatEnabled()) drawRect(x1, y1, x2, y2, color);
+        if (!ChatRuntimeController.embeddedActive()) drawRect(x1, y1, x2, y2, color);
     }
 
 }

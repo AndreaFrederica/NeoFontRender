@@ -1,5 +1,8 @@
 package mnm.mods.tabbychat.gui;
 
+import neofontrender.addons.chat.ChatTrace;
+import neofontrender.addons.chat.ChatLineMetrics;
+import neofontrender.core.font.FontManager;
 import com.google.common.collect.Lists;
 import com.google.common.eventbus.Subscribe;
 import mnm.mods.tabbychat.ChatChannel;
@@ -191,9 +194,13 @@ public class ChatArea extends GuiComponent implements ReceivedChat {
                         ChatStyleConfig.background, ChatStyleConfig.border, opac);
             } else {
                 float[] rowFade = new float[visible.size()];
-                for (int i = 0; i < visible.size(); i++) rowFade[i] = getLineFade(visible.get(i));
+                int[] heights = new int[visible.size()];
+                for (int i = 0; i < visible.size(); i++) {
+                    rowFade[i] = getLineFade(visible.get(i));
+                    heights[i] = rowHeight(visible.get(i));
+                }
                 ChatStyleRenderer.fadingPanel(getBounds().width, getBounds().height,
-                        baseRowHeight(), rowFade,
+                        heights, rowFade,
                         ChatStyleConfig.background, ChatStyleConfig.border, opac);
             }
         } else {
@@ -309,7 +316,9 @@ public class ChatArea extends GuiComponent implements ReceivedChat {
             return;
         }
         ITextComponent display = line.getMessageWithOptionalTimestamp();
-        TextRenderRouteLayout inline = cachedRow(line).messageLayout;
+        CachedRow row = cachedRow(line);
+        yPos += row.origin;
+        TextRenderRouteLayout inline = row.messageLayout;
         int contentHeight = (int) Math.ceil(inline.height());
         int iconY = yPos + Math.max(0, contentHeight - mc.fontRenderer.FONT_HEIGHT);
         float fade = getLineFade(line);
@@ -331,6 +340,7 @@ public class ChatArea extends GuiComponent implements ReceivedChat {
             TextRenderRouteApi.layout(mc.fontRenderer, inline.source(), configured, true)
                     .draw(xPos + ChatHeadRenderer.textOffset(), yPos);
         }
+        if (ChatTrace.ENABLED) ChatTrace.drawn(line.getMessage(), configured >>> 24);
         ChatItemIconRenderer.renderLine(display,
                 xPos + ChatHeadRenderer.textOffset(), iconY);
     }
@@ -369,8 +379,10 @@ public class ChatArea extends GuiComponent implements ReceivedChat {
 
     private void drawPrivateLine(Message line, int xPos, int yPos) {
         ITextComponent display = line.getMessageWithOptionalTimestamp();
-        TextRenderRouteLayout inline = cachedRow(line).renderLayout;
-        int contentHeight = (int) Math.ceil(inline.height());
+        CachedRow row = cachedRow(line);
+        TextRenderRouteLayout inline = row.renderLayout;
+        int contentHeight = row.height - PRIVATE_ROW_GAP;
+        int textY = yPos + 1 + row.origin;
         ChatMessageMetadata metadata = line instanceof ChatMessage
                 ? ((ChatMessage) line).nfrUi$getMessageMetadata() : null;
         boolean outgoing = metadata != null && metadata.outgoing;
@@ -406,12 +418,12 @@ public class ChatArea extends GuiComponent implements ReceivedChat {
                 : 0x00FFFFFF | alpha << 24;
         if (canUsePositionedTypography(display, inline)) {
             ChatTypographyRenderer.draw(mc.fontRenderer, display,
-                    textX, yPos + 1, configured, false);
+                    textX, textY, configured, false);
         } else {
             TextRenderRouteApi.layout(mc.fontRenderer, inline.source(), configured, false)
-                    .draw(textX, yPos + 1);
+                    .draw(textX, textY);
         }
-        int iconY = yPos + 1 + Math.max(0, contentHeight - mc.fontRenderer.FONT_HEIGHT);
+        int iconY = textY + Math.max(0, (int) Math.ceil(inline.height()) - mc.fontRenderer.FONT_HEIGHT);
         ChatItemIconRenderer.renderLine(display, textX, iconY);
         if (line instanceof ChatMessage && nfrUi$showHead((ChatMessage) line)) {
             int headX = outgoing
@@ -465,7 +477,7 @@ public class ChatArea extends GuiComponent implements ReceivedChat {
         boolean resizing = nfrUi$isResizeDragging();
         int width = chatTextWidth(privateView);
         boolean widthChanged = width != nfrUi$splitWidth || privateView != nfrUi$splitPrivate;
-        long generation = TextRenderRouteApi.revision();
+        long generation = TextRenderRouteApi.revision() * 31L + FontManager.INSTANCE.backendState();
         long syntaxGeneration = StructuredTextRuntime.revision();
         int featureMask = nfrUi$featureMask();
         boolean contextChanged = privateView != nfrUi$splitPrivate || generation != nfrUi$splitGeneration
@@ -528,7 +540,7 @@ public class ChatArea extends GuiComponent implements ReceivedChat {
 
     private void ensureLayoutCache() {
         int featureMask = nfrUi$featureMask();
-        long generation = TextRenderRouteApi.revision();
+        long generation = TextRenderRouteApi.revision() * 31L + FontManager.INSTANCE.backendState();
         if (!nfrUi$layoutDirty && nfrUi$pixelIndex != null
                 && nfrUi$layoutFeatureMask == featureMask
                 && nfrUi$layoutGeneration == generation
@@ -559,15 +571,13 @@ public class ChatArea extends GuiComponent implements ReceivedChat {
 
     private CachedRow measureRow(Message line, boolean privateView) {
         String message = messageText(line);
-        TextRenderRouteLayout messageLayout = TextRenderRouteApi.layout(mc.fontRenderer, message);
+        TextRenderRouteLayout messageLayout = TextRenderRouteApi.layout(mc.fontRenderer, message, 0xFFFFFFFF, !privateView);
         String rendered = privateView ? lineText(line) : message;
         TextRenderRouteLayout renderLayout = rendered.equals(message) ? messageLayout
                 : TextRenderRouteApi.layout(mc.fontRenderer, rendered);
-        int content = EnhancedChatFeatures.inlineGlyphs()
-                ? (int) Math.ceil(messageLayout.height()) : mc.fontRenderer.FONT_HEIGHT;
-        int height = Math.max(mc.fontRenderer.FONT_HEIGHT, content)
-                + (privateView ? PRIVATE_ROW_GAP : 0);
-        return new CachedRow(messageLayout, renderLayout, height);
+        ChatLineMetrics metrics = ChatLineMetrics.measure(renderLayout, mc.fontRenderer.FONT_HEIGHT);
+        return new CachedRow(messageLayout, renderLayout, metrics.origin(),
+                metrics.height() + (privateView ? PRIVATE_ROW_GAP : 0));
     }
 
     private CachedRow cachedRow(Message line) {
@@ -585,12 +595,20 @@ public class ChatArea extends GuiComponent implements ReceivedChat {
         ChatPixelScrollLayout.Position scroll = pixelPosition(nfrUi$displayScroll);
         int pos = scroll.index;
         float unfoc = TabbyChat.getInstance().settings.advanced.unfocHeight.get();
-        float div = ChatHudWindowController.isChatExpanded() ? 1 : unfoc;
+        boolean expanded = ChatHudWindowController.isChatExpanded();
+        float div = expanded ? 1 : unfoc;
         float limit = super.getLocation().getHeight() * div - 10 + scroll.remainder;
-        while (pos < lines.size() && length < limit) {
+        // Preserve the configured number of ordinary lines when ink overhang grows a row.
+        // Large inline objects still consume their full logical height. Never grow beyond
+        // the expanded viewport to accommodate overhang.
+        int logical = 0;
+        int available = viewportPixelHeight();
+        while (pos < lines.size() && (expanded ? length : logical) < limit) {
             Message line = lines.get(pos);
 
-            if (ChatHudWindowController.isChatExpanded()) {
+            CachedRow row = cachedRow(line);
+            if (!expanded && length != 0 && length + row.height > available) break;
+            if (expanded) {
                 messages.add(line);
             } else if (getLineOpacity(line) > 3) {
                 messages.add(line);
@@ -599,7 +617,9 @@ public class ChatArea extends GuiComponent implements ReceivedChat {
             }
 
             pos++;
-            length += rowHeight(line);
+            length += row.height;
+            logical += Math.max(mc.fontRenderer.FONT_HEIGHT, (int) Math.ceil(row.renderLayout.height()))
+                    + (isPrivateView() ? PRIVATE_ROW_GAP : 0);
         }
 
         return messages;
@@ -802,11 +822,13 @@ public class ChatArea extends GuiComponent implements ReceivedChat {
         if (rowHit == null) return null;
         Message line = rowHit.line;
         int textX = textX(line, 3);
-        TextRenderRouteLayout layout = cachedRow(line).messageLayout;
+        CachedRow row = cachedRow(line);
+        int originY = rowHit.rowTop + row.origin + (isPrivateView() ? 1 : 0);
+        TextRenderRouteLayout layout = row.renderLayout;
         TextInlineBounds hit = layout.contentAt(mouseX - textX,
-                mouseY - rowHit.rowTop);
+                mouseY - originY);
         return hit == null ? null : new GlyphHover(hit,
-                textX + Math.round(hit.x()), rowHit.rowTop + Math.round(hit.y()));
+                textX + Math.round(hit.x()), originY + Math.round(hit.y()));
     }
 
     private static final class GlyphHover {
@@ -1066,9 +1088,11 @@ public class ChatArea extends GuiComponent implements ReceivedChat {
         private final TextRenderRouteLayout messageLayout;
         private final TextRenderRouteLayout renderLayout;
         private final int height;
+        private final int origin;
 
         private CachedRow(TextRenderRouteLayout messageLayout, TextRenderRouteLayout renderLayout,
-                          int height) {
+                          int origin, int height) {
+            this.origin = origin;
             this.messageLayout = messageLayout;
             this.renderLayout = renderLayout;
             this.height = height;

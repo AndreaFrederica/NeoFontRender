@@ -1,5 +1,7 @@
 package mnm.mods.tabbychat.gui;
 
+import neofontrender.addons.chat.ChatLineMetrics;
+import neofontrender.api.text.route.TextRenderRouteApi;
 import com.google.common.eventbus.Subscribe;
 import mnm.mods.tabbychat.TabbyChat;
 import mnm.mods.tabbychat.api.Channel;
@@ -82,11 +84,6 @@ public class ChatTab extends GuiButton {
             }
 
             int txtX = loc.getWidth() / 2;
-            // drawString's Y coordinate is the top of the font line, not its baseline. The
-            // upstream height/2-2 shortcut places a 9 px line three pixels too low in a 14 px
-            // tab; modern glyphs expose that error because they use their full visual bounds.
-            int txtY = Math.max(0, (loc.getHeight() - mc.fontRenderer.FONT_HEIGHT) / 2);
-
             Color primary = getPrimaryColorProperty();
             int color = ChatStyleConfig.enabled
                     ? ChatStyleRenderer.color(ChatStyleConfig.text, mc.gameSettings.chatOpacity)
@@ -94,6 +91,8 @@ public class ChatTab extends GuiButton {
             String label = EnhancedChatConfigAccess.verticalTabsEnabled()
                     ? mc.fontRenderer.trimStringToWidth(this.getText(), Math.max(4, loc.getWidth() - 6))
                     : this.getText();
+            int txtY = ChatLineMetrics.centeredOrigin(loc.getHeight(), mc.fontRenderer.FONT_HEIGHT,
+                    TextRenderRouteApi.layout(mc.fontRenderer, label, color, true).measureLayout().bounds());
             this.drawCenteredString(mc.fontRenderer, label, txtX, txtY, color);
             GlStateManager.disableBlend();
         }
