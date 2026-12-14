@@ -28,6 +28,7 @@ import neofontrender.addons.chat.ChatAnimationController;
 import neofontrender.addons.chat.ChatKeyBindings;
 import neofontrender.addons.chat.ChatKeepOpenPolicy;
 import neofontrender.addons.chat.ChatInlineImageInteraction;
+import neofontrender.addons.chat.ChatPlayerLinks;
 import neofontrender.addons.input.TextCursorManager;
 
 import java.io.IOException;
@@ -112,6 +113,15 @@ public abstract class MixinGuiChat extends GuiScreen implements ITabCompleter {
                 bounds.getWidth(), bounds.getHeight(),
                 bounds.getWidth()
                         / (float) this.chat.getChatBox().getChatInput().getLocation().getWidth());
+    }
+
+    @Inject(method = "drawScreen(IIF)V", at = @At("RETURN"))
+    private void nfrUi$drawHeadTooltip(int mouseX, int mouseY, float ticks, CallbackInfo ci) {
+        if (!ChatRuntimeController.embeddedActive() || chatGui == null) return;
+        String player = chatGui.nfrUi$avatarAtScreen(mouseX, mouseY);
+        if (player == null) return;
+        ChatPlayerLinks.hoverAvatar(player, mouseX, mouseY);
+        ChatPlayerLinks.drawAvatarTooltip();
     }
 
     @Inject(method = "onGuiClosed()V", at = @At("RETURN"))

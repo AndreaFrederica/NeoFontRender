@@ -235,14 +235,6 @@ public class ChatArea extends GuiComponent implements ReceivedChat {
                 ? nfrUi$selectionHit(mouseX, mouseY, false) : null;
         GlyphHover glyphHover = EnhancedChatFeatures.inlineGlyphs()
                 ? nfrUi$glyphAt(mouseX, mouseY, hovered) : null;
-        String hoveredPlayer = nfrUi$playerAt(hovered);
-        if (hovered != null && hovered.head && hoveredPlayer != null) {
-            ILocation actual = getActualLocation();
-            float scale = getActualScale();
-            ChatPlayerLinks.hoverAvatar(hoveredPlayer,
-                    actual.getXPos() + Math.round(mouseX * scale),
-                    actual.getYPos() + Math.round(mouseY * scale));
-        }
         if (translated) GlStateManager.popMatrix();
         zLevel = 0;
         GlStateManager.disableAlpha();
@@ -775,6 +767,15 @@ public class ChatArea extends GuiComponent implements ReceivedChat {
         if (hit.head && hit.line instanceof ChatMessage) {
             ChatMessageMetadata metadata = ((ChatMessage) hit.line).nfrUi$getMessageMetadata();
             if (metadata != null && !metadata.playerName.isEmpty()) return metadata.playerName;
+            java.util.UUID sender = ((ChatMessage) hit.line).nfrUi$getSenderId();
+            if (sender != null && mc.getConnection() != null) {
+                net.minecraft.client.network.NetworkPlayerInfo info = mc.getConnection().getPlayerInfo(sender);
+                if (info != null) return info.getGameProfile().getName();
+            }
+            for (ITextComponent part : hit.line.getMessageWithOptionalTimestamp()) {
+                String name = ChatPlayerLinks.playerFrom(part);
+                if (name != null) return name;
+            }
         }
         return null;
     }
@@ -901,8 +902,9 @@ public class ChatArea extends GuiComponent implements ReceivedChat {
 
     @Override
     public ITextComponent getChatComponent(int clickX, int clickY) {
-        if (ChatHudWindowController.isChatExpanded()) {
+        if (mc.currentScreen != null && ChatHudWindowController.isChatExpanded()) {
             Point point = scalePoint(new Point(clickX, clickY), mc.currentScreen);
+            if (avatarHitAtScreen(point.x, point.y) != null) return null;
             ILocation actual = getActualLocation();
             // check that cursor is in bounds.
             if (point.x > actual.getXPos() && point.y > actual.getYPos()
@@ -971,6 +973,21 @@ public class ChatArea extends GuiComponent implements ReceivedChat {
         int height = 0;
         for (Message line : visible) height += rowHeight(line);
         return height;
+    }
+
+    public String nfrUi$avatarAtScreen(int x, int y) {
+        return nfrUi$playerAt(avatarHitAtScreen(x, y));
+    }
+
+    private SelectionHit avatarHitAtScreen(int x, int y) {
+        if (!EnhancedChatFeatures.playerHeads() || !ChatHudWindowController.isChatExpanded()) return null;
+        ILocation actual = getActualLocation();
+        float scale = getActualScale();
+        if (scale <= 0) return null;
+        int localX = Math.round((x - actual.getXPos()) / scale);
+        if (!isPrivateView() && (localX < 3 || localX >= 3 + ChatHeadRenderer.HEAD_SIZE)) return null;
+        SelectionHit hit = nfrUi$selectionHit(localX, Math.round((y - actual.getYPos()) / scale), false);
+        return hit != null && hit.head ? hit : null;
     }
 
     private int rowAt(List<Message> visible, float visualBottom, int mouseY) {

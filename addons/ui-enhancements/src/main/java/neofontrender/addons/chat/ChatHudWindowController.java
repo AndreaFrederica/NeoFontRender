@@ -8,6 +8,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiChat;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.ScaledResolution;
+import org.lwjgl.input.Mouse;
 import net.minecraftforge.client.event.MouseEvent;
 import net.minecraftforge.client.event.RenderGameOverlayEvent;
 import net.minecraftforge.fml.common.eventhandler.EventPriority;
@@ -101,6 +102,16 @@ public final class ChatHudWindowController {
         if (event.getType() == RenderGameOverlayEvent.ElementType.ALL && queuedGui != null) {
             if (hudInteractive && mc.currentScreen == null) {
                 ChatInlineImageInteraction.draw(0, 0);
+            }
+            if (mc.currentScreen == null && EnhancedChatFeatures.playerHeads()
+                    && queuedGui.getChatManager().getChatBox().getChatArea() != null) {
+                ScaledResolution resolution = new ScaledResolution(mc);
+                int mouseX = Mouse.getX() * resolution.getScaledWidth() / mc.displayWidth;
+                int mouseY = resolution.getScaledHeight()
+                        - Mouse.getY() * resolution.getScaledHeight() / mc.displayHeight - 1;
+                String player = queuedGui.nfrUi$avatarAtScreen(mouseX, mouseY);
+                ChatPlayerLinks.hoverAvatar(player, mouseX, mouseY);
+                ChatPlayerLinks.drawAvatarTooltip();
             }
         }
     }

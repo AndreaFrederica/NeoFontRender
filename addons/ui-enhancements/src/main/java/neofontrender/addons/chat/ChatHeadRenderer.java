@@ -60,6 +60,31 @@ public final class ChatHeadRenderer {
 
     private ChatHeadRenderer() {}
 
+    public static int panelX(int x, int factor, float scale) {
+        return (int) Math.floor((x / (float) factor - 2.0F) / scale);
+    }
+
+    public static int panelY(Object chat, int y, int factor, float scale) {
+        float offset = chat instanceof VanillaChatRenderState
+                ? ((VanillaChatRenderState) chat).nfrUi$getVisualOffset() : 0.0F;
+        // LWJGL counts upwards; positive GUI translations move the row downwards.
+        return (int) Math.floor((y / (float) factor - 40.0F + offset) / scale);
+    }
+
+    public static String avatarAt(List<ChatLine> lines, int index, int x, int rowY) {
+        if (x < 0 || x >= HEAD_SIZE || rowY < 0 || rowY >= HEAD_SIZE
+                || !EnhancedChatFeatures.playerHeads() || !(lines.get(index) instanceof ChatHeadLineMetadata)) return null;
+        ChatHeadLineMetadata head = (ChatHeadLineMetadata) lines.get(index);
+        ChatMessageMetadata data = head.nfrUi$getMessageMetadata();
+        if (data == null || data.playerName.isEmpty() || head.nfrUi$getSenderId() == null
+                || isServer(head.nfrUi$getSenderId(), data)) return null;
+        ChatHeadLineMetadata older = index + 1 < lines.size() && lines.get(index + 1) instanceof ChatHeadLineMetadata
+                ? (ChatHeadLineMetadata) lines.get(index + 1) : null;
+        return showMessageHead(head.nfrUi$getSenderId(), data, head.nfrUi$isFirstFragment(),
+                older == null ? null : older.nfrUi$getSenderId(),
+                older == null ? null : older.nfrUi$getMessageMetadata(), older != null) ? data.playerName : null;
+    }
+
     public static int textOffset() {
         return headsEnabled() ? TEXT_OFFSET : 0;
     }

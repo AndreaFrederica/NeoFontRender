@@ -136,15 +136,6 @@ public final class ChatCopyController {
     public void onDrawChatScreen(GuiScreenEvent.DrawScreenEvent.Post event) {
         if (!(event.getGui() instanceof GuiChat)) return;
         ChatInlineImageInteraction.draw(event.getMouseX(), event.getMouseY());
-        if (!EnhancedChatConfigAccess.tabbedChatEnabled()) {
-            GuiNewChat chat = Minecraft.getMinecraft().ingameGUI.getChatGUI();
-            Hit hover = hit(chat, false);
-            String player = playerAt(chat, hover);
-            if (hover != null && hover.head && player != null) {
-                ChatPlayerLinks.hoverAvatar(player, event.getMouseX(), event.getMouseY());
-            }
-        }
-        ChatPlayerLinks.drawAvatarTooltip();
         if (!EnhancedChatFeatures.copySelection()) {
             ChatContextMenu.INSTANCE.draw(event.getMouseX(), event.getMouseY());
             return;
@@ -254,11 +245,8 @@ public final class ChatCopyController {
         ScaledResolution resolution = new ScaledResolution(minecraft);
         int scaleFactor = resolution.getScaleFactor();
         float chatScale = chat.getChatScale();
-        int panelX = (int) Math.floor((Mouse.getX() / (float) scaleFactor - 2.0F) / chatScale);
-        float visualOffset = chat instanceof VanillaChatRenderState
-                ? ((VanillaChatRenderState) chat).nfrUi$getVisualOffset() : 0.0F;
-        int localY = (int) Math.floor((Mouse.getY() / (float) scaleFactor - 40.0F
-                - visualOffset) / chatScale);
+        int panelX = ChatHeadRenderer.panelX(Mouse.getX(), scaleFactor, chatScale);
+        int localY = ChatHeadRenderer.panelY(chat, Mouse.getY(), scaleFactor, chatScale);
         List<ChatLine> chatLines = lines(chat);
         AccessorGuiNewChatFeatures accessor = (AccessorGuiNewChatFeatures) chat;
         int scroll = accessor.nfrUi$getScrollPos();
@@ -284,16 +272,7 @@ public final class ChatCopyController {
         int position = ChatTypographyRenderer.isPositioned(component) && !layout.hasInlineContent()
                 ? ChatTypographyRenderer.formattedIndexAt(component, textX)
                 : layout.sourceIndexAt(textX);
-        ChatHeadLineMetadata headMetadata = line instanceof ChatHeadLineMetadata ? (ChatHeadLineMetadata) line : null;
-        ChatHeadLineMetadata older = index + 1 < chatLines.size() && chatLines.get(index + 1) instanceof ChatHeadLineMetadata
-                ? (ChatHeadLineMetadata) chatLines.get(index + 1) : null;
-        boolean head = EnhancedChatFeatures.playerHeads()
-                && panelX >= 0 && panelX < ChatHeadRenderer.HEAD_SIZE
-                && line instanceof ChatHeadLineMetadata
-                && !ChatHeadRenderer.isServer(headMetadata.nfrUi$getSenderId(), headMetadata.nfrUi$getMessageMetadata())
-                && ChatHeadRenderer.showMessageHead(headMetadata.nfrUi$getSenderId(), headMetadata.nfrUi$getMessageMetadata(),
-                        headMetadata.nfrUi$isFirstFragment(), older == null ? null : older.nfrUi$getSenderId(),
-                        older == null ? null : older.nfrUi$getMessageMetadata(), older != null);
+        boolean head = ChatHeadRenderer.avatarAt(chatLines, index, panelX, localY - before) != null;
         return new Hit(line, Math.max(0, Math.min(value.length(), position)), head);
     }
 

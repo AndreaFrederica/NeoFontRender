@@ -10,6 +10,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.util.text.ITextComponent;
 import net.minecraft.util.text.TextComponentString;
 import neofontrender.addons.chat.ChatHeadRenderer;
+import neofontrender.addons.chat.ChatPlayerLinks;
+import neofontrender.addons.chat.EnhancedChatConfigAccess;
 import neofontrender.addons.chat.ChatHeadResolver;
 import neofontrender.addons.chat.ChatItemIconRenderer;
 import neofontrender.addons.chat.ChatTimestampDecorator;
@@ -130,9 +132,9 @@ public abstract class MixinGuiNewChatFeatures {
         ScaledResolution resolution = new ScaledResolution(minecraft);
         int scaleFactor = resolution.getScaleFactor();
         float chatScale = getChatScale();
-        int panelX = (int) Math.floor((mouseX / scaleFactor - 2) / chatScale);
+        int panelX = ChatHeadRenderer.panelX(mouseX, scaleFactor, chatScale);
         int localX = panelX - ChatHeadRenderer.textOffset();
-        int localY = (int) Math.floor((mouseY / scaleFactor - 40) / chatScale);
+        int localY = ChatHeadRenderer.panelY(this, mouseY, scaleFactor, chatScale);
         int visible = Math.min(drawnChatLines.size() - Math.min(scrollPos, drawnChatLines.size()),
                 ChatInlineLayout.visibleLineCount(drawnChatLines, scrollPos,
                         getChatHeight(), minecraft.fontRenderer));
@@ -161,7 +163,8 @@ public abstract class MixinGuiNewChatFeatures {
         }
         ITextComponent line = drawnChatLines.get(index).getChatComponent();
         if (localX < 0) {
-            cir.setReturnValue(null);
+            cir.setReturnValue(EnhancedChatConfigAccess.tabbedChatEnabled() ? null : ChatPlayerLinks.avatarHover(
+                    ChatHeadRenderer.avatarAt(drawnChatLines, index, panelX, localY - before), line));
             return;
         }
         TextRenderRouteLayout inline = TextRenderRouteApi.layout(

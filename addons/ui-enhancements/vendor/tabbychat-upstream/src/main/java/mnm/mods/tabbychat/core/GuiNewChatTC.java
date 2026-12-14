@@ -219,6 +219,10 @@ public class GuiNewChatTC extends GuiNewChat implements ChatScreen {
         return chat;
     }
 
+    public String nfrUi$avatarAtScreen(int x, int y) {
+        return chat.getChatBox().getChatArea().nfrUi$avatarAtScreen(x, y);
+    }
+
     @Override
     public ITextComponent getChatComponent(int clickX, int clickY) {
         return chat.getChatBox().getChatArea().getChatComponent(clickX, clickY);

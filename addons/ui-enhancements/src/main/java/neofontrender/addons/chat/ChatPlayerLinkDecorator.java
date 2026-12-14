@@ -6,7 +6,6 @@ import net.minecraft.util.text.TextComponentString;
 import net.minecraft.util.text.TextComponentTranslation;
 import net.minecraft.util.text.event.ClickEvent;
 import net.minecraft.util.text.event.HoverEvent;
-import neofontrender.addons.tooltips.AddonI18n;
 
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -19,8 +18,7 @@ final class ChatPlayerLinkDecorator {
         if (source == null || player == null || player.isEmpty()) return source;
         Pattern pattern = Pattern.compile("(?<![A-Za-z0-9_@])" + Pattern.quote(player)
                 + "(?![A-Za-z0-9_])", Pattern.CASE_INSENSITIVE);
-        String tooltip = AddonI18n.tr("neofontrender_ui_enhancements.chat.player.tooltip")
-                .replace("%s", player);
+        String tooltip = ChatPlayerLinks.tooltip(player);
         return decorateNode(source, player, pattern, tooltip);
     }
 

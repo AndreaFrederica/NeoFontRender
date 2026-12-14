@@ -5,6 +5,15 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ChatHeadGroupingTest {
+    @Test void hitTestFollowsTranslatedChatWithFractionalScale() {
+        float scale = 0.9577465F;
+        VanillaChatRenderState translated = () -> 6.0F;
+        org.junit.jupiter.api.Assertions.assertEquals(ChatHeadRenderer.panelY(null, 132, 3, scale),
+                ChatHeadRenderer.panelY(translated, 114, 3, scale));
+        org.junit.jupiter.api.Assertions.assertEquals(7, ChatHeadRenderer.panelX(28, 3, scale));
+        org.junit.jupiter.api.Assertions.assertEquals(8, ChatHeadRenderer.panelX(29, 3, scale));
+    }
+
     @Test void serverMessagesGroupEvenWhenTheyMentionDifferentPlayers() {
         ChatMessageMetadata server = new ChatMessageMetadata(1, ChatSource.SERVER, "", null);
         assertTrue(ChatHeadGrouping.sameSender(UUID.randomUUID(), server, UUID.randomUUID(), server));
