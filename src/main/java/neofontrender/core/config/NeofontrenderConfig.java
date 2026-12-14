@@ -748,6 +748,8 @@ public final class NeofontrenderConfig {
     }
 
     /** Whether to draw NFR's own label on vanilla and supported custom title screens. */
+    public static boolean enableEasterEgg() { return cached.enableEasterEgg; }
+
     public static boolean showMainMenuBranding() {
         return cached.showMainMenuBranding;
     }
@@ -1052,6 +1054,10 @@ public final class NeofontrenderConfig {
 
     public static void setCompatFancyMenu(boolean value) {
         setValue("compat.fancymenu.novaBranding", value);
+    }
+
+    public static void setEnableEasterEgg(boolean value) {
+        setValue("ui.enableEasterEgg", value);
     }
 
     public static void setShowMainMenuBranding(boolean value) {
@@ -1714,6 +1720,7 @@ public final class NeofontrenderConfig {
             w.write("pulseMaximum = 1.0\n");
             w.write("\n");
             w.write("[ui]\n");
+            w.write("enableEasterEgg = true\n");
             w.write("showMainMenuBranding = true\n\n");
             w.write("[enchantment]\n");
             w.write("backend = \"awt\"\n");
@@ -1801,6 +1808,7 @@ public final class NeofontrenderConfig {
         config.setComment("laboratory.textAnimator.pulseMinimum", "Default minimum brightness for pulse tags without explicit parameters (0.0-1.0).");
         config.setComment("laboratory.textAnimator.pulseMaximum", "Default maximum brightness for pulse tags without explicit parameters (0.0-1.0).");
         config.setComment("compat", "Compatibility options for third-party mods.");
+        config.setComment("ui.enableEasterEgg", "Show element codes on the title screen, the About table and startup logs.");
         config.setComment("ui.showMainMenuBranding", "Show NFR's main-menu brand label on vanilla, CMM and FancyMenu title screens. Independent of the nova name switches; no restart required.");
         config.setComment("compat.modernsplash.enabled", "Allow the loading-screen font override to patch ModernSplash when it is installed. Requires splash.enabled and a restart.");
         config.setComment("compat.tinkersantique.enabled", "Handle Tinkers' Construct / TinkersAntique custom PUA color markers (\\uE700-\\uE7FF) as invisible color-change characters instead of rendering them as glyphs.");
@@ -1957,6 +1965,7 @@ public final class NeofontrenderConfig {
         private final boolean compatThaumcraftTooltip;
         private final boolean compatCustomMainMenu;
         private final boolean compatFancyMenu;
+        private final boolean enableEasterEgg;
         private final boolean showMainMenuBranding;
         private final boolean splashFontOverrideEnabled;
         private final int fontStyle;
@@ -2098,6 +2107,7 @@ public final class NeofontrenderConfig {
             compatThaumcraftTooltip = true;
             compatCustomMainMenu = true;
             compatFancyMenu = true;
+            enableEasterEgg = true;
             showMainMenuBranding = true;
             splashFontOverrideEnabled = true;
             fontStyle = 0;
@@ -2246,6 +2256,7 @@ public final class NeofontrenderConfig {
             compatThaumcraftTooltip = config.getOrElse("compat.thaumcraft.tooltip.enabled", true);
             compatCustomMainMenu = config.getOrElse("compat.custommainmenu.novaBranding", true);
             compatFancyMenu = config.getOrElse("compat.fancymenu.novaBranding", true);
+            enableEasterEgg = config.getOrElse("ui.enableEasterEgg", true);
             showMainMenuBranding = config.getOrElse("ui.showMainMenuBranding", true);
             splashFontOverrideEnabled = config.getOrElse("splash.enabled", true);
             fontStyle = config.getOrElse("font.style", 0);

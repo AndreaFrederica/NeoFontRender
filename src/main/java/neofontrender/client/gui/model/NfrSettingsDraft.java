@@ -117,6 +117,7 @@ public final class NfrSettingsDraft {
     public final boolean originalCompatCustomMainMenu = NeofontrenderConfig.compatCustomMainMenu();
     public final boolean originalCompatFancyMenu = NeofontrenderConfig.compatFancyMenu();
     public final boolean originalShowMainMenuBranding = NeofontrenderConfig.showMainMenuBranding();
+    public final boolean originalEnableEasterEgg = NeofontrenderConfig.enableEasterEgg();
     public final String originalTextColorPaletteProvider =
             NeofontrenderConfig.textColorPaletteProvider();
     public final String originalCustomTextColorPalette =
@@ -208,6 +209,7 @@ public final class NfrSettingsDraft {
     public boolean compatCustomMainMenu = originalCompatCustomMainMenu;
     public boolean compatFancyMenu = originalCompatFancyMenu;
     public boolean showMainMenuBranding = originalShowMainMenuBranding;
+    public boolean enableEasterEgg = originalEnableEasterEgg;
     public String textColorPaletteProvider = originalTextColorPaletteProvider;
     public String customTextColorPalette = originalCustomTextColorPalette;
     public String enchantmentBackend = originalEnchantmentBackend;
@@ -301,6 +303,7 @@ public final class NfrSettingsDraft {
                 || compatCustomMainMenu != originalCompatCustomMainMenu
                 || compatFancyMenu != originalCompatFancyMenu
                 || showMainMenuBranding != originalShowMainMenuBranding
+                || enableEasterEgg != originalEnableEasterEgg
                 || !java.util.Objects.equals(textColorPaletteProvider, originalTextColorPaletteProvider)
                 || !java.util.Objects.equals(customTextColorPalette, originalCustomTextColorPalette)
                 || !java.util.Objects.equals(enchantmentBackend, originalEnchantmentBackend)
@@ -535,6 +538,7 @@ public final class NfrSettingsDraft {
         NeofontrenderConfig.setCompatFancyMenu(compatFancyMenu);
         if (save) cc.sirrus.modernconfig.ui.widget.SettingsTheme.save(sodiumSettings);
         NeofontrenderConfig.setShowMainMenuBranding(showMainMenuBranding);
+        NeofontrenderConfig.setEnableEasterEgg(enableEasterEgg);
         NeofontrenderConfig.setTextColorPaletteProvider(textColorPaletteProvider);
         NeofontrenderConfig.setCustomTextColorPalette(customTextColorPalette);
         NeofontrenderConfig.setEnchantmentFontBackend(enchantmentBackend);
@@ -649,6 +653,7 @@ public final class NfrSettingsDraft {
         NeofontrenderConfig.setCompatCustomMainMenu(originalCompatCustomMainMenu);
         NeofontrenderConfig.setCompatFancyMenu(originalCompatFancyMenu);
         NeofontrenderConfig.setShowMainMenuBranding(originalShowMainMenuBranding);
+        NeofontrenderConfig.setEnableEasterEgg(originalEnableEasterEgg);
         NeofontrenderConfig.setTextColorPaletteProvider(originalTextColorPaletteProvider);
         NeofontrenderConfig.setCustomTextColorPalette(originalCustomTextColorPalette);
         NeofontrenderConfig.setEnchantmentFontBackend(originalEnchantmentBackend);

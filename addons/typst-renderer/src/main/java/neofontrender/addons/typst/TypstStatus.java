@@ -7,6 +7,7 @@ import net.minecraftforge.fml.common.gameevent.TickEvent;
 import neofontrender.addons.api.flight.FlightApi;
 import neofontrender.addons.api.flight.FlightHudCanvas;
 import neofontrender.addons.hud.compositor.HudSurface;
+import neofontrender.addons.hud.compositor.HudWindowCompositor;
 import neofontrender.typst.TypstEvent;
 import neofontrender.typst.TypstPackages;
 import org.apache.logging.log4j.LogManager;
@@ -17,7 +18,7 @@ import java.util.List;
 import java.util.Locale;
 
 /** Client-thread status presentation. Download/compile work stays on the engine worker. */
-final class TypstStatus implements HudSurface {
+final class TypstStatus {
     static final TypstStatus INSTANCE = new TypstStatus();
     private final LinkedHashMap<String, Notice> notices = new LinkedHashMap<>();
     private List<TypstPackages.Entry> packages = List.of();
@@ -133,50 +134,60 @@ final class TypstStatus implements HudSurface {
                 : String.format(Locale.ROOT, "%.1f MiB", count / (1024.0 * 1024.0));
     }
 
-    @Override public String id() { return "neofontrender_typst_renderer:status"; }
-
-    @Override public java.awt.Rectangle bounds() {
-        ScaledResolution resolution = new ScaledResolution(Minecraft.getMinecraft());
-        int width = Math.min(280, resolution.getScaledWidth() - 16);
-        int height = Math.min(260, Math.max(24, notices.size() * 46));
-        return new java.awt.Rectangle(resolution.getScaledWidth() - width - 8, 8, width, height);
+    // Keep UIE types out of the status model used by the standalone package settings.
+    void registerHud() {
+        StatusHud.register(this);
     }
 
-    @Override public boolean visible() {
-        Minecraft mc = Minecraft.getMinecraft();
-        return TypstConfig.downloadHud() && !mc.gameSettings.hideGUI
-                && mc.currentScreen == null
-                && !notices.isEmpty();
-    }
-
-    @Override public void render(float partialTicks) {
-        FlightHudCanvas canvas = FlightApi.getHudCanvas();
-        if (canvas == null) return;
-        java.awt.Rectangle area = bounds();
-        List<Notice> visible = notices.values().stream()
-                .filter(n -> n.event.active() || n.event.failed()
-                        || System.nanoTime() - n.time < 8_000_000_000L).toList();
-        float y = 0;
-        for (int i = Math.max(0, visible.size() - 4); i < visible.size(); i++) {
-            Notice notice = visible.get(i);
-            List<String> lines = Minecraft.getMinecraft().fontRenderer.listFormattedStringToWidth(
-                    describe(notice.event), area.width - 14);
-            int count = Math.min(3, lines.size());
-            float height = count * 10 + 12;
-            int color = notice.event.failed() ? 0xFFFF7272 : notice.event.active() ? 0xFF69BAE8 : 0xFF75D89D;
-            canvas.fill(0, y, area.width, y + height, 0xEB202428);
-            canvas.fill(0, y, 2, y + height, color);
-            for (int line = 0; line < count; line++)
-                canvas.text(lines.get(line), 7, y + 5 + line * 10, 1.0F, 0xFFF3F4F5, 0xB0202428);
-            if (notice.event.state().equals("downloading") && notice.event.total() > 0) {
-                float length = (area.width - 14) * Math.min(1.0F,
-                        notice.event.downloaded() / (float) notice.event.total());
-                canvas.fill(7, y + height - 4, 7 + length, y + height - 2, color);
-            }
-            y += height + 4;
+    private final class StatusHud implements HudSurface {
+        static void register(TypstStatus status) {
+            HudWindowCompositor.INSTANCE.register(status.new StatusHud());
         }
+
+        @Override public String id() { return "neofontrender_typst_renderer:status"; }
+
+        @Override public java.awt.Rectangle bounds() {
+            ScaledResolution resolution = new ScaledResolution(Minecraft.getMinecraft());
+            int width = Math.min(280, resolution.getScaledWidth() - 16);
+            int height = Math.min(260, Math.max(24, notices.size() * 46));
+            return new java.awt.Rectangle(resolution.getScaledWidth() - width - 8, 8, width, height);
+        }
+
+        @Override public boolean visible() {
+            Minecraft mc = Minecraft.getMinecraft();
+            return TypstConfig.downloadHud() && !mc.gameSettings.hideGUI
+                    && mc.currentScreen == null
+                    && !notices.isEmpty();
+        }
+
+        @Override public void render(float partialTicks) {
+            FlightHudCanvas canvas = FlightApi.getHudCanvas();
+            if (canvas == null) return;
+            java.awt.Rectangle area = bounds();
+            List<Notice> visible = notices.values().stream()
+                    .filter(n -> n.event.active() || n.event.failed()
+                            || System.nanoTime() - n.time < 8_000_000_000L).toList();
+            float y = 0;
+            for (int i = Math.max(0, visible.size() - 4); i < visible.size(); i++) {
+                Notice notice = visible.get(i);
+                List<String> lines = Minecraft.getMinecraft().fontRenderer.listFormattedStringToWidth(
+                        describe(notice.event), area.width - 14);
+                int count = Math.min(3, lines.size());
+                float height = count * 10 + 12;
+                int color = notice.event.failed() ? 0xFFFF7272 : notice.event.active() ? 0xFF69BAE8 : 0xFF75D89D;
+                canvas.fill(0, y, area.width, y + height, 0xEB202428);
+                canvas.fill(0, y, 2, y + height, color);
+                for (int line = 0; line < count; line++)
+                    canvas.text(lines.get(line), 7, y + 5 + line * 10, 1.0F, 0xFFF3F4F5, 0xB0202428);
+                if (notice.event.state().equals("downloading") && notice.event.total() > 0) {
+                    float length = (area.width - 14) * Math.min(1.0F,
+                            notice.event.downloaded() / (float) notice.event.total());
+                    canvas.fill(7, y + height - 4, 7 + length, y + height - 2, color);
+                }
+                y += height + 4;
+            }
+        }
+
+        @Override public boolean acceptsPointer() { return false; }
     }
-
-    @Override public boolean acceptsPointer() { return false; }
-
 }

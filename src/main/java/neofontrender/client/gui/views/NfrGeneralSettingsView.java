@@ -46,6 +46,8 @@ public final class NfrGeneralSettingsView extends NfrContentView<NfrGeneralSetti
                 .add(c.obfuscationRefreshRate())
                 .add(c.toggle("neofontrender.gui.option.show_main_menu_branding",
                         "neofontrender.tooltip.show_main_menu_branding",
-                        () -> d.showMainMenuBranding, value -> d.showMainMenuBranding = value));
+                        () -> d.showMainMenuBranding, value -> d.showMainMenuBranding = value))
+                .add(c.toggle("neofontrender.gui.option.easter_egg", "neofontrender.tooltip.easter_egg",
+                        () -> d.enableEasterEgg, value -> d.enableEasterEgg = value));
     }
 }

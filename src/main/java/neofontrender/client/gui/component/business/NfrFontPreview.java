@@ -18,8 +18,9 @@ public final class NfrFontPreview extends Widget<NfrFontPreview> {
         super.draw(context,theme);int x=8,y=8;
         Gui.drawRect(4,4,Math.max(4,getArea().w()-4),Math.max(4,getArea().h()-4),0x66000000);
         Platform.setupDrawFont();Minecraft mc=Minecraft.getMinecraft();
+        int line = Math.max(12, mc.fontRenderer.FONT_HEIGHT + 3);
         mc.fontRenderer.drawString(I18n.format("neofontrender.gui.preview.font",selectedFont.get()),x,y,0xFFFFFF);
-        mc.fontRenderer.drawString(I18n.format("neofontrender.gui.preview.sample"),x,y+14,0xD8D8D8);
-        mc.fontRenderer.drawString(I18n.format("neofontrender.gui.preview.styles"),x,y+28,0xFFFFFF);
+        mc.fontRenderer.drawString(I18n.format("neofontrender.gui.preview.sample"),x,y+line,0xD8D8D8);
+        mc.fontRenderer.drawString(I18n.format("neofontrender.gui.preview.styles"),x,y+line*2,0xFFFFFF);
     }
 }

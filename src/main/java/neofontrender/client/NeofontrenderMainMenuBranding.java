@@ -21,7 +21,8 @@ public final class NeofontrenderMainMenuBranding {
             return;
         }
         Minecraft mc = Minecraft.getMinecraft();
-        String label = NeofontrenderBranding.displayName() + " " + neofontrender.Tags.VERSION;
+        String label = NeofontrenderBranding.displayName() + " " + neofontrender.Tags.VERSION
+                + (NeofontrenderConfig.enableEasterEgg() ? TypeMetal.current().suffix : "");
         int existingLines = FMLCommonHandler.instance().getBrandings(true).size();
         int x = 2;
         int y = event.getGui().height - (10 + existingLines * (mc.fontRenderer.FONT_HEIGHT + 1));

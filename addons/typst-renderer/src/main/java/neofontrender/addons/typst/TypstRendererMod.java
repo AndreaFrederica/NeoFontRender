@@ -3,7 +3,7 @@ package neofontrender.addons.typst;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.event.FMLInitializationEvent;
 import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
-import neofontrender.addons.hud.compositor.HudWindowCompositor;
+import net.minecraftforge.fml.common.Loader;
 
 /** Optional Typst inline-rendering addon. */
 @Mod(modid = TypstRendererMod.MOD_ID, name = TypstRendererMod.MOD_NAME,
@@ -21,8 +21,11 @@ public final class TypstRendererMod {
         TypstConfig.load();
         TypstLaboratorySettings.register();
         TypstMiddleware.initialize();
+        neofontrender.client.TypeMetal.registerTypst(TypstConfig.enabled());
         neofontrender.api.client.settings.NfrSettingsPageRegistry.register(new TypstPackagesSettings());
-        HudWindowCompositor.INSTANCE.register(TypstStatus.INSTANCE);
+        if (Loader.isModLoaded("neofontrender_ui_enhancements")) {
+            TypstStatus.INSTANCE.registerHud();
+        }
     }
 
     @Mod.EventHandler

@@ -99,6 +99,7 @@ public final class NfrUiEnhancements {
     @Mod.EventHandler
     public void init(FMLInitializationEvent event) {
         MODULES.forEach(UiEnhancementModule::init);
+        neofontrender.client.TypeMetal.registerUi(neofontrender.addons.inline.EmbeddedContentConfig.latexEnabled());
     }
 
     // The client bundles an integrated server (single-player / Open to LAN), so the
