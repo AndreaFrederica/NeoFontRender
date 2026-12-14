@@ -1,0 +1,82 @@
+name: Package Maven Central release
+
+on:
+  workflow_dispatch:
+    inputs:
+      font-tag:
+        description: Existing RevoFont release tag
+        required: true
+        type: string
+      ui-tag:
+        description: Existing RevoUI release tag
+        required: true
+        type: string
+      typst-tag:
+        description: Existing Revo Typst release tag
+        required: true
+        type: string
+      artifacts:
+        description: Space-separated artifact IDs to publish. Leave blank for the full set.
+        required: false
+        type: string
+      upload:
+        description: Upload for Portal validation and manual publication
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      FONT_TAG: ${{ inputs.font-tag }}
+      UI_TAG: ${{ inputs.ui-tag }}
+      TYPST_TAG: ${{ inputs.typst-tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: true
+          persist-credentials: false
+      - name: Download released JARs
+        run: |
+          gh release download --dir build/central-inputs/main -- "$FONT_TAG"
+          gh release download --dir build/central-inputs/uie -- "$UI_TAG"
+          gh release download --dir build/central-inputs/typst -- "$TYPST_TAG"
+      - name: Sign and package
+        env:
+          CENTRAL_SIGNING_KEY: ${{ secrets.CENTRAL_SIGNING_KEY }}
+          CENTRAL_SIGNING_FINGERPRINT: ${{ vars.CENTRAL_SIGNING_FINGERPRINT }}
+          ARTIFACT_IDS: ${{ inputs.artifacts }}
+        run: |
+          mkdir -m 700 "$RUNNER_TEMP/revo-gnupg"
+          export GNUPGHOME="$RUNNER_TEMP/revo-gnupg"
+          printf '%s\n' "$CENTRAL_SIGNING_KEY" | gpg --batch --import
+          read -r -a artifact_ids <<< "$ARTIFACT_IDS"
+          selected=()
+          if (("${#artifact_ids[@]}")); then selected=(--only "${artifact_ids[@]}"); fi
+          python3 tools/maven/central_bundle.py \
+            --font-tag "$FONT_TAG" --ui-tag "$UI_TAG" --typst-tag "$TYPST_TAG" \
+            --assets build/central-inputs --output build/maven-central.zip \
+            --signing-key "$CENTRAL_SIGNING_FINGERPRINT" "${selected[@]}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: maven-central-bundle
+          path: build/maven-central.zip
+          if-no-files-found: error
+      - name: Upload to Central Portal
+        if: inputs.upload
+        env:
+          CENTRAL_TOKEN_USERNAME: ${{ secrets.CENTRAL_TOKEN_USERNAME }}
+          CENTRAL_TOKEN_PASSWORD: ${{ secrets.CENTRAL_TOKEN_PASSWORD }}
+        run: |
+          token="$(printf '%s:%s' "$CENTRAL_TOKEN_USERNAME" "$CENTRAL_TOKEN_PASSWORD" | base64 -w 0)"
+          echo "::add-mask::$token"
+          deployment="$(curl --fail-with-body --silent --show-error \
+            --header "Authorization: Bearer $token" \
+            --form 'bundle=@build/maven-central.zip' \
+            'https://central.sonatype.com/api/v1/publisher/upload?publishingType=USER_MANAGED')"
+          printf 'Central Portal deployment: %s\n' "$deployment" >> "$GITHUB_STEP_SUMMARY"
