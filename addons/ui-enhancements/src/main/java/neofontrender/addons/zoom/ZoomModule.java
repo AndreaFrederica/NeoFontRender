@@ -6,6 +6,9 @@ import neofontrender.addons.ui.UiEnhancementModule;
 import neofontrender.api.client.settings.NfrSettingsPageRegistry;
 
 public final class ZoomModule implements UiEnhancementModule {
+    static float projectionScale = 1;
+    public static float projectionScale() { return projectionScale; }
+
     /** Cross-module view used by crosshair/spyglass compatibility. */
     public static boolean isZoomActive() {
         return ZoomHandler.INSTANCE.isZooming();

@@ -8,6 +8,7 @@ import neofontrender.api.client.settings.NfrSettingsPage;
 import neofontrender.api.client.settings.NfrSettingsPageContext;
 import neofontrender.api.client.settings.NfrSettingsPageSession;
 import neofontrender.client.gui.component.base.NfrOptionsGrid;
+import neofontrender.client.gui.component.base.NfrSectionDivider;
 import neofontrender.client.gui.component.base.NfrLabeledTextField;
 import neofontrender.client.gui.component.base.NfrStringValue;
 import neofontrender.client.gui.component.business.NfrSettingsControls;
@@ -26,6 +27,9 @@ final class CameraSettingsPage implements NfrSettingsPage {
     @Override public NfrSettingsPageSession createSession() { return new Session(); }
 
     private static final class Session implements NfrSettingsPageSession {
+        private final int projectionDuration = OrthographicCameraConfig.duration;
+        private final boolean orthographic = OrthographicCameraConfig.enabled;
+        private final double orthographicHeight = OrthographicCameraConfig.height;
         private final boolean f5 = CameraPerspectiveConfig.f5CycleEnabled;
         private final boolean f5Shoulder = CameraPerspectiveConfig.shoulderInF5;
         private final boolean f5Free = CameraPerspectiveConfig.freeLookInF5;
@@ -93,6 +97,14 @@ final class CameraSettingsPage implements NfrSettingsPage {
         @Override public IWidget createView(NfrSettingsPageContext context) {
             NfrSettingsControls c = context.controls();
             NfrOptionsGrid grid = c.grid()
+                    .add(new NfrSectionDivider(tr("gui.camera.section.orthographic")).size(260, 22))
+                    .add(toggle(c, "orthographic_enabled", () -> OrthographicCameraConfig.enabled,
+                            value -> OrthographicCameraConfig.enabled = value))
+                    .add(slider(c, "orthographic_height", () -> OrthographicCameraConfig.height,
+                            value -> OrthographicCameraConfig.height = value, 2, 128, 1))
+                    .add(slider(c, "orthographic_transition", () -> OrthographicCameraConfig.duration,
+                            value -> OrthographicCameraConfig.duration = (int) value, 0, 1000, 10))
+                    .add(new NfrSectionDivider(tr("gui.camera.section.f5")).size(260, 22))
                     .add(toggle(c, "f5_enabled", () -> CameraPerspectiveConfig.f5CycleEnabled,
                             value -> CameraPerspectiveConfig.f5CycleEnabled = value))
                     .add(toggle(c, "f5_shoulder", () -> CameraPerspectiveConfig.shoulderInF5,
@@ -250,6 +262,7 @@ final class CameraSettingsPage implements NfrSettingsPage {
 
         @Override public void apply() {
             CameraPerspectiveConfig.save();
+            OrthographicCameraConfig.save();
             FreeLookConfig.save();
             CursorLookConfig.save();
             DroneCameraConfig.save();
@@ -257,6 +270,9 @@ final class CameraSettingsPage implements NfrSettingsPage {
         }
 
         @Override public void cancel() {
+            OrthographicCameraConfig.duration = projectionDuration;
+            OrthographicCameraConfig.enabled = orthographic;
+            OrthographicCameraConfig.height = orthographicHeight;
             CameraPerspectiveConfig.f5CycleEnabled = f5;
             CameraPerspectiveConfig.shoulderInF5 = f5Shoulder;
             CameraPerspectiveConfig.freeLookInF5 = f5Free;

@@ -57,7 +57,7 @@ public abstract class MixinRenderPlayerCameraTransparency {
             nfrUi$blendSrcAlpha = GL11.glGetInteger(GL14.GL_BLEND_SRC_ALPHA);
             nfrUi$blendDstAlpha = GL11.glGetInteger(GL14.GL_BLEND_DST_ALPHA);
             nfrUi$color.clear();
-            GL11.glGetFloat(GL11.GL_CURRENT_COLOR, nfrUi$color);
+            GlStateManager.getFloat(GL11.GL_CURRENT_COLOR, nfrUi$color);
             CameraRuntime.beginShoulderTransparencyRender();
             GlStateManager.enableBlend();
             GlStateManager.enableAlpha();

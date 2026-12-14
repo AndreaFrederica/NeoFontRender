@@ -40,6 +40,7 @@
     "MixinEntityRendererMouseInputEvent",
     "MixinEntityRendererUiNavigationPointer",
     "MixinEntityRendererCameraPresentation",
+    "MixinEntityRendererOrthographicProjection",
     "MixinMinecraftDroneInputGate",
     "MixinMinecraftPerspectiveCycle",
     "AccessorMovementInputState",

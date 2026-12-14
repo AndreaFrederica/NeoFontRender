@@ -33,12 +33,14 @@ public final class CameraModule implements UiEnhancementModule {
         CursorLookConfig.load();
         DroneCameraConfig.load();
         CameraPerspectiveConfig.load();
+        OrthographicCameraConfig.load();
     }
 
     @Override public void init() {
         VanillaInputBridge.install();
         CameraApi.installBackend(new CameraApiBackend());
         ClientRegistry.registerKeyBinding(CameraKeyBindings.TOGGLE_DRONE);
+        ClientRegistry.registerKeyBinding(CameraKeyBindings.TOGGLE_ORTHOGRAPHIC);
         ClientRegistry.registerKeyBinding(CameraKeyBindings.TOGGLE_FREE_LOOK);
         ClientRegistry.registerKeyBinding(CameraKeyBindings.TOGGLE_CURSOR_LOOK);
         ClientRegistry.registerKeyBinding(CameraKeyBindings.TOGGLE_SHOULDER);
@@ -82,6 +84,13 @@ public final class CameraModule implements UiEnhancementModule {
     }
 
     @SubscribeEvent
+    public void projectionTick(TickEvent.RenderTickEvent event) {
+        if (event.phase != TickEvent.Phase.START) return;
+        if (Minecraft.getMinecraft().world == null) OrthographicCameraConfig.reset();
+        else OrthographicCameraConfig.beginFrame();
+    }
+
+    @SubscribeEvent
     public void clientTick(TickEvent.ClientTickEvent event) {
         if (event.phase == TickEvent.Phase.START) {
             FreeLookCameraRig.beginTick();
@@ -103,6 +112,10 @@ public final class CameraModule implements UiEnhancementModule {
         if (net.minecraft.client.Minecraft.getMinecraft().currentScreen != null) {
             CameraRuntime.advanceCameraTick();
             return;
+        }
+        if (CameraKeyBindings.TOGGLE_ORTHOGRAPHIC.isPressed()) {
+            OrthographicCameraConfig.enabled = !OrthographicCameraConfig.enabled;
+            OrthographicCameraConfig.save();
         }
         boolean exitPressed = pressed(CameraKeyBindings.EXIT_CAMERA,
                 input, InputAction.CAMERA_EXIT_DRONE);
@@ -178,6 +191,7 @@ public final class CameraModule implements UiEnhancementModule {
     public void worldUnload(WorldEvent.Unload event) {
         if (event.getWorld() != null && event.getWorld().isRemote) {
             closeInteractiveSession();
+            OrthographicCameraConfig.reset();
             commandEdges.clear();
             CameraRuntime.releaseApiViewProxy();
             VanillaInputBridge.reset();
