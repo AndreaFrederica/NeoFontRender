@@ -52,6 +52,7 @@ final class CameraSettingsPage implements NfrSettingsPage {
         private final boolean cursorLookHeadOnlyAim = CursorLookConfig.headOnlyAim;
         private final boolean cursorLookCameraRelativeMovement = CursorLookConfig.cameraRelativeMovement;
         private final boolean droneCollision = DroneCameraConfig.collision;
+        private final boolean droneWorldVertical = DroneCameraConfig.worldVertical;
         private final boolean droneInteraction = DroneCameraConfig.allowCameraInteraction;
         private final double droneSpeed = DroneCameraConfig.speed;
         private final double droneResponse = DroneCameraConfig.translationResponse;
@@ -126,6 +127,7 @@ final class CameraSettingsPage implements NfrSettingsPage {
                             value -> CameraPerspectiveConfig.defaultMode = CameraPerspectiveConfig.normalizeMode(value),
                             Arrays.asList("vanilla_first", "vanilla_third", "shoulder", "free_look", "cursor_look", "drone", "vanilla_front"),
                             value -> tr("gui.camera.mode." + value)).size(260, 24))
+                    .add(new NfrSectionDivider(tr("gui.camera.mode.free_look")).size(260, 22))
                     .add(toggle(c, "freelook_toggle", () -> FreeLookConfig.toggleMode,
                             value -> FreeLookConfig.toggleMode = value))
                     .add(slider(c, "freelook_pitch", () -> FreeLookConfig.pitchLimitDegrees,
@@ -140,6 +142,7 @@ final class CameraSettingsPage implements NfrSettingsPage {
                             value -> FreeLookConfig.distance = value, 0, 16, 0.1))
                     .add(toggle(c, "freelook_collision", () -> FreeLookConfig.collision,
                             value -> FreeLookConfig.collision = value))
+                    .add(new NfrSectionDivider(tr("gui.camera.mode.cursor_look")).size(260, 22))
                     .add(slider(c, "cursorlook_speed", () -> CursorLookConfig.speed,
                             value -> CursorLookConfig.speed = value, 0.1, 4, 0.1))
                     .add(slider(c, "cursorlook_aim_distance", () -> CursorLookConfig.aimDistance,
@@ -153,8 +156,11 @@ final class CameraSettingsPage implements NfrSettingsPage {
                     .add(toggle(c, "cursorlook_camera_relative_movement",
                             () -> CursorLookConfig.cameraRelativeMovement,
                             value -> CursorLookConfig.cameraRelativeMovement = value))
+                    .add(new NfrSectionDivider(tr("gui.camera.mode.drone")).size(260, 22))
                     .add(toggle(c, "drone_collision", () -> DroneCameraConfig.collision,
                             value -> DroneCameraConfig.collision = value))
+                    .add(toggle(c, "drone_world_vertical", () -> DroneCameraConfig.worldVertical,
+                            value -> DroneCameraConfig.worldVertical = value))
                     .add(toggle(c, "drone_interaction", () -> DroneCameraConfig.allowCameraInteraction,
                             value -> DroneCameraConfig.allowCameraInteraction = value))
                     .add(slider(c, "drone_speed", () -> DroneCameraConfig.speed,
@@ -165,6 +171,7 @@ final class CameraSettingsPage implements NfrSettingsPage {
                             value -> DroneCameraConfig.lookSensitivity = value, 0.0001, 0.02, 0.0001))
                     .add(slider(c, "drone_roll_speed", () -> DroneCameraConfig.rollSpeedDegrees,
                             value -> DroneCameraConfig.rollSpeedDegrees = value, 0, 720, 1))
+                    .add(new NfrSectionDivider(tr("gui.camera.section.position")).size(260, 22))
                     .add(slider(c, "shoulder_offset_x", () -> ShoulderCameraConfig.offsetX,
                             value -> ShoulderCameraConfig.offsetX = value, -8, 8, 0.05))
                     .add(slider(c, "shoulder_offset_y", () -> ShoulderCameraConfig.offsetY,
@@ -173,14 +180,14 @@ final class CameraSettingsPage implements NfrSettingsPage {
                             value -> ShoulderCameraConfig.offsetZ = value, -16, 16, 0.05))
                     .add(slider(c, "shoulder_min_x", () -> ShoulderCameraConfig.minOffsetX,
                             value -> ShoulderCameraConfig.minOffsetX = value, -32, 32, 0.05))
-                    .add(slider(c, "shoulder_max_x", () -> ShoulderCameraConfig.maxOffsetX,
-                            value -> ShoulderCameraConfig.maxOffsetX = value, -32, 32, 0.05))
                     .add(slider(c, "shoulder_min_y", () -> ShoulderCameraConfig.minOffsetY,
                             value -> ShoulderCameraConfig.minOffsetY = value, -32, 32, 0.05))
-                    .add(slider(c, "shoulder_max_y", () -> ShoulderCameraConfig.maxOffsetY,
-                            value -> ShoulderCameraConfig.maxOffsetY = value, -32, 32, 0.05))
                     .add(slider(c, "shoulder_min_z", () -> ShoulderCameraConfig.minOffsetZ,
                             value -> ShoulderCameraConfig.minOffsetZ = value, -64, 64, 0.05))
+                    .add(slider(c, "shoulder_max_x", () -> ShoulderCameraConfig.maxOffsetX,
+                            value -> ShoulderCameraConfig.maxOffsetX = value, -32, 32, 0.05))
+                    .add(slider(c, "shoulder_max_y", () -> ShoulderCameraConfig.maxOffsetY,
+                            value -> ShoulderCameraConfig.maxOffsetY = value, -32, 32, 0.05))
                     .add(slider(c, "shoulder_max_z", () -> ShoulderCameraConfig.maxOffsetZ,
                             value -> ShoulderCameraConfig.maxOffsetZ = value, -64, 64, 0.05))
                     .add(toggle(c, "shoulder_unlimited_x", () -> ShoulderCameraConfig.unlimitedOffsetX,
@@ -193,6 +200,7 @@ final class CameraSettingsPage implements NfrSettingsPage {
                             value -> ShoulderCameraConfig.cameraStepSize = value, 0.001, 2, 0.001))
                     .add(slider(c, "shoulder_head_clearance", () -> ShoulderCameraConfig.keepCameraOutOfHeadMultiplier,
                             value -> ShoulderCameraConfig.keepCameraOutOfHeadMultiplier = value, 0, 4, 0.05))
+                    .add(new NfrSectionDivider(tr("gui.camera.section.motion")).size(260, 22))
                     .add(slider(c, "shoulder_sprint_x", () -> ShoulderCameraConfig.sprintXMultiplier,
                             value -> ShoulderCameraConfig.sprintXMultiplier = value, 0, 4, 0.05))
                     .add(slider(c, "shoulder_sprint_y", () -> ShoulderCameraConfig.sprintYMultiplier,
@@ -205,6 +213,7 @@ final class CameraSettingsPage implements NfrSettingsPage {
                             value -> ShoulderCameraConfig.passengerYMultiplier = value, 0, 4, 0.05))
                     .add(slider(c, "shoulder_passenger_z", () -> ShoulderCameraConfig.passengerZMultiplier,
                             value -> ShoulderCameraConfig.passengerZMultiplier = value, 0, 4, 0.05))
+                    .add(new NfrSectionDivider(tr("gui.camera.section.collision")).size(260, 22))
                     .add(toggle(c, "shoulder_valkyrien_collision", () -> ShoulderCameraConfig.valkyrienShipCollision,
                             value -> ShoulderCameraConfig.valkyrienShipCollision = value))
                     .add(toggle(c, "shoulder_collision", () -> ShoulderCameraConfig.collision,
@@ -215,14 +224,16 @@ final class CameraSettingsPage implements NfrSettingsPage {
                             value -> ShoulderCameraConfig.transitionSpeed = value, 0.05, 1, 0.05))
                     .add(toggle(c, "shoulder_dynamic_offsets", () -> ShoulderCameraConfig.dynamicallyAdjustOffsets,
                             value -> ShoulderCameraConfig.dynamicallyAdjustOffsets = value))
+                    .add(slider(c, "shoulder_down_angle", () -> ShoulderCameraConfig.centerWhenLookingDownDegrees,
+                            value -> ShoulderCameraConfig.centerWhenLookingDownDegrees = value, 0, 90, 1))
+                    .add(new NfrSectionDivider(tr("gui.camera.section.aim")).size(260, 22))
                     .add(toggle(c, "shoulder_limit_reach", () -> ShoulderCameraConfig.limitPlayerReach,
                             value -> ShoulderCameraConfig.limitPlayerReach = value))
                     .add(toggle(c, "shoulder_custom_ray", () -> ShoulderCameraConfig.useCustomRaytraceDistance,
                             value -> ShoulderCameraConfig.useCustomRaytraceDistance = value))
                     .add(slider(c, "shoulder_ray_distance", () -> ShoulderCameraConfig.customRaytraceDistance,
                             value -> ShoulderCameraConfig.customRaytraceDistance = value, 4, 512, 1))
-                    .add(slider(c, "shoulder_down_angle", () -> ShoulderCameraConfig.centerWhenLookingDownDegrees,
-                            value -> ShoulderCameraConfig.centerWhenLookingDownDegrees = value, 0, 90, 1))
+                    .add(new NfrSectionDivider(tr("gui.camera.section.crosshair")).size(260, 22))
                     .add(c.dropdownText("shoulder_crosshair", () -> tr("gui.camera.shoulder_crosshair"),
                             () -> ShoulderCameraConfig.crosshairMode,
                             value -> ShoulderCameraConfig.crosshairMode = ShoulderCameraConfig.normalizeCrosshairMode(value),
@@ -236,6 +247,7 @@ final class CameraSettingsPage implements NfrSettingsPage {
                     .add(visibility(c, "shoulder_visibility_third_back", 1))
                     .add(visibility(c, "shoulder_visibility_front", 2))
                     .add(visibility(c, "shoulder_visibility_shoulder", 3))
+                    .add(new NfrSectionDivider(tr("gui.camera.section.player")).size(260, 22))
                     .add(toggle(c, "shoulder_transparency", () -> ShoulderCameraConfig.playerTransparency,
                             value -> ShoulderCameraConfig.playerTransparency = value))
                     .add(slider(c, "shoulder_transparency_percent", () -> (double) ShoulderCameraConfig.playerTransparencyPercent,
@@ -245,6 +257,7 @@ final class CameraSettingsPage implements NfrSettingsPage {
                     .add(toggle(c, "shoulder_hide_player", () -> ShoulderCameraConfig.hidePlayerWhenLookingUp,
                             value -> ShoulderCameraConfig.hidePlayerWhenLookingUp = value));
             NfrOptionsGrid adaptive = c.grid()
+                    .add(new NfrSectionDivider(tr("gui.camera.section.adaptive")).size(260, 22))
                     .add(listField("gui.camera.shoulder_adaptive_hold_items",
                             () -> ShoulderCameraConfig.adaptiveHoldItems,
                             value -> ShoulderCameraConfig.adaptiveHoldItems = value))
@@ -295,6 +308,7 @@ final class CameraSettingsPage implements NfrSettingsPage {
             CursorLookConfig.headOnlyAim = cursorLookHeadOnlyAim;
             CursorLookConfig.cameraRelativeMovement = cursorLookCameraRelativeMovement;
             DroneCameraConfig.collision = droneCollision;
+            DroneCameraConfig.worldVertical = droneWorldVertical;
             DroneCameraConfig.allowCameraInteraction = droneInteraction;
             DroneCameraConfig.speed = droneSpeed;
             DroneCameraConfig.translationResponse = droneResponse;
