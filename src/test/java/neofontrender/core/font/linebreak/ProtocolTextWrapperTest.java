@@ -147,6 +147,19 @@ class ProtocolTextWrapperTest {
     }
 
     @Test
+    void mantleFitsScaledTitleAndKeepsHarvestStylesAtomic() {
+        String title = "\ue701\ue702\ue703ECO基础合金";
+        int width = (int) Math.ceil(font.getStringWidth(title) * 1.2F);
+        assertArrayEquals(new String[]{title}, BookTextLayout.crop(font, title, "§n", width, 24, width, 1.2F));
+        String harvest = "挖掘等级: §d§ka§r §c§l无尽 §r§7(§cC§6X§aX§bV§9I§dI§7) §d§ka§r§e";
+        List<String> rows = List.of(BookTextLayout.crop(font, harvest, "", 80, 200, 80, 1));
+        assertEquals(2, rows.size());
+        assertEquals("挖掘等级:a无尽(CXXVII)a", String.join("", visibleLines(rows)).replace(" ", ""));
+        assertEachLineFits(rows, 80);
+        assertEquals(List.of("", "ABC"), visibleLines(List.of(BookTextLayout.crop(font, "ABC", "", 20, 30, 2, 1))));
+    }
+
+    @Test
     void everyScopeIsEnabledByDefault() {
         for (ProtocolTextWrapper.Scope scope : ProtocolTextWrapper.Scope.values()) {
             assertTrue(ProtocolTextWrapper.enabled(scope), "scope " + scope + " should default to enabled");

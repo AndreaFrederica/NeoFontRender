@@ -7,6 +7,7 @@ repositories {
 }
 
 dependencies {
+    compileOnly('curse.maven:mantle-74924:2713386') { transitive = false }
     compileOnly "com.cleanroommc:sponge-mixin:${nfrVersion('sponge_mixin_version')}"
     if (enable_lwjglx.toBoolean()) compileOnly 'com.cleanroommc:lwjglx:1.0.0'
 

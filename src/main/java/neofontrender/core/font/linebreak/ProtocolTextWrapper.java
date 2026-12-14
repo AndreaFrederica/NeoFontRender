@@ -76,6 +76,12 @@ public final class ProtocolTextWrapper {
      */
     public static List<String> wrap(FontRenderer font, String source, int maxWidth,
                                     boolean removeLeadingSpace) {
+        return wrap(font, source, maxWidth, maxWidth, removeLeadingSpace);
+    }
+
+    /** Inline book spans start in the remaining space, then use the full column. */
+    static List<String> wrap(FontRenderer font, String source, int firstWidth, int maxWidth,
+                             boolean removeLeadingSpace) {
         LayoutText text = LayoutText.process(source == null ? "" : source);
         String visible = text.visibleText();
         List<String> lines = new ArrayList<>();
@@ -97,7 +103,13 @@ public final class ProtocolTextWrapper {
             }
             int position = cursor;
             while (position < limit) {
-                int fittingEnd = fittingEnd(font, text, position, limit, width);
+                int available = lines.isEmpty() ? Math.max(1, firstWidth) : width;
+                int fittingEnd = fittingEnd(font, text, position, limit, available);
+                if (lines.isEmpty() && firstWidth < width && (firstWidth <= 0
+                        || font.getStringWidth(renderLine(text, position, fittingEnd)) > firstWidth)) {
+                    lines.add("");
+                    continue;
+                }
                 // The whole remainder fits: never look for a "nicer" break opportunity,
                 // otherwise a fitting line would still be split at its last punctuation.
                 int lineEnd = fittingEnd >= limit
