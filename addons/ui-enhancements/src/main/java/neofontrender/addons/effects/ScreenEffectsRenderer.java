@@ -69,6 +69,7 @@ public enum ScreenEffectsRenderer implements IResourceManagerReloadListener {
         if (mc.world == null) return;
 
         float progress = overlayTransition.progress(System.nanoTime());
+        traceEffect("dim.before", progress);
         if (progress <= 0.0F) return;
         // The gradient is emitted after the HUD and immediately before ModularUI's screen
         // draw.  Keep its fixed-function state local; a clicked ModularUI button can otherwise
@@ -77,6 +78,7 @@ public enum ScreenEffectsRenderer implements IResourceManagerReloadListener {
             drawGradient(event.getResolution().getScaledWidth(),
                     event.getResolution().getScaledHeight(), progress);
         }
+        traceEffect("dim.after", progress);
     }
 
     /**
@@ -91,12 +93,14 @@ public enum ScreenEffectsRenderer implements IResourceManagerReloadListener {
         }
 
         float progress = blurTransition.progress(System.nanoTime());
+        traceEffect("blur.before", progress);
         if (progress <= 0.0F) {
             if (!blurTransition.targetsVisible()) discardShader();
             return;
         }
         if (!OpenGlHelper.shadersSupported) return;
         renderBlur(mc, partialTicks, progress);
+        traceEffect("blur.after", progress);
     }
 
     /** Cancel the opaque vanilla dirt/dim background; the replacement was already drawn in Pre. */
@@ -104,8 +108,22 @@ public enum ScreenEffectsRenderer implements IResourceManagerReloadListener {
         Minecraft mc = Minecraft.getMinecraft();
         if (mc.world == null) return false;
         ScreenProfile profile = profileFor(screen);
-        return profile.overlay
+        boolean suppress = profile.overlay
                 || (profile.blur && OpenGlHelper.shadersSupported && !shaderCreationFailed);
+        ScreenEffectsGlTrace trace = ScreenEffectsGlTrace.INSTANCE;
+        if (trace != null && trace.capturing()) {
+            trace.snapshot("vanilla.background", "suppressed=" + suppress
+                    + " overlayProfile=" + profile.overlay + " blurProfile=" + profile.blur
+                    + " shaderFailed=" + shaderCreationFailed);
+        }
+        return suppress;
+    }
+
+    private void traceEffect(String stage, float progress) {
+        ScreenEffectsGlTrace trace = ScreenEffectsGlTrace.INSTANCE;
+        if (trace != null && trace.capturing()) {
+            trace.snapshot(stage, "progress=" + progress + " shaderFailed=" + shaderCreationFailed);
+        }
     }
 
     public void configChanged() {
@@ -298,6 +316,7 @@ public enum ScreenEffectsRenderer implements IResourceManagerReloadListener {
         }
     }
 
+    // Actinium redirects this static draw and calls it through a static Mixin invoker.
     private static void drawGradient(int width, int height, float alphaScale) {
         int[] c = ScreenEffectsConfig.colors;
         GlStateManager.disableTexture2D();
@@ -314,6 +333,7 @@ public enum ScreenEffectsRenderer implements IResourceManagerReloadListener {
         vertex(buffer, 0, 0, c[0], alphaScale);
         vertex(buffer, 0, height, c[3], alphaScale);
         vertex(buffer, width, height, c[2], alphaScale);
+        INSTANCE.traceEffect("dim.draw", alphaScale);
         tessellator.draw();
         GlStateManager.shadeModel(7424);
         GlStateManager.enableAlpha();
