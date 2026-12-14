@@ -158,24 +158,19 @@ final class TooltipHeaderLayout {
         RenderItem renderItem = Minecraft.getMinecraft().getRenderItem();
         if (renderItem == null) return;
         float appearance = TooltipPreviewRenderers.headerAnimationProgress(stack);
-        float iconScale = 0.78F + 0.22F * appearance;
         float oldZLevel = renderItem.zLevel;
         try (ModernTooltipRenderer.CallerGlState ignored =
                      ModernTooltipRenderer.CallerGlState.capture()) {
-            GlStateManager.pushMatrix();
+            drawIconDecoration(stack, x, y, appearance);
+            GlStateManager.enableTexture2D();
+            GlStateManager.enableAlpha();
+            TooltipPreviewRenderers.preparePreviewDepthLayer();
+            GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
+            RenderHelper.enableGUIStandardItemLighting();
+            renderItem.zLevel = 500.0F;
             try {
-                float centerX = x + ICON_SIZE / 2.0F;
-                float centerY = y + ICON_SIZE / 2.0F;
-                GlStateManager.translate(centerX, centerY, 0.0F);
-                GlStateManager.scale(iconScale, iconScale, 1.0F);
-                GlStateManager.translate(-centerX, -centerY, 0.0F);
-                drawIconDecoration(stack, x, y, appearance);
-                GlStateManager.enableTexture2D();
-                GlStateManager.enableAlpha();
-                TooltipPreviewRenderers.preparePreviewDepthLayer();
-                GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-                RenderHelper.enableGUIStandardItemLighting();
-                renderItem.zLevel = 500.0F;
+                // Keep the 16x16 item pass on integer coordinates. Scaling this pass to 0.78
+                // during the header animation drops edge texels with nearest-neighbour atlases.
                 renderItem.renderItemAndEffectIntoGUI(stack, x, y);
                 renderItem.renderItemOverlayIntoGUI(Minecraft.getMinecraft().fontRenderer,
                         stack, x, y, stack.getCount() > 1 ? Integer.toString(stack.getCount()) : "");
@@ -183,7 +178,6 @@ final class TooltipHeaderLayout {
                 renderItem.zLevel = oldZLevel;
                 RenderHelper.disableStandardItemLighting();
                 GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-                GlStateManager.popMatrix();
             }
         }
     }

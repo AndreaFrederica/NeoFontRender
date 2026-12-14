@@ -143,7 +143,7 @@ final class TooltipLayout {
     static TooltipLayout calculate(RenderTooltipEvent.Pre event, boolean[] compactSource,
                                    TooltipConfig.Profile profile,
                                    ThaumcraftTooltipCompat.Context thaumcraftContext) {
-        if (thaumcraftContext != null) {
+        if (thaumcraftContext != null && !thaumcraftContext.node) {
             return calculateThaumcraft(event, compactSource, profile, thaumcraftContext);
         }
         FontRenderer font = event.getFontRenderer();
@@ -228,8 +228,7 @@ final class TooltipLayout {
                 rawLineAdvances, textLines, activeProfile.rowScale(true, false), compactLines, rarity);
         int[] visualBounds = visualBounds(lines, textLines, compactLines, lineAdvances,
                 titleLines, activeProfile, activeProfile.offsetY, visualPlan, event.getStack(), header, rarity);
-        // Positive Y offset places the tooltip above the cursor, matching the old
-        // symmetric behavior while allowing horizontal and vertical gaps to differ.
+        // Positive Y offsets move the outer border down in GUI space.
         int y = event.getY() + cursorOffsetY + TooltipConfig.topPadding - visualBounds[0];
         y = Math.max(TooltipConfig.topPadding + extents.top - visualBounds[0], Math.min(y,
                 event.getScreenHeight() - visualBounds[1] - TooltipConfig.bottomPadding - extents.bottom));
@@ -269,12 +268,13 @@ final class TooltipLayout {
                 event.getStack(), source, font, maxWidth);
         int width = visualPlanContentWidth(lineWidths, visualPlan, event.getStack(), titleLines, rarity);
 
+        // Forge listeners can rescale both the matrix and event coordinates (ScalingGUIs).
         boolean placeLeft = context.right;
-        if (!placeLeft && context.cursorX + width + 24 > event.getScreenWidth()) {
+        if (!placeLeft && event.getX() + width + 24 > event.getScreenWidth()) {
             placeLeft = true;
         }
-        int available = placeLeft ? context.cursorX - 24 - 8
-                : event.getScreenWidth() - context.cursorX - 24;
+        int available = placeLeft ? event.getX() - 24 - 8
+                : event.getScreenWidth() - event.getX() - 24;
         if (available > 0 && width > available) maxWidth = Math.min(maxWidth, available);
         visualPlan = visualPlan.constrain(maxWidth);
         width = visualPlan.contentWidth(maxWidth(lineWidths));
@@ -305,7 +305,7 @@ final class TooltipLayout {
             width = visualPlanContentWidth(lineWidths, visualPlan, event.getStack(), titleLines, rarity);
         }
 
-        int x = placeLeft ? context.cursorX - width - 24 : context.cursorX + 12;
+        int x = placeLeft ? event.getX() - width - 24 : event.getX() + 12;
         List<Integer> rawLineAdvances = lineAdvances(lines, compactLines, activeProfile, titleLines, textLines);
         List<Integer> lineAdvances = new ArrayList<>(rawLineAdvances);
         addHeaderAdvance(lineAdvances, event.getStack(), titleLines);
@@ -314,7 +314,7 @@ final class TooltipLayout {
                 rawLineAdvances, textLines, activeProfile.rowScale(true, false), compactLines, rarity);
         int[] visualBounds = visualBounds(lines, textLines, compactLines, lineAdvances,
                 titleLines, activeProfile, activeProfile.offsetY, visualPlan, event.getStack(), header, rarity);
-        int y = context.cursorY - 12;
+        int y = event.getY() - 12;
         y = Math.max(TooltipConfig.topPadding + extents.top - visualBounds[0], Math.min(y,
                 event.getScreenHeight() - visualBounds[1] - TooltipConfig.bottomPadding - extents.bottom));
         x = Math.max(leftPadding + extents.left, Math.min(x,

@@ -148,9 +148,9 @@ final class TooltipConfig {
     /** Space between the divider line and the first body row. */
     static int dividerBottomMargin = 3;
     /** Legacy symmetric cursor gap retained for config compatibility. */
-    static int cursorOffset = 0;
-    static int cursorOffsetX = 0;
-    static int cursorOffsetY = 0;
+    static int cursorOffset = 12;
+    static int cursorOffsetX = 12;
+    static int cursorOffsetY = 12;
     static int maxWidth = 0;
     static int[] fillColors = DEFAULT_FILL.clone();
     static int[] borderColors = DEFAULT_BORDER.clone();
@@ -298,7 +298,7 @@ final class TooltipConfig {
         lineHeight = config.getInt("layout.lineHeight", 10, 8, 24);
         dividerTopMargin = config.getInt("layout.dividerTopMargin", 0, 0, 16);
         dividerBottomMargin = config.getInt("layout.dividerBottomMargin", 3, 0, 16);
-        cursorOffset = config.getInt("layout.cursorOffset", 0, 0, 64);
+        cursorOffset = config.getInt("layout.cursorOffset", 12, 0, 64);
         cursorOffsetX = config.getInt("layout.cursorOffsetX", cursorOffset, -64, 64);
         cursorOffsetY = config.getInt("layout.cursorOffsetY", cursorOffset, -64, 64);
         maxWidth = config.getInt("layout.maxWidth", 0, 0, 1024);
@@ -610,9 +610,9 @@ final class TooltipConfig {
                 .define("layout.lineHeight", 10, "Distance between text baselines.")
                 .define("layout.dividerTopMargin", 0, "Space between title text and the divider.")
                 .define("layout.dividerBottomMargin", 3, "Space between the divider and body text.")
-                .define("layout.cursorOffset", 0, "Legacy symmetric distance from the mouse cursor.")
-                .define("layout.cursorOffsetX", 0, "Horizontal tooltip distance from the mouse cursor; negative values move it toward the cursor.")
-                .define("layout.cursorOffsetY", 0, "Vertical tooltip distance from the mouse cursor; positive values move it downward.")
+                .define("layout.cursorOffset", 12, "Legacy symmetric distance from the mouse cursor.")
+                .define("layout.cursorOffsetX", 12, "Horizontal tooltip distance from the mouse cursor; negative values move it toward the cursor.")
+                .define("layout.cursorOffsetY", 12, "Vertical tooltip distance from the mouse cursor; positive values move it downward.")
                 .define("layout.maxWidth", 0, "Maximum text width; zero uses Forge/screen limits.")
                 .define("tooltip.fillColors", colorStrings(DEFAULT_FILL), "Four ARGB colors: UL, UR, LR, LL.")
                 .define("tooltip.borderColors", colorStrings(DEFAULT_BORDER), "Four ARGB colors: UL, UR, LR, LL.");

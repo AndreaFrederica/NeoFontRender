@@ -89,6 +89,14 @@ final class ModernTooltipRenderer {
         }
 
         TooltipPanelBounds panel = layout.panelBounds();
+        if (thaumcraftContext != null && ThaumcraftTooltipCompat.TRACE) {
+            java.nio.FloatBuffer matrix = org.lwjgl.BufferUtils.createFloatBuffer(16);
+            org.lwjgl.opengl.GL11C.glGetFloatv(GL11.GL_MODELVIEW_MATRIX, matrix);
+            org.apache.logging.log4j.LogManager.getLogger("UIE-TC").info(
+                    "Forge anchor={},{} screen={}x{} panel={},{} modelview scale={},{} translation={},{}",
+                    event.getX(), event.getY(), event.getScreenWidth(), event.getScreenHeight(),
+                    panel.left, panel.top, matrix.get(0), matrix.get(5), matrix.get(12), matrix.get(13));
+        }
         int panelLeft = panel.left, panelTop = panel.top;
         int panelRight = panel.right, panelBottom = panel.bottom;
         if (LegendaryTooltipCompat.prefersPanel(event.getStack())) {
