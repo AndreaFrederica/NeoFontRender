@@ -450,8 +450,11 @@ jobs:
         run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
 
       - name: Build and stage Revo UI bundle
+        env:
+          MODULARUI_JAR: ${{ github.workspace }}/external/ModularUI/build/libs/modularui-${{ needs.release-meta.outputs.version }}.jar
         run: >-
           ./gradlew
+          -Plocal_modularui_jar="$MODULARUI_JAR"
           :engine:audio:testBundledAudio
           :addons:ui-enhancements:stageUiEnhancementsRelease
           :addons:ui-enhancements-controller:stageUiEnhancementsControllerRelease
