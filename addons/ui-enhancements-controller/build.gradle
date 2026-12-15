@@ -37,6 +37,7 @@ if (!outlands) sourceSets.test.java.srcDir 'src/cleanroomTest/java'
 
 def sdlJavaVersion = nfrVersion('sdl_java_version')
 def sdlNativeVersion = nfrVersion('sdl_native_version')
+def localModularUiPath = project.findProperty('local_modularui_jar')?.toString()?.trim()
 
 unimined.minecraft {
     version nfrVersion('minecraft_version')
@@ -50,6 +51,7 @@ dependencies {
     compileOnly project(':')
     compileOnly project(':addons:ui-enhancements')
     if (outlands) compileOnly project(':modularui-otl')
+    else if (localModularUiPath) compileOnly files(file(localModularUiPath))
     else compileOnly("io.github.andreafrederica:modularui:${nfrVersion('modularui_version')}") { transitive = false }
     compileOnly 'com.cleanroommc:lwjglxx:1.1.21'
     compileOnly 'org.lwjgl.lwjgl:lwjgl:2.9.4-nightly-20150209'

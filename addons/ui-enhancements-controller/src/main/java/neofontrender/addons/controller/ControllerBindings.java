@@ -189,7 +189,7 @@ public final class ControllerBindings {
         add(result, slots, InputAction.CAMERA_TRANSLATE_Y, ControllerControls.RIGHT_TRIGGER, false);
         add(result, slots, InputAction.CAMERA_TRANSLATE_Y, ControllerControls.LEFT_TRIGGER, true);
         add(result, slots, InputAction.CAMERA_TRANSLATE_Z, ControllerControls.LEFT_STICK_Y, true);
-        add(result, slots, InputAction.PLAYER_MOVE_FORWARD, ControllerControls.LEFT_STICK_Y, true);
+        add(result, slots, InputAction.PLAYER_MOVE_FORWARD, ControllerControls.LEFT_STICK_Y, false);
         add(result, slots, InputAction.PLAYER_MOVE_STRAFE, ControllerControls.LEFT_STICK_X, true);
         // MSFS-style gamepad layout: left stick is the flight stick, right stick remains camera.
         add(result, slots, InputAction.FLIGHT_PITCH, ControllerControls.LEFT_STICK_Y, false);
