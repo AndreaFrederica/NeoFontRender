@@ -12,7 +12,7 @@ on:
           - main
           - uie
       publish:
-        description: Publish the selected target (UIE is currently GitHub-only)
+        description: Publish the selected target to GitHub (CurseForge uses a separate file selection)
         required: true
         default: false
         type: boolean
@@ -384,30 +384,14 @@ jobs:
           tag_name: ${{ needs.release-meta.outputs.tag }}
           name: Revo Font ${{ needs.release-meta.outputs.version }}
           files: |
-            build/release/main/*.jar
-            build/otl/release/main/*-otl.jar
+            build/release/main/*-core.jar
+            build/release/main/*-full.jar
+            build/otl/release/main/*-core-otl.jar
+            build/otl/release/main/*-full-otl.jar
             build/release/modularui/*.jar
             build/otl/release/modularui/*-otl.jar
           generate_release_notes: true
           fail_on_unmatched_files: true
-
-      - name: Publish main release to CurseForge
-        if: needs.release-meta.outputs.kind == 'main' && needs.release-meta.outputs.publish == 'true'
-        uses: Kira-NT/mc-publish@v3
-        with:
-          files: build/release/main/*.jar
-          name: Revo Font ${{ needs.release-meta.outputs.version }}
-          version: ${{ needs.release-meta.outputs.version }}
-          version-type: release
-          loaders: forge
-          game-versions: 1.12.2
-          game-version-filter: none
-          environment: client
-          curseforge-id: 1617673
-          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
-          retry-attempts: 2
-          retry-delay: 10000
-          fail-mode: fail
 
   package-uie:
     name: Package and publish Revo UI
@@ -450,11 +434,8 @@ jobs:
         run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
 
       - name: Build and stage Revo UI bundle
-        env:
-          MODULARUI_JAR: ${{ github.workspace }}/external/ModularUI/build/libs/modularui-${{ needs.release-meta.outputs.version }}.jar
         run: >-
           ./gradlew
-          -Plocal_modularui_jar="$MODULARUI_JAR"
           :engine:audio:testBundledAudio
           :addons:ui-enhancements:stageUiEnhancementsRelease
           :addons:ui-enhancements-controller:stageUiEnhancementsControllerRelease
@@ -470,6 +451,7 @@ jobs:
           stages=(
             :modularui-otl:stageModularUiRelease
             :addons:ui-enhancements:stageUiEnhancementsRelease
+            :addons:ui-enhancements-controller:stageUiEnhancementsControllerRelease
             :addons:ui-enhancements-server:stageUiEnhancementsServerRelease
             :addons:electric-elytra:stageElectricElytraRelease
             :addons:mui-xml-showcase:stageMuiXmlShowcaseRelease
@@ -532,6 +514,7 @@ jobs:
             build/release/uie/*.jar
             build/otl/release/uie/*-otl.jar
             build/release/uie-controller/*.jar
+            build/otl/release/uie-controller/*-otl.jar
             build/release/uie-server/*.jar
             build/otl/release/uie-server/*-otl.jar
             build/release/electric-elytra/*.jar
@@ -549,19 +532,15 @@ jobs:
           name: Revo UI ${{ needs.release-meta.outputs.version }}
           body: |
             Install the Revo UI JAR for OGG Vorbis playback and English spell checking.
-            Add the matching Revo UI Extras JAR for MP3, FLAC, WAV, seeking, local album tags, and Simplified Chinese spell checking.
+            Use matching Extras for optional codecs and Chinese spell checking. Choose -otl for Outlands and unsuffixed files for Cleanroom.
           files: |
             build/release/modularui/*.jar
             build/otl/release/modularui/*-otl.jar
             build/release/uie/neofontrender-ui-enhancements-${{ needs.release-meta.outputs.version }}.jar
             build/release/uie/neofontrender-ui-enhancements-extras-${{ needs.release-meta.outputs.version }}.jar
-            build/otl/release/uie/*-otl.jar
+            build/otl/release/uie/neofontrender-ui-enhancements-extras-${{ needs.release-meta.outputs.version }}-otl.jar
+            build/otl/release/uie/neofontrender-ui-enhancements-${{ needs.release-meta.outputs.version }}-otl.jar
             build/release/uie-controller/*.jar
-            build/release/uie-server/*.jar
-            build/otl/release/uie-server/*-otl.jar
-            build/release/electric-elytra/*.jar
-            build/otl/release/electric-elytra/*-otl.jar
-            build/release/mui-xml-showcase/*.jar
-            build/otl/release/mui-xml-showcase/*-otl.jar
+            build/otl/release/uie-controller/*-otl.jar
           generate_release_notes: true
           fail_on_unmatched_files: true
