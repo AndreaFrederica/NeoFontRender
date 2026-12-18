@@ -542,5 +542,7 @@ jobs:
             build/otl/release/uie/neofontrender-ui-enhancements-${{ needs.release-meta.outputs.version }}-otl.jar
             build/release/uie-controller/*.jar
             build/otl/release/uie-controller/*-otl.jar
+            build/release/uie-server/*.jar
+            build/otl/release/uie-server/*-otl.jar
           generate_release_notes: true
           fail_on_unmatched_files: true

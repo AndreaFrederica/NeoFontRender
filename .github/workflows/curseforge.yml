@@ -7,6 +7,9 @@ on:
         type: choice
         options: [mui, font, ui]
         required: true
+      ui-tag:
+        description: 'GitHub release tag for ui (uie/X.Y.Z)'
+        type: string
 permissions:
   contents: read
 concurrency: cf-${{ inputs.target }}
@@ -17,36 +20,72 @@ jobs:
       fail-fast: false
       max-parallel: 2
       matrix:
-        include: ${{ fromJSON(inputs.target == 'mui' && '[{"group":"mui","loader":"Cleanroom","file":"modularui-3.5.0.jar","title":"modularui-3.5.0.jar"},{"group":"mui","loader":"Outlands","file":"modularui-3.5.0-otl.jar","title":"modularui-3.5.0-otl.jar"}]' || inputs.target == 'ui' && '[{"group":"ui","loader":"Cleanroom","file":"neofontrender-ui-enhancements-0.9.1.jar","title":"Revo UI-crl-0.9.1.jar"},{"group":"ui","loader":"Cleanroom","file":"neofontrender-ui-enhancements-controller-0.2.1.jar","title":"Revo UI-controller-crl-0.2.1.jar"},{"group":"ui","loader":"Outlands","file":"neofontrender-ui-enhancements-0.9.1-otl.jar","title":"Revo UI-0.9.1-otl.jar"},{"group":"ui","loader":"Outlands","file":"neofontrender-ui-enhancements-controller-0.2.1-otl.jar","title":"Revo UI-controller-0.2.1-otl.jar"},{"group":"ui","loader":"Outlands","file":"neofontrender-ui-enhancements-extras-0.9.1-otl.jar","title":"Revo UI-extras-0.9.1-otl.jar"}]' || '[{"group":"font","loader":"Cleanroom","file":"neofontrender-0.9.1-full.jar","title":"Revo Font 0.9.1 Full"},{"group":"font","loader":"Cleanroom","file":"neofontrender-0.9.1-core.jar","title":"Revo Font 0.9.1"},{"group":"font","loader":"Outlands","file":"neofontrender-0.9.1-full-otl.jar","title":"Revo Font-0.9.1-otl.jar"},{"group":"font","loader":"Outlands","file":"neofontrender-0.9.1-core-otl.jar","title":"Revo Font-core-0.9.1-otl.jar"}]') }}
+        include: ${{ fromJSON(inputs.target == 'mui' && '[{"group":"mui","loader":"Cleanroom","file":"modularui-3.5.0.jar","title":"modularui-3.5.0.jar"},{"group":"mui","loader":"Outlands","file":"modularui-3.5.0-otl.jar","title":"modularui-3.5.0-otl.jar"}]' || inputs.target == 'ui' && '[{"group":"ui","component":"main","loader":"Cleanroom"},{"group":"ui","component":"main","loader":"Outlands"},{"group":"ui","component":"controller","loader":"Cleanroom"},{"group":"ui","component":"controller","loader":"Outlands"},{"group":"ui","component":"extras","loader":"Outlands"},{"group":"ui","component":"server","loader":"Cleanroom"},{"group":"ui","component":"server","loader":"Outlands"}]' || '[{"group":"font","loader":"Cleanroom","file":"neofontrender-0.9.1-full.jar","title":"Revo Font 0.9.1 Full"},{"group":"font","loader":"Cleanroom","file":"neofontrender-0.9.1-core.jar","title":"Revo Font 0.9.1"},{"group":"font","loader":"Outlands","file":"neofontrender-0.9.1-full-otl.jar","title":"Revo Font-0.9.1-otl.jar"},{"group":"font","loader":"Outlands","file":"neofontrender-0.9.1-core-otl.jar","title":"Revo Font-core-0.9.1-otl.jar"}]') }}
     steps:
       - name: Download and verify GitHub release asset
         env:
           GH_TOKEN: ${{ github.token }}
           FILE: ${{ matrix.file }}
           GROUP: ${{ matrix.group }}
+          COMPONENT: ${{ matrix.component }}
+          LOADER: ${{ matrix.loader }}
+          UI_TAG: ${{ inputs.ui-tag }}
+          TITLE: ${{ matrix.title }}
         run: |
           set -euo pipefail
           case "$GROUP" in
             mui) repo=AndreaFrederica/ModularUI; tag=v3.5.0; project=1663175 ;;
             font) repo="$GITHUB_REPOSITORY"; tag=0.9.1; project=1617673 ;;
-            ui) repo="$GITHUB_REPOSITORY"; tag=uie/0.9.1; project=1620532 ;;
+            ui)
+              # Each addon has its own release version and CurseForge project.
+              repo="$GITHUB_REPOSITORY"
+              tag="$UI_TAG"
+              [[ "$tag" =~ ^uie/[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Specify ui-tag as uie/X.Y.Z'; exit 1; }
+              case "$COMPONENT" in
+                main) project=1620532; prefix='' ;;
+                extras) project=1884280; prefix=extras- ;;
+                controller) project=1884282; prefix=controller- ;;
+                server) project=1884342; prefix=server- ;;
+                *) exit 1 ;;
+              esac
+
+              # Match only installable JARs for the selected loader.
+              suffix=''
+              [[ "$LOADER" != Outlands ]] || suffix=-otl
+              pattern="^neofontrender-ui-enhancements-${prefix}[0-9]+[.][0-9]+[.][0-9]+${suffix}[.]jar$"
+              assets=$(gh release view "$tag" -R "$repo" --json assets)
+              mapfile -t matches < <(jq -r '.assets[].name' <<< "$assets" | grep -Ex "$pattern")
+              [[ ${#matches[@]} == 1 ]] || { echo "Expected one $COMPONENT JAR for $LOADER in $tag"; exit 1; }
+              FILE=${matches[0]}
+              label=$prefix
+              [[ "$LOADER" != Cleanroom ]] || label+=crl-
+              TITLE="Revo UI-${label}${FILE#neofontrender-ui-enhancements-${prefix}}"
+              ;;
           esac
-          digest=$(gh release view "$tag" -R "$repo" --json assets --jq ".assets[] | select(.name==\"$FILE\") | .digest")
+
+          # Verify the exact asset before passing its metadata to mc-publish.
+          if [[ "$GROUP" != ui ]]; then
+            assets=$(gh release view "$tag" -R "$repo" --json assets)
+          fi
+          digest=$(jq -er --arg file "$FILE" '.assets[] | select(.name == $file) | .digest' <<< "$assets")
           gh release download "$tag" -R "$repo" -p "$FILE"
           echo "${digest#sha256:}  $FILE" | sha256sum -c -
           unzip -tq "$FILE"
+          echo "ASSET=$FILE" >> "$GITHUB_ENV"
+          echo "DISPLAY_NAME=$TITLE" >> "$GITHUB_ENV"
           echo "PROJECT=$project" >> "$GITHUB_ENV"
           echo "VERSION=$(grep -oE '[0-9]+\.[0-9]+\.[0-9]+' <<< "$FILE")" >> "$GITHUB_ENV"
       - uses: Kira-NT/mc-publish@c23376546a97f5ba7984e94445da359459b14419
         with:
-          files: ${{ matrix.file }}
-          name: ${{ matrix.title }}
+          files: ${{ env.ASSET }}
+          name: ${{ env.DISPLAY_NAME }}
           version: ${{ env.VERSION }}
-          changelog: ${{ contains(matrix.file, 'extras') && 'Cleanroom and Outlands' || matrix.loader }} build for Minecraft 1.12.2.
+          changelog: ${{ matrix.component == 'extras' && 'Cleanroom and Outlands' || matrix.loader }} build for Minecraft 1.12.2.
           version-type: release
           loaders: forge
           game-versions: 1.12.2
           game-version-filter: none
+          curseforge-environment: ${{ matrix.component == 'server' && 'server' || 'client | server' }}
           curseforge-id: ${{ env.PROJECT }}
           curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
           fail-mode: fail
