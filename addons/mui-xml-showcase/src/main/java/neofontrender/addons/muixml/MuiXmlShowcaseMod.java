@@ -15,7 +15,7 @@ import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
 public final class MuiXmlShowcaseMod {
     public static final String MOD_ID = "neofontrender_mui_xml_showcase";
     public static final String MOD_NAME = "MUI XML Showcase";
-    public static final String VERSION = "0.1.0";
+    public static final String VERSION = "0.1.1";
 
     @SidedProxy(
             clientSide = "neofontrender.addons.muixml.client.ShowcaseClientProxy",

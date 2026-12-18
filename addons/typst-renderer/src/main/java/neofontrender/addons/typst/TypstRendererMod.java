@@ -12,7 +12,7 @@ import net.minecraftforge.fml.common.Loader;
 public final class TypstRendererMod {
     public static final String MOD_ID = "neofontrender_typst_renderer";
     public static final String MOD_NAME = "NFR Typst Renderer";
-    public static final String VERSION = "0.1.0";
+    public static final String VERSION = "0.2.1";
     public static final String DEPENDENCIES =
             "required-after:neofontrender@[0.6.0,)";
 

@@ -544,5 +544,9 @@ jobs:
             build/otl/release/uie-controller/*-otl.jar
             build/release/uie-server/*.jar
             build/otl/release/uie-server/*-otl.jar
+            build/release/electric-elytra/*.jar
+            build/otl/release/electric-elytra/*-otl.jar
+            build/release/mui-xml-showcase/*.jar
+            build/otl/release/mui-xml-showcase/*-otl.jar
           generate_release_notes: true
           fail_on_unmatched_files: true

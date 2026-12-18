@@ -21,7 +21,7 @@ import neofontrender.addons.electricelytra.network.ElectricElytraNetwork;
 public final class ElectricElytraMod {
     public static final String MOD_ID = "neofontrender_electric_elytra";
     public static final String MOD_NAME = "Revo Electric Elytra";
-    public static final String VERSION = "0.1.0";
+    public static final String VERSION = "0.1.1";
 
     @SidedProxy(
             clientSide = "neofontrender.addons.electricelytra.client.ClientProxy",

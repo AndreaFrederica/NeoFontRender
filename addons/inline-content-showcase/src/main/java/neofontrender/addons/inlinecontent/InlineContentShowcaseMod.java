@@ -15,7 +15,7 @@ import neofontrender.addons.inlinecontent.client.InlineContentShowcaseClient;
 public final class InlineContentShowcaseMod {
     public static final String MOD_ID = "neofontrender_inline_content_showcase";
     public static final String MOD_NAME = "NFR Inline Content Showcase";
-    public static final String VERSION = "0.1.0";
+    public static final String VERSION = "0.1.1";
 
     @Mod.EventHandler
     public void init(FMLInitializationEvent event) {

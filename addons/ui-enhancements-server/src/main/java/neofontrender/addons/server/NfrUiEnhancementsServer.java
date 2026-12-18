@@ -21,7 +21,7 @@ import neofontrender.addons.flight.network.FlightRollNetwork;
 )
 public final class NfrUiEnhancementsServer {
     public static final String MOD_ID = "neofontrender_ui_enhancements_server";
-    public static final String VERSION = "0.2.0";
+    public static final String VERSION = "0.2.1";
 
     @Mod.EventHandler
     public void preInit(FMLPreInitializationEvent event) {

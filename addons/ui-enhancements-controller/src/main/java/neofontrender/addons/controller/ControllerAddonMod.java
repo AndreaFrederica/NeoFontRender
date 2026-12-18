@@ -28,7 +28,7 @@ import org.apache.logging.log4j.Logger;
 public final class ControllerAddonMod {
     public static final String MOD_ID = "neofontrender_ui_enhancements_controller";
     public static final String MOD_NAME = "Revo UI Controller Support";
-    public static final String VERSION = "0.1.0";
+    public static final String VERSION = "0.2.2";
     public static final Logger LOGGER = LogManager.getLogger(MOD_NAME);
 
     private static SdlDeviceManager deviceManager;

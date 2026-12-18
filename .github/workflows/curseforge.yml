@@ -5,10 +5,13 @@ on:
     inputs:
       target:
         type: choice
-        options: [mui, font, ui]
+        options: [mui, font, ui, typst]
         required: true
       ui-tag:
         description: 'GitHub release tag for ui (uie/X.Y.Z)'
+        type: string
+      typst-tag:
+        description: 'GitHub release tag for Typ Render (typst/X.Y.Z)'
         type: string
 permissions:
   contents: read
@@ -20,7 +23,13 @@ jobs:
       fail-fast: false
       max-parallel: 2
       matrix:
-        include: ${{ fromJSON(inputs.target == 'mui' && '[{"group":"mui","loader":"Cleanroom","file":"modularui-3.5.0.jar","title":"modularui-3.5.0.jar"},{"group":"mui","loader":"Outlands","file":"modularui-3.5.0-otl.jar","title":"modularui-3.5.0-otl.jar"}]' || inputs.target == 'ui' && '[{"group":"ui","component":"main","loader":"Cleanroom"},{"group":"ui","component":"main","loader":"Outlands"},{"group":"ui","component":"controller","loader":"Cleanroom"},{"group":"ui","component":"controller","loader":"Outlands"},{"group":"ui","component":"extras","loader":"Outlands"},{"group":"ui","component":"server","loader":"Cleanroom"},{"group":"ui","component":"server","loader":"Outlands"}]' || '[{"group":"font","loader":"Cleanroom","file":"neofontrender-0.9.1-full.jar","title":"Revo Font 0.9.1 Full"},{"group":"font","loader":"Cleanroom","file":"neofontrender-0.9.1-core.jar","title":"Revo Font 0.9.1"},{"group":"font","loader":"Outlands","file":"neofontrender-0.9.1-full-otl.jar","title":"Revo Font-0.9.1-otl.jar"},{"group":"font","loader":"Outlands","file":"neofontrender-0.9.1-core-otl.jar","title":"Revo Font-core-0.9.1-otl.jar"}]') }}
+        include: >-
+          ${{ fromJSON(
+            inputs.target == 'mui' && '[{"group":"mui","loader":"Cleanroom","file":"modularui-3.5.0.jar","title":"modularui-3.5.0.jar"},{"group":"mui","loader":"Outlands","file":"modularui-3.5.0-otl.jar","title":"modularui-3.5.0-otl.jar"}]' ||
+            inputs.target == 'typst' && '[{"group":"typst","loader":"Cleanroom"},{"group":"typst","loader":"Outlands"}]' ||
+            inputs.target == 'ui' && '[{"group":"ui","component":"main","loader":"Cleanroom"},{"group":"ui","component":"main","loader":"Outlands"},{"group":"ui","component":"controller","loader":"Cleanroom"},{"group":"ui","component":"controller","loader":"Outlands"},{"group":"ui","component":"extras","loader":"Outlands"},{"group":"ui","component":"server","loader":"Cleanroom"},{"group":"ui","component":"server","loader":"Outlands"}]' ||
+            '[{"group":"font","loader":"Cleanroom","file":"neofontrender-0.9.2-full.jar","title":"Revo Font 0.9.2 Full"},{"group":"font","loader":"Cleanroom","file":"neofontrender-0.9.2-core.jar","title":"Revo Font 0.9.2"},{"group":"font","loader":"Outlands","file":"neofontrender-0.9.2-full-otl.jar","title":"Revo Font-0.9.2-otl.jar"},{"group":"font","loader":"Outlands","file":"neofontrender-0.9.2-core-otl.jar","title":"Revo Font-core-0.9.2-otl.jar"}]'
+          ) }}
     steps:
       - name: Download and verify GitHub release asset
         env:
@@ -29,13 +38,25 @@ jobs:
           GROUP: ${{ matrix.group }}
           COMPONENT: ${{ matrix.component }}
           LOADER: ${{ matrix.loader }}
+          TYPST_TAG: ${{ inputs.typst-tag }}
           UI_TAG: ${{ inputs.ui-tag }}
           TITLE: ${{ matrix.title }}
         run: |
           set -euo pipefail
           case "$GROUP" in
             mui) repo=AndreaFrederica/ModularUI; tag=v3.5.0; project=1663175 ;;
-            font) repo="$GITHUB_REPOSITORY"; tag=0.9.1; project=1617673 ;;
+            font) repo="$GITHUB_REPOSITORY"; tag=0.9.2; project=1617673 ;;
+            typst)
+              # Typst releases also include showcase JARs. Only publish the renderer.
+              repo="$GITHUB_REPOSITORY"
+              tag="$TYPST_TAG"
+              project=1884380
+              [[ "$tag" =~ ^typst/[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Specify typst-tag as typst/X.Y.Z'; exit 1; }
+              version=${tag#typst/}
+              [[ "$LOADER" != Outlands ]] || version+=-otl
+              FILE="neofontrender-typst-renderer-$version.jar"
+              TITLE="Revo UI: Typ Render $version ($LOADER)"
+              ;;
             ui)
               # Each addon has its own release version and CurseForge project.
               repo="$GITHUB_REPOSITORY"
@@ -85,7 +106,8 @@ jobs:
           loaders: forge
           game-versions: 1.12.2
           game-version-filter: none
-          curseforge-environment: ${{ matrix.component == 'server' && 'server' || 'client | server' }}
+          curseforge-dependencies: ${{ matrix.group == 'typst' && fromJSON('"revo-font(required)\nrevo-ui(optional)"') || '' }}
+          curseforge-environment: ${{ matrix.group == 'typst' && 'client' || matrix.component == 'server' && 'server' || 'client | server' }}
           curseforge-id: ${{ env.PROJECT }}
           curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
           fail-mode: fail
