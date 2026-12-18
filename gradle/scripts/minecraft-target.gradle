@@ -2,6 +2,17 @@ apply plugin: outlands ? 'top.outlands.unimined' : 'xyz.wagyourtail.unimined'
 
 if (outlands) {
     repositories {
+        // MCP stable mappings are ZIP-only. Avoid POM lookups on the Outlands mirror.
+        exclusiveContent {
+            forRepository {
+                maven {
+                    url = 'https://maven.minecraftforge.net/'
+                    metadataSources { artifact() }
+                }
+            }
+            filter { includeModule('de.oceanlabs.mcp', 'mcp_stable') }
+        }
+
         exclusiveContent {
             forRepository { mavenCentral() }
             filter { includeGroupByRegex('org[.]jetbrains[.]kotlin.*') }

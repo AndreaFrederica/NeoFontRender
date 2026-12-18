@@ -28,7 +28,7 @@ jobs:
             inputs.target == 'mui' && '[{"group":"mui","loader":"Cleanroom","file":"modularui-3.5.0.jar","title":"modularui-3.5.0.jar"},{"group":"mui","loader":"Outlands","file":"modularui-3.5.0-otl.jar","title":"modularui-3.5.0-otl.jar"}]' ||
             inputs.target == 'typst' && '[{"group":"typst","loader":"Cleanroom"},{"group":"typst","loader":"Outlands"}]' ||
             inputs.target == 'ui' && '[{"group":"ui","component":"main","loader":"Cleanroom"},{"group":"ui","component":"main","loader":"Outlands"},{"group":"ui","component":"controller","loader":"Cleanroom"},{"group":"ui","component":"controller","loader":"Outlands"},{"group":"ui","component":"extras","loader":"Outlands"},{"group":"ui","component":"server","loader":"Cleanroom"},{"group":"ui","component":"server","loader":"Outlands"}]' ||
-            '[{"group":"font","loader":"Cleanroom","file":"neofontrender-0.9.2-full.jar","title":"Revo Font 0.9.2 Full"},{"group":"font","loader":"Cleanroom","file":"neofontrender-0.9.2-core.jar","title":"Revo Font 0.9.2"},{"group":"font","loader":"Outlands","file":"neofontrender-0.9.2-full-otl.jar","title":"Revo Font-0.9.2-otl.jar"},{"group":"font","loader":"Outlands","file":"neofontrender-0.9.2-core-otl.jar","title":"Revo Font-core-0.9.2-otl.jar"}]'
+            '[{"group":"font","loader":"Cleanroom","file":"neofontrender-0.9.3-full.jar","title":"Revo Font 0.9.3 Full"},{"group":"font","loader":"Cleanroom","file":"neofontrender-0.9.3-core.jar","title":"Revo Font 0.9.3"},{"group":"font","loader":"Outlands","file":"neofontrender-0.9.3-full-otl.jar","title":"Revo Font-0.9.3-otl.jar"},{"group":"font","loader":"Outlands","file":"neofontrender-0.9.3-core-otl.jar","title":"Revo Font-core-0.9.3-otl.jar"}]'
           ) }}
     steps:
       - name: Download and verify GitHub release asset
@@ -45,7 +45,7 @@ jobs:
           set -euo pipefail
           case "$GROUP" in
             mui) repo=AndreaFrederica/ModularUI; tag=v3.5.0; project=1663175 ;;
-            font) repo="$GITHUB_REPOSITORY"; tag=0.9.2; project=1617673 ;;
+            font) repo="$GITHUB_REPOSITORY"; tag=0.9.3; project=1617673 ;;
             typst)
               # Typst releases also include showcase JARs. Only publish the renderer.
               repo="$GITHUB_REPOSITORY"
