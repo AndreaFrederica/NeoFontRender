@@ -104,10 +104,12 @@ final class NutritionTooltipBlock implements TooltipVisualBlock {
                 GlStateManager.color(1, 1, 1, 1);
                 Minecraft.getMinecraft().getTextureManager().bindTexture(drink ? WATER : GuiIngameForge.ICONS);
                 int v = drink ? 0 : 27;
-                for (int i = 0; i < icons && i * 2 < value; i++) {
-                    int u = (drink ? 36 : 52) + (warning ? 36 : 0) + (value < 2 * (i + 1) ? 9 : 0);
+                for (int i = 0; i < icons; i++) {
                     Gui.drawModalRectWithCustomSizedTexture(x + i * 9, y, drink ? 0 : 16, v, 9, 9, 256, 256);
-                    Gui.drawModalRectWithCustomSizedTexture(x + i * 9, y, u, v, 9, 9, 256, 256);
+                    if (i * 2 < value) {
+                        int u = (drink ? 36 : 52) + (warning ? 36 : 0) + (value < 2 * (i + 1) ? 9 : 0);
+                        Gui.drawModalRectWithCustomSizedTexture(x + i * 9, y, u, v, 9, 9, 256, 256);
+                    }
                 }
                 for (int i = 0; i < icons && i * 2 < secondary; i++)
                     NutritionIcons.outline(x + i * 9, y, drink, secondary / 2 - i, drink ? 0xFF6EE5FF : 0xFFFFCA47);

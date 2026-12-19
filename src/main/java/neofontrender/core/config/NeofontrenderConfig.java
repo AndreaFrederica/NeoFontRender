@@ -1720,7 +1720,7 @@ public final class NeofontrenderConfig {
             w.write("pulseMaximum = 1.0\n");
             w.write("\n");
             w.write("[ui]\n");
-            w.write("enableEasterEgg = true\n");
+            w.write("enableEasterEgg = false\n");
             w.write("showMainMenuBranding = true\n\n");
             w.write("[enchantment]\n");
             w.write("backend = \"awt\"\n");
@@ -2107,7 +2107,7 @@ public final class NeofontrenderConfig {
             compatThaumcraftTooltip = true;
             compatCustomMainMenu = true;
             compatFancyMenu = true;
-            enableEasterEgg = true;
+            enableEasterEgg = false;
             showMainMenuBranding = true;
             splashFontOverrideEnabled = true;
             fontStyle = 0;
@@ -2256,7 +2256,7 @@ public final class NeofontrenderConfig {
             compatThaumcraftTooltip = config.getOrElse("compat.thaumcraft.tooltip.enabled", true);
             compatCustomMainMenu = config.getOrElse("compat.custommainmenu.novaBranding", true);
             compatFancyMenu = config.getOrElse("compat.fancymenu.novaBranding", true);
-            enableEasterEgg = config.getOrElse("ui.enableEasterEgg", true);
+            enableEasterEgg = config.getOrElse("ui.enableEasterEgg", false);
             showMainMenuBranding = config.getOrElse("ui.showMainMenuBranding", true);
             splashFontOverrideEnabled = config.getOrElse("splash.enabled", true);
             fontStyle = config.getOrElse("font.style", 0);

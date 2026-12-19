@@ -24,6 +24,12 @@ import java.util.Map;
 public final class ControlsModel {
     public static final String ALL_CATEGORIES = "__ALL__";
 
+    public enum KeyVisualState {
+        UNBOUND,
+        BOUND,
+        CONFLICT
+    }
+
     public enum FilterMode {
         ALL,
         CONFLICTS,
@@ -68,6 +74,8 @@ public final class ControlsModel {
     private boolean keyLookupActive;
     private int lookupKeyCode;
     private KeyModifier lookupModifier = KeyModifier.NONE;
+    private int visualSelectedKeyCode;
+    private KeyModifier visualSelectedModifier = KeyModifier.NONE;
 
     public ControlsModel(GameSettings options) {
         this.options = options;
@@ -179,6 +187,69 @@ public final class ControlsModel {
         this.lookupModifier = KeyModifier.NONE;
     }
 
+    public int visualSelectedKeyCode() { return visualSelectedKeyCode; }
+
+    public KeyModifier visualSelectedModifier() { return visualSelectedModifier; }
+
+    public boolean hasVisualSelectedKey() { return visualSelectedKeyCode != 0; }
+
+    public void setVisualSelectedKey(int keyCode, KeyModifier modifier) {
+        this.visualSelectedKeyCode = keyCode;
+        this.visualSelectedModifier = modifier == null ? KeyModifier.NONE : modifier;
+    }
+
+    public void clearVisualSelectedKey() {
+        this.visualSelectedKeyCode = 0;
+        this.visualSelectedModifier = KeyModifier.NONE;
+    }
+
+    public List<KeyBinding> bindingsForKey(int keyCode, KeyModifier modifier) {
+        if (keyCode == 0) return Collections.emptyList();
+        KeyModifier targetMod = modifier == null ? KeyModifier.NONE : modifier;
+        List<KeyBinding> out = new ArrayList<>();
+        for (KeyBinding binding : allBindings) {
+            if (binding.getKeyCode() == keyCode && binding.getKeyModifier() == targetMod) {
+                out.add(binding);
+            }
+        }
+        return out;
+    }
+
+    public KeyVisualState keyVisualState(int keyCode, KeyModifier modifier) {
+        List<KeyBinding> list = bindingsForKey(keyCode, modifier);
+        if (list.isEmpty()) return KeyVisualState.UNBOUND;
+        if (list.size() > 1) return KeyVisualState.CONFLICT;
+        for (KeyBinding binding : list) {
+            if (hasConflict(binding)) return KeyVisualState.CONFLICT;
+        }
+        return KeyVisualState.BOUND;
+    }
+
+    public int bindingCountForModifier(KeyModifier modifier) {
+        KeyModifier targetMod = modifier == null ? KeyModifier.NONE : modifier;
+        int count = 0;
+        for (KeyBinding binding : allBindings) {
+            if (binding.getKeyCode() != 0 && binding.getKeyModifier() == targetMod) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    public int unbindKey(int keyCode, KeyModifier modifier) {
+        List<KeyBinding> targets = bindingsForKey(keyCode, modifier);
+        if (targets.isEmpty()) return 0;
+        for (KeyBinding binding : targets) {
+            binding.setKeyModifierAndCode(KeyModifier.NONE, 0);
+            if (options != null) {
+                options.setOptionKeyBinding(binding, 0);
+            }
+        }
+        KeyBinding.resetKeyBindingArrayAndHash();
+        recomputeConflictsAndCategories();
+        return targets.size();
+    }
+
     public List<KeyBinding> conflictsOf(KeyBinding binding) {
         List<KeyBinding> list = conflicts.get(binding);
         return list == null ? Collections.emptyList() : list;
@@ -248,6 +319,9 @@ public final class ControlsModel {
             if (lookupKeyCode != 0 && !matchesLookupKey(binding)) {
                 continue;
             }
+            if (visualSelectedKeyCode != 0 && !matchesVisualSelectedKey(binding)) {
+                continue;
+            }
             if (!q.isEmpty() && !matchesQuery(binding, q, controller)) {
                 continue;
             }
@@ -277,6 +351,11 @@ public final class ControlsModel {
     private boolean matchesLookupKey(KeyBinding binding) {
         if (binding.getKeyCode() != lookupKeyCode) return false;
         return lookupModifier == KeyModifier.NONE || binding.getKeyModifier() == lookupModifier;
+    }
+
+    private boolean matchesVisualSelectedKey(KeyBinding binding) {
+        return binding.getKeyCode() == visualSelectedKeyCode
+                && binding.getKeyModifier() == visualSelectedModifier;
     }
 
     private boolean matchesQuery(KeyBinding binding, String queryLower,

@@ -13,8 +13,10 @@ public final class NutritionIcons {
     private static final ResourceLocation FOOD = new ResourceLocation("lemonskin:textures/icons.png");
     private static final ResourceLocation APPLE = new ResourceLocation("appleskin:textures/icons.png");
     private static final ResourceLocation WATER = new ResourceLocation("lemonskin:textures/waterskin.png");
-    private static final ResourceLocation FALLBACK = new ResourceLocation(
-            "neofontrender_ui_enhancements:textures/gui/nutrition.png");
+    private static final ResourceLocation BUNDLED_FOOD = new ResourceLocation(
+            "neofontrender_ui_enhancements:textures/gui/lemonskin_icons.png");
+    private static final ResourceLocation BUNDLED_WATER = new ResourceLocation(
+            "neofontrender_ui_enhancements:textures/gui/lemonskin_waterskin.png");
     private static ResourceLocation food, water;
     private NutritionIcons() { }
 
@@ -24,8 +26,8 @@ public final class NutritionIcons {
     }
 
     private static void reload(IResourceManager resources) {
-        food = present(resources, FOOD) ? FOOD : present(resources, APPLE) ? APPLE : FALLBACK;
-        water = present(resources, WATER) ? WATER : SimpleDifficultyHud.ICONS;
+        food = present(resources, FOOD) ? FOOD : present(resources, APPLE) ? APPLE : BUNDLED_FOOD;
+        water = present(resources, WATER) ? WATER : BUNDLED_WATER;
     }
 
     public static void outline(int x, int y, boolean drink, float fraction, int color) {
@@ -39,17 +41,10 @@ public final class NutritionIcons {
         ResourceLocation atlas = drink ? water : food;
         mc.getTextureManager().bindTexture(atlas);
         float alpha = (color >>> 24) / 255f;
-        if (atlas == FALLBACK) {
-            GlStateManager.color((color >> 16 & 255) / 255f, (color >> 8 & 255) / 255f,
-                    (color & 255) / 255f, alpha);
-            int height = Math.min(9, Math.max(2, Math.round(fraction * 9)));
-            Gui.drawModalRectWithCustomSizedTexture(x, y + 9 - height, 0, 9 - height, 9, height, 9, 9);
-        } else {
-            GlStateManager.color(1, 1, 1, alpha);
-            int u = atlas == SimpleDifficultyHud.ICONS ? (fraction >= 1 ? 126 : 135)
-                    : fraction >= 1 ? 27 : fraction > .5f ? 18 : fraction > .25f ? 9 : 0;
-            Gui.drawModalRectWithCustomSizedTexture(x, y, u, 0, 9, 9, 256, 256);
-        }
+        GlStateManager.color(1, 1, 1, alpha);
+        int u = atlas == SimpleDifficultyHud.ICONS ? (fraction >= 1 ? 126 : 135)
+                : fraction >= 1 ? 27 : fraction > .5f ? 18 : fraction > .25f ? 9 : 0;
+        Gui.drawModalRectWithCustomSizedTexture(x, y, u, 0, 9, 9, 256, 256);
         GlStateManager.color(1, 1, 1, 1);
     }
 }

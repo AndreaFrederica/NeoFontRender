@@ -236,6 +236,10 @@ processResources {
         into 'META-INF'
         rename { 'LICENSE-FiraMath.txt' }
     }
+    from('LICENSE-LemonSkin') {
+        into 'META-INF'
+        rename { 'LICENSE-LemonSkin.txt' }
+    }
     from('vendor/salutation-upstream/CFImage.png') {
         into ''
     }
@@ -342,22 +346,66 @@ if (outlands) {
         outputs.file(bundledJar)
         doLast {
             def output = bundledJar.get().asFile.toPath()
+            def controllerPath = controllerJar.get().asFile.toPath()
             java.nio.file.Files.createDirectories(output.parent)
             java.nio.file.Files.copy(stagedUiEnhancementsJar.get().asFile.toPath(), output,
                     java.nio.file.StandardCopyOption.REPLACE_EXISTING)
-            java.nio.file.FileSystems.newFileSystem(output).withCloseable { zip ->
-                def metadataPath = zip.getPath('/mcmod.info')
-                def metadata = new groovy.json.JsonSlurper().parseText(java.nio.file.Files.readString(metadataPath))
-                def controllerPath = "META-INF/libraries/${controllerJarName}"
-                metadata.jar.containedDeps.add([
-                        id: 'neofontrender_ui_enhancements_controller',
-                        version: controllerVersion,
-                        path: controllerPath,
-                        kind: 'MOD'
-                ])
-                java.nio.file.Files.copy(controllerJar.get().asFile.toPath(), zip.getPath('/' + controllerPath))
-                java.nio.file.Files.writeString(metadataPath,
-                        groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(metadata)))
+            def skippedEntries = [
+                    'META-INF/MANIFEST.MF',
+                    'META-INF/INDEX.LIST',
+                    'mcmod.info',
+                    'pack.mcmeta',
+                    'META-INF/neofontrender/third-party-licenses.json',
+                    'mixins.neofontrender_ui_enhancements_controller.json'
+            ] as Set
+            def jsonSlurper = new groovy.json.JsonSlurper()
+            java.nio.file.FileSystems.newFileSystem(output).withCloseable { targetZip ->
+                java.nio.file.FileSystems.newFileSystem(controllerPath).withCloseable { sourceZip ->
+                    def sourceRoot = sourceZip.getPath('/')
+                    java.nio.file.Files.walk(sourceRoot).withCloseable { stream ->
+                        stream.forEach { src ->
+                            if (java.nio.file.Files.isDirectory(src)) return
+                            def rel = sourceRoot.relativize(src).toString().replace('\\', '/')
+                            if (skippedEntries.contains(rel)) return
+                            if (rel.startsWith('META-INF/') && (rel.endsWith('.SF') || rel.endsWith('.RSA') || rel.endsWith('.DSA'))) return
+                            def dest = targetZip.getPath('/' + rel)
+                            if (dest.parent != null) java.nio.file.Files.createDirectories(dest.parent)
+                            if (!java.nio.file.Files.exists(dest)) {
+                                java.nio.file.Files.copy(src, dest)
+                            }
+                        }
+                    }
+
+                    def targetMetaPath = targetZip.getPath('/mcmod.info')
+                    def sourceMetaPath = sourceZip.getPath('/mcmod.info')
+                    if (java.nio.file.Files.exists(targetMetaPath) && java.nio.file.Files.exists(sourceMetaPath)) {
+                        def targetParsed = jsonSlurper.parseText(java.nio.file.Files.readString(targetMetaPath))
+                        def sourceParsed = jsonSlurper.parseText(java.nio.file.Files.readString(sourceMetaPath))
+                        def targetList = targetParsed instanceof List ? targetParsed : targetParsed.modList
+                        def sourceList = sourceParsed instanceof List ? sourceParsed : sourceParsed.modList
+                        def existingIds = targetList.collect { it.modid } as Set
+                        sourceList.each { modEntry ->
+                            if (!existingIds.contains(modEntry.modid)) {
+                                targetList.add(modEntry)
+                            }
+                        }
+                        java.nio.file.Files.writeString(targetMetaPath,
+                                groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(targetParsed)))
+                    }
+
+                    def licenseRel = '/META-INF/neofontrender/third-party-licenses.json'
+                    def targetLicensePath = targetZip.getPath(licenseRel)
+                    def sourceLicensePath = sourceZip.getPath(licenseRel)
+                    if (java.nio.file.Files.exists(targetLicensePath) && java.nio.file.Files.exists(sourceLicensePath)) {
+                        def targetLicenses = jsonSlurper.parseText(java.nio.file.Files.readString(targetLicensePath))
+                        def sourceLicenses = jsonSlurper.parseText(java.nio.file.Files.readString(sourceLicensePath))
+                        if (targetLicenses instanceof List && sourceLicenses instanceof List) {
+                            targetLicenses.addAll(sourceLicenses)
+                            java.nio.file.Files.writeString(targetLicensePath,
+                                    groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(targetLicenses)))
+                        }
+                    }
+                }
             }
         }
     }

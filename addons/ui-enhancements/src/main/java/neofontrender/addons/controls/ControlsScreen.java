@@ -171,6 +171,8 @@ public final class ControlsScreen {
         private final NfrTextButton controllerTabBtn;
         private final NfrTextButton wheelTabBtn;
         private final NfrTextButton vanillaBtn;
+        private final NfrTextButton resetCategoryBtn;
+        private final NfrTextButton resetAllBtn;
         private final SettingsActions actions;
         private String wheelSnapshot = ActionWheelConfig.snapshot();
 
@@ -235,10 +237,29 @@ public final class ControlsScreen {
             this.wheelTab = new ControlsWheelTab(model, this::startWheelKeyCapture,
                     this::cancelAllCaptures, this::openItemPicker);
 
+            this.resetCategoryBtn = new NfrTextButton(
+                    () -> AddonI18n.tr("neofontrender_ui_enhancements.controls.reset_category"), true)
+                    .onMousePressed(b -> {
+                        if (b != 0) return false;
+                        keyboardTab.resetActiveCategory();
+                        return true;
+                    });
+            this.resetAllBtn = new NfrTextButton(
+                    () -> AddonI18n.tr(keyboardTab.isConfirmResetAll()
+                            ? "neofontrender_ui_enhancements.controls.reset_all_confirm"
+                            : "neofontrender_ui_enhancements.controls.reset_all"), true)
+                    .onMousePressed(b -> {
+                        if (b != 0) return false;
+                        keyboardTab.triggerResetAll();
+                        return true;
+                    });
+
             child(keyboardTabBtn);
             child(controllerTabBtn);
             child(wheelTabBtn);
             child(vanillaBtn);
+            child(resetCategoryBtn);
+            child(resetAllBtn);
             child(actions);
             child(keyboardTab);
             if (controllerTab != null) child(controllerTab);
@@ -327,6 +348,7 @@ public final class ControlsScreen {
                 }
                 KeyModifier mod = KeyModifier.getActiveModifier();
                 model.setBinding(capturingKeyBinding, keyCode, mod);
+                keyboardTab.highlightVisualKey(keyCode, mod);
                 cancelAllCaptures();
                 keyboardTab.refreshAfterMutation();
                 return true;
@@ -355,9 +377,19 @@ public final class ControlsScreen {
                 if (KeyModifier.isKeyCodeModifier(keyCode)) {
                     return true;
                 }
-                model.setLookupKey(keyCode, KeyModifier.getActiveModifier());
+                KeyModifier activeMod = KeyModifier.getActiveModifier();
+                model.setLookupKey(keyCode, activeMod);
+                keyboardTab.highlightVisualKey(keyCode, activeMod);
                 keyboardTab.refreshAfterMutation();
                 return true;
+            }
+            if (activeTab == Tab.KEYBOARD) {
+                if (keyCode == Keyboard.KEY_ESCAPE && keyboardTab.clearVisualSelectionIfActive()) {
+                    return true;
+                }
+                if (keyboardTab.handlePhysicalKeyHighlight(keyCode, KeyModifier.getActiveModifier())) {
+                    return true;
+                }
             }
             return false;
         }
@@ -365,8 +397,12 @@ public final class ControlsScreen {
         boolean handleCapturedMouse(int mouseButton) {
             int encoded = mouseButton - 100;
             if (capturingKeyBinding != null) {
+                if (activeTab == Tab.KEYBOARD && keyboardTab.handleCapturedMouseClick(mouseButton)) {
+                    return true;
+                }
                 KeyModifier mod = KeyModifier.getActiveModifier();
                 model.setBinding(capturingKeyBinding, encoded, mod);
+                keyboardTab.highlightVisualKey(encoded, mod);
                 cancelAllCaptures();
                 keyboardTab.refreshAfterMutation();
                 return true;
@@ -425,6 +461,19 @@ public final class ControlsScreen {
             int bottomY = Math.max(PAD + TOP_BAR_H + GAP, h - PAD - BOTTOM_BAR_H);
             int actionW = SettingsActions.preferredWidth(innerW);
             NfrLayout.place(actions, w - PAD - actionW, bottomY, actionW, 20);
+
+            boolean showKeyboardResets = activeTab == Tab.KEYBOARD;
+            resetCategoryBtn.setEnabled(showKeyboardResets);
+            resetAllBtn.setEnabled(showKeyboardResets);
+            if (showKeyboardResets) {
+                int leftAvail = Math.max(0, innerW - actionW - GAP);
+                int resetW = Math.min(126, Math.max(72, (leftAvail - 6) / 2));
+                NfrLayout.place(resetCategoryBtn, PAD, bottomY, resetW, 20);
+                NfrLayout.place(resetAllBtn, PAD + resetW + 6, bottomY, resetW, 20);
+            } else {
+                NfrLayout.place(resetCategoryBtn, 0, 0, 0, 0);
+                NfrLayout.place(resetAllBtn, 0, 0, 0, 0);
+            }
 
             int contentY = PAD + TOP_BAR_H + GAP;
             int contentH = Math.max(0, bottomY - contentY - GAP);

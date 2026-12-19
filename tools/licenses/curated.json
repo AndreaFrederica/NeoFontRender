@@ -91,6 +91,14 @@
       "evidence": "META-INF/LICENSE-Boring.txt in embedded nfr-tiqian-jvm jar"
     },
     {
+      "section": "30_uie",
+      "name": "LemonSkin icons and waterskin textures",
+      "version": "",
+      "license": "MIT",
+      "source": "https://github.com/myxazaur/LemonSkin",
+      "evidence": "META-INF/LICENSE-LemonSkin.txt"
+    },
+    {
       "section": "31_content",
       "name": "Gosling / Emojicord dictionaries",
       "version": "",

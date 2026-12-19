@@ -40,7 +40,6 @@ final class ControlsKeyboardTab extends ParentWidget<ControlsKeyboardTab> implem
     private static final int TOOLBAR_HEIGHT = 22;
     private static final int FILTER_HEIGHT = 20;
     private static final int MOUSE_BAR_HEIGHT = 24;
-    private static final int FOOTER_HEIGHT = 22;
     private static final int GAP = 6;
     private static final int SIDEBAR_WIDTH = 148;
     private static final int ROW_HEIGHT = 24;
@@ -51,6 +50,7 @@ final class ControlsKeyboardTab extends ParentWidget<ControlsKeyboardTab> implem
 
     private final TextFieldWidget searchField;
     private final NfrTextButton keyLookupButton;
+    private final NfrTextButton visualKeyboardToggle;
     private final NfrTextButton mouseBarToggle;
     private final ControllerIconToggleButton controllerColumnToggle;
 
@@ -60,13 +60,11 @@ final class ControlsKeyboardTab extends ParentWidget<ControlsKeyboardTab> implem
     private final NfrTextButton filterModified;
 
     private final ControlsMouseBar mouseBar;
+    private final VisualKeyboardPanel visualKeyboardPanel;
     private final ControlsVirtualList categoryList;
     private final NfrScrollablePane categoryPane;
     private final ControlsVirtualList bindingList;
     private final NfrScrollablePane bindingPane;
-
-    private final NfrTextButton resetCategoryButton;
-    private final NfrTextButton resetAllButton;
 
     private boolean showMouseBar;
     private boolean confirmResetAll;
@@ -96,6 +94,25 @@ final class ControlsKeyboardTab extends ParentWidget<ControlsKeyboardTab> implem
                     return true;
                 });
 
+        this.visualKeyboardToggle = new NfrTextButton(
+                () -> AddonI18n.tr(ControlsConfig.visualKeyboardExpanded
+                        ? "neofontrender_ui_enhancements.controls.visual.toggle_hide"
+                        : "neofontrender_ui_enhancements.controls.visual.toggle_show"),
+                true)
+                .active(this::isVisualKeyboardVisible)
+                .onMousePressed(button -> {
+                    if (button != 0 || !ControlsConfig.visualKeyboardEnabled) return false;
+                    ControlsConfig.visualKeyboardExpanded = !ControlsConfig.visualKeyboardExpanded;
+                    ControlsConfig.save();
+                    if (!ControlsConfig.visualKeyboardExpanded && model.hasVisualSelectedKey()) {
+                        model.clearVisualSelectedKey();
+                        rebuildRows(true);
+                    } else {
+                        layoutWidgets();
+                    }
+                    return true;
+                });
+
         this.mouseBarToggle = new NfrTextButton(
                 () -> AddonI18n.tr(showMouseBar
                         ? "neofontrender_ui_enhancements.controls.general_options_hide"
@@ -122,42 +139,22 @@ final class ControlsKeyboardTab extends ParentWidget<ControlsKeyboardTab> implem
                 () -> AddonI18n.tr("neofontrender_ui_enhancements.controls.filter.modified"));
 
         this.mouseBar = new ControlsMouseBar(model.options());
+        this.visualKeyboardPanel = new VisualKeyboardPanel(
+                model,
+                () -> capturingBinding,
+                this::applyVirtualKeyBinding,
+                () -> {
+                    rebuildCategories();
+                    rebuildRows(true);
+                });
         this.categoryList = new ControlsVirtualList(sodium ? 18 : 22, sodium ? 1 : 2);
         this.categoryPane = new NfrScrollablePane(categoryList);
         this.bindingList = new ControlsVirtualList(sodium ? 18 : ROW_HEIGHT, sodium ? 1 : 3);
         this.bindingPane = new NfrScrollablePane(bindingList);
 
-        this.resetCategoryButton = new NfrTextButton(
-                () -> AddonI18n.tr("neofontrender_ui_enhancements.controls.reset_category"), true)
-                .onMousePressed(button -> {
-                    if (button != 0) return false;
-                    confirmResetAll = false;
-                    String activeCat = bindingList.activeAnchorAt(bindingPane.getScrollY());
-                    model.resetCategory(activeCat == null ? ControlsModel.ALL_CATEGORIES : activeCat);
-                    rebuildCategories();
-                    rebuildRows(false);
-                    return true;
-                });
-
-        this.resetAllButton = new NfrTextButton(
-                () -> AddonI18n.tr(confirmResetAll
-                        ? "neofontrender_ui_enhancements.controls.reset_all_confirm"
-                        : "neofontrender_ui_enhancements.controls.reset_all"), true)
-                .onMousePressed(button -> {
-                    if (button != 0) return false;
-                    if (!confirmResetAll) {
-                        confirmResetAll = true;
-                        return true;
-                    }
-                    confirmResetAll = false;
-                    model.resetAll();
-                    rebuildCategories();
-                    rebuildRows(false);
-                    return true;
-                });
-
         child(searchField);
         child(keyLookupButton);
+        child(visualKeyboardToggle);
         child(mouseBarToggle);
         child(controllerColumnToggle);
         child(filterAll);
@@ -165,10 +162,9 @@ final class ControlsKeyboardTab extends ParentWidget<ControlsKeyboardTab> implem
         child(filterUnbound);
         child(filterModified);
         child(mouseBar);
+        child(visualKeyboardPanel);
         child(categoryPane.widget());
         child(bindingPane.widget());
-        child(resetCategoryButton);
-        child(resetAllButton);
 
         rebuildCategories();
         rebuildRows(false);
@@ -176,6 +172,65 @@ final class ControlsKeyboardTab extends ParentWidget<ControlsKeyboardTab> implem
 
     void setCapturingBinding(@Nullable KeyBinding binding) {
         this.capturingBinding = binding;
+    }
+
+    boolean isVisualKeyboardVisible() {
+        return ControlsConfig.visualKeyboardEnabled && ControlsConfig.visualKeyboardExpanded;
+    }
+
+    boolean isSearchFocused() {
+        return searchField.isValid() && searchField.isFocused();
+    }
+
+    boolean handleCapturedMouseClick(int mouseButton) {
+        return isVisualKeyboardVisible() && visualKeyboardPanel.handleCapturedMouseClick(mouseButton);
+    }
+
+    boolean handlePhysicalKeyHighlight(int keyCode, KeyModifier activeModifier) {
+        if (!isVisualKeyboardVisible() || isSearchFocused()) return false;
+        return visualKeyboardPanel.onPhysicalKeyPressed(keyCode, activeModifier);
+    }
+
+    boolean clearVisualSelectionIfActive() {
+        if (!model.hasVisualSelectedKey()) return false;
+        model.clearVisualSelectedKey();
+        rebuildRows(true);
+        return true;
+    }
+
+    void highlightVisualKey(int keyCode, KeyModifier modifier) {
+        visualKeyboardPanel.highlightKey(keyCode, modifier);
+    }
+
+    boolean isConfirmResetAll() {
+        return confirmResetAll;
+    }
+
+    void resetActiveCategory() {
+        confirmResetAll = false;
+        String activeCat = bindingList.activeAnchorAt(bindingPane.getScrollY());
+        model.resetCategory(activeCat == null ? ControlsModel.ALL_CATEGORIES : activeCat);
+        rebuildCategories();
+        rebuildRows(false);
+    }
+
+    void triggerResetAll() {
+        if (!confirmResetAll) {
+            confirmResetAll = true;
+            return;
+        }
+        confirmResetAll = false;
+        model.resetAll();
+        rebuildCategories();
+        rebuildRows(false);
+    }
+
+    private void applyVirtualKeyBinding(int keyCode, KeyModifier modifier) {
+        KeyBinding target = capturingBinding;
+        if (target == null) return;
+        model.setBinding(target, keyCode, modifier);
+        onCancelCaptures.run();
+        refreshAfterMutation();
     }
 
     void refreshAfterMutation() {
@@ -289,16 +344,29 @@ final class ControlsKeyboardTab extends ParentWidget<ControlsKeyboardTab> implem
         controllerColumnToggle.setEnabled(hasController);
 
         int y = 0;
-        int lookupW = 104;
-        int mouseToggleW = 86;
+        boolean visualEnabled = ControlsConfig.visualKeyboardEnabled;
+        visualKeyboardToggle.setEnabled(visualEnabled);
+
+        int lookupW = 92;
+        int visualToggleW = visualEnabled ? 82 : 0;
+        int mouseToggleW = 80;
         int ctrlToggleW = hasController ? 28 : 0;
-        int rightButtonsW = lookupW + GAP + mouseToggleW + (hasController ? GAP + ctrlToggleW : 0);
-        int searchW = Math.max(90, width - rightButtonsW - GAP);
+        int rightButtonsW = lookupW
+                + (visualEnabled ? GAP + visualToggleW : 0)
+                + GAP + mouseToggleW
+                + (hasController ? GAP + ctrlToggleW : 0);
+        int searchW = Math.max(80, width - rightButtonsW - GAP);
 
         NfrLayout.place(searchField, 0, y, searchW, TOOLBAR_HEIGHT);
         int bx = searchW + GAP;
         NfrLayout.place(keyLookupButton, bx, y, lookupW, TOOLBAR_HEIGHT);
         bx += lookupW + GAP;
+        if (visualEnabled) {
+            NfrLayout.place(visualKeyboardToggle, bx, y, visualToggleW, TOOLBAR_HEIGHT);
+            bx += visualToggleW + GAP;
+        } else {
+            NfrLayout.place(visualKeyboardToggle, 0, 0, 0, 0);
+        }
         NfrLayout.place(mouseBarToggle, bx, y, mouseToggleW, TOOLBAR_HEIGHT);
         if (hasController) {
             bx += mouseToggleW + GAP;
@@ -324,8 +392,18 @@ final class ControlsKeyboardTab extends ParentWidget<ControlsKeyboardTab> implem
             NfrLayout.place(mouseBar, 0, 0, 0, 0);
         }
 
-        int footerTop = Math.max(y, height - FOOTER_HEIGHT);
-        int bodyHeight = Math.max(0, footerTop - y - GAP);
+        boolean showVisual = isVisualKeyboardVisible();
+        visualKeyboardPanel.setEnabled(showVisual);
+        if (showVisual) {
+            int availableForBody = Math.max(0, height - y);
+            int visualH = visualKeyboardPanel.preferredHeight(availableForBody);
+            NfrLayout.place(visualKeyboardPanel, 0, y, width, visualH);
+            y += visualH + GAP;
+        } else {
+            NfrLayout.place(visualKeyboardPanel, 0, 0, 0, 0);
+        }
+
+        int bodyHeight = Math.max(0, height - y);
         int sidebarW = Math.min(SIDEBAR_WIDTH, Math.max(110, width / 4));
         int listX = sidebarW + GAP;
         int listW = Math.max(0, width - listX);
@@ -335,10 +413,6 @@ final class ControlsKeyboardTab extends ParentWidget<ControlsKeyboardTab> implem
 
         int bindContentH = Math.max(bodyHeight, bindingList.preferredHeight());
         bindingPane.layout(listX, y, listW, bodyHeight, Math.max(0, listW - 6), bindContentH);
-
-        int resetW = Math.min(140, Math.max(96, (width - GAP) / 3));
-        NfrLayout.place(resetCategoryButton, 0, footerTop, resetW, FOOTER_HEIGHT);
-        NfrLayout.place(resetAllButton, resetW + GAP, footerTop, resetW, FOOTER_HEIGHT);
         return true;
     }
 

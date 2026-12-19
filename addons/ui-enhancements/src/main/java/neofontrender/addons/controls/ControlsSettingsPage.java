@@ -45,6 +45,7 @@ final class ControlsSettingsPage implements NfrSettingsPage {
         private final boolean originalEnabled = ControlsConfig.enabled;
         private final boolean originalInlineController = ControlsConfig.showControllerColumnInKeyboardTab;
         private final boolean originalWheelEnabled = ControlsConfig.wheelEnabled;
+        private final boolean originalVisualKeyboardEnabled = ControlsConfig.visualKeyboardEnabled;
 
         @Override
         public IWidget createView(NfrSettingsPageContext context) {
@@ -65,6 +66,11 @@ final class ControlsSettingsPage implements NfrSettingsPage {
                             () -> "",
                             () -> ControlsConfig.wheelEnabled,
                             value -> ControlsConfig.wheelEnabled = value))
+                    .add(c.toggleText(
+                            () -> AddonI18n.tr("neofontrender_ui_enhancements.controls.opt.visual_keyboard_enabled"),
+                            () -> "",
+                            () -> ControlsConfig.visualKeyboardEnabled,
+                            value -> ControlsConfig.visualKeyboardEnabled = value))
                     .add(new NfrTextButton(
                             () -> AddonI18n.tr("neofontrender_ui_enhancements.controls.opt.open_controls"), true)
                             .onMousePressed(button -> {
@@ -96,6 +102,7 @@ final class ControlsSettingsPage implements NfrSettingsPage {
             ControlsConfig.enabled = originalEnabled;
             ControlsConfig.showControllerColumnInKeyboardTab = originalInlineController;
             ControlsConfig.wheelEnabled = originalWheelEnabled;
+            ControlsConfig.visualKeyboardEnabled = originalVisualKeyboardEnabled;
         }
     }
 

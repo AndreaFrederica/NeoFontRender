@@ -41,6 +41,14 @@
   },
   {
     "section": "30_uie",
+    "name": "LemonSkin icons and waterskin textures",
+    "version": "",
+    "license": "MIT",
+    "source": "https://github.com/myxazaur/LemonSkin",
+    "evidence": "META-INF/LICENSE-LemonSkin.txt"
+  },
+  {
+    "section": "30_uie",
     "name": "annotations",
     "version": "13.0",
     "license": "Apache-2.0",
