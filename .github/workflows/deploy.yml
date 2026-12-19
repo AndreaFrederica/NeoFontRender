@@ -317,10 +317,10 @@ jobs:
           # consumed by the main Outlands build. Build it first so dependency
           # resolution sees the locally generated artifact.
           ./gradlew -PloaderTarget=otl -Dorg.gradle.jvmargs=-Xmx6G --max-workers=2 \
-            --project-cache-dir=.gradle/otl-main-project --configure-on-demand --no-daemon \
+            --project-cache-dir=.gradle/otl-project --configure-on-demand --no-daemon \
             :modularui-otl:publishToMavenLocal :modularui-otl:stageModularUiRelease
           ./gradlew -PloaderTarget=otl -Dorg.gradle.jvmargs=-Xmx6G --max-workers=2 \
-            --project-cache-dir=.gradle/otl-main-project --configure-on-demand --no-daemon \
+            --project-cache-dir=.gradle/otl-project --configure-on-demand --no-daemon \
             -PcosmicNativeBundleDir="${{ github.workspace }}/cosmic-natives" -Poutlands_modularui_jar="${{ github.workspace }}/build/release/modularui/modularui-${{ steps.modularui.outputs.version }}.jar" --offline stageMainRelease
 
       - name: Verify staged main distributions
@@ -467,7 +467,7 @@ jobs:
           )
           for stage in "${stages[@]}"; do
             ./gradlew -PloaderTarget=otl -Dorg.gradle.jvmargs=-Xmx6G --max-workers=2 \
-              --project-cache-dir=.gradle/otl-main-project --configure-on-demand --no-daemon "$stage"
+              --project-cache-dir=.gradle/otl-project --configure-on-demand --no-daemon "$stage"
           done
 
       - name: Verify staged Revo UI bundle
