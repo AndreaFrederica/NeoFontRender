@@ -37,6 +37,7 @@ public final class FlightRollNetwork {
     private static volatile boolean serverInitialized;
     private static boolean protocolRegistered;
     private static volatile ClientListener clientListener;
+    private static volatile boolean clientDroneAllowed = true;
 
     private FlightRollNetwork() {}
 
@@ -77,6 +78,8 @@ public final class FlightRollNetwork {
     }
 
     public static void requestHandshake() { CHANNEL.sendToServer(new HandshakeRequest(PROTOCOL_VERSION)); }
+    public static boolean isDroneAllowed() { return clientDroneAllowed; }
+    public static void resetClientPermissions() { clientDroneAllowed = true; }
 
     public static void sendRollUpdate(boolean rolling, float roll) {
         CHANNEL.sendToServer(new RollUpdate(rolling, finiteOrZero(roll)));
@@ -97,6 +100,7 @@ public final class FlightRollNetwork {
 
     public interface ClientListener {
         void onHandshake(int protocolVersion, boolean enabled, boolean syncEnabled, float maximumRoll);
+        default void onDronePermission(boolean allowed) {}
         void onRemoteRoll(int entityId, boolean rolling, float roll);
     }
 
@@ -113,24 +117,28 @@ public final class FlightRollNetwork {
         private boolean enabled;
         private boolean syncEnabled;
         private float maximumRoll;
+        private boolean droneEnabled;
         public HandshakeResponse() {}
-        HandshakeResponse(int protocolVersion, boolean enabled, boolean syncEnabled, float maximumRoll) {
+        HandshakeResponse(int protocolVersion, boolean enabled, boolean syncEnabled, float maximumRoll, boolean droneEnabled) {
             this.protocolVersion = protocolVersion;
             this.enabled = enabled;
             this.syncEnabled = syncEnabled;
             this.maximumRoll = maximumRoll;
+            this.droneEnabled = droneEnabled;
         }
         @Override public void fromBytes(ByteBuf buffer) {
             protocolVersion = buffer.readInt();
             enabled = buffer.readBoolean();
             syncEnabled = buffer.readBoolean();
             maximumRoll = buffer.readFloat();
+            droneEnabled = buffer.readBoolean();
         }
         @Override public void toBytes(ByteBuf buffer) {
             buffer.writeInt(protocolVersion);
             buffer.writeBoolean(enabled);
             buffer.writeBoolean(syncEnabled);
             buffer.writeFloat(maximumRoll);
+            buffer.writeBoolean(droneEnabled);
         }
     }
 
@@ -184,7 +192,7 @@ public final class FlightRollNetwork {
                 CHANNEL.sendTo(new HandshakeResponse(PROTOCOL_VERSION,
                         compatible && policy.isEnabled(),
                         compatible && policy.isSynchronizationEnabled(),
-                        policy.getMaximumRollSpeed()), player);
+                        policy.getMaximumRollSpeed(), policy.isDroneEnabled()), player);
             });
             return null;
         }
@@ -232,8 +240,10 @@ public final class FlightRollNetwork {
         @Override public IMessage onMessage(HandshakeResponse message, MessageContext context) {
             FMLCommonHandler.instance().getWorldThread(context.netHandler).addScheduledTask(() -> {
                 ClientListener listener = clientListener;
+                clientDroneAllowed = message.protocolVersion == PROTOCOL_VERSION && message.droneEnabled;
                 if (listener != null) listener.onHandshake(message.protocolVersion, message.enabled,
                         message.syncEnabled, clampMaximum(message.maximumRoll));
+                if (listener != null) listener.onDronePermission(clientDroneAllowed);
             });
             return null;
         }

@@ -13,6 +13,7 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import neofontrender.addons.ui.UiEnhancementModule;
 import neofontrender.addons.api.camera.CameraApi;
 import neofontrender.addons.api.camera.CameraRigRequest;
+import neofontrender.addons.flight.network.FlightRollNetwork;
 import neofontrender.addons.input.VanillaInputBridge;
 import neofontrender.addons.input.PlayerMovementInputBridge;
 import neofontrender.addons.input.InputCommandEdges;
@@ -133,6 +134,7 @@ public final class CameraModule implements UiEnhancementModule {
                 input, InputAction.CAMERA_TOGGLE_CURSOR_LOOK);
         if (exitPressed) closeInteractiveSession();
         if (dronePressed) {
+            if (!FlightRollNetwork.isDroneAllowed()) return;
             toggle(CameraRigRequest.drone(100));
         }
         if (FreeLookConfig.toggleMode) {
@@ -201,6 +203,7 @@ public final class CameraModule implements UiEnhancementModule {
 
     @SubscribeEvent
     public void disconnected(FMLNetworkEvent.ClientDisconnectionFromServerEvent event) {
+        FlightRollNetwork.resetClientPermissions();
         closeInteractiveSession();
         commandEdges.clear();
         CameraRuntime.releaseApiViewProxy();
