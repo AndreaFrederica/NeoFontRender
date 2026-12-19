@@ -321,7 +321,7 @@ jobs:
             :modularui-otl:publishToMavenLocal :modularui-otl:stageModularUiRelease
           ./gradlew -PloaderTarget=otl -Dorg.gradle.jvmargs=-Xmx6G --max-workers=2 \
             --project-cache-dir=.gradle/otl-project --configure-on-demand --no-daemon \
-            -PcosmicNativeBundleDir="${{ github.workspace }}/cosmic-natives" stageMainRelease
+            -PcosmicNativeBundleDir="${{ github.workspace }}/cosmic-natives" --offline stageMainRelease
 
       - name: Verify staged main distributions
         shell: bash
