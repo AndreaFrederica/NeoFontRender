@@ -32,7 +32,10 @@ dependencies {
     compileOnly project(':')
     compileOnly project(':addons:ui-enhancements')
     compileOnly project(':engine:text-core')
-    if (outlands) compileOnly project(':modularui-otl')
+    if (outlands) {
+        def outlandsModularUiPath = project.findProperty('outlands_modularui_jar')?.toString()?.trim()
+        compileOnly(outlandsModularUiPath ? files(file(outlandsModularUiPath)) : project(':modularui-otl'))
+    }
     else compileOnly("io.github.andreafrederica:modularui:${nfrVersion('modularui_version')}") { transitive = false }
     implementation typstEngine
     testImplementation project(':')

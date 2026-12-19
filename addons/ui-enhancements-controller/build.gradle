@@ -50,7 +50,10 @@ unimined.minecraft {
 dependencies {
     compileOnly project(':')
     compileOnly project(':addons:ui-enhancements')
-    if (outlands) compileOnly project(':modularui-otl')
+    if (outlands) {
+        def outlandsModularUiPath = project.findProperty('outlands_modularui_jar')?.toString()?.trim()
+        compileOnly(outlandsModularUiPath ? files(file(outlandsModularUiPath)) : project(':modularui-otl'))
+    }
     else if (localModularUiPath) compileOnly files(file(localModularUiPath))
     else compileOnly("io.github.andreafrederica:modularui:${nfrVersion('modularui_version')}") { transitive = false }
     compileOnly 'com.cleanroommc:lwjglxx:1.1.21'

@@ -106,8 +106,8 @@ dependencies {
     implementation uiTextProject
     uiTextEmbed uiTextProject
     if (outlands) {
-        compileOnly project(':modularui-otl')
-        testImplementation project(':modularui-otl')
+        compileOnly(project.findProperty('outlands_modularui_jar') ? files(file(project.findProperty('outlands_modularui_jar'))) : project(':modularui-otl'))
+        testImplementation(project.findProperty('outlands_modularui_jar') ? files(file(project.findProperty('outlands_modularui_jar'))) : project(':modularui-otl'))
     } else if (localModularUiPath) {
         compileOnly files(localModularUiPath)
     } else {
