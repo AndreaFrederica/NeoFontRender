@@ -310,9 +310,18 @@ jobs:
           --no-daemon
 
       - name: Build and stage Outlands main distributions
-        run: >-
-          ./gradlew -PloaderTarget=otl -Dorg.gradle.jvmargs=-Xmx6G --max-workers=2 --project-cache-dir=.gradle/otl-project stageMainRelease :modularui-otl:stageModularUiRelease
-          -PcosmicNativeBundleDir="${{ github.workspace }}/cosmic-natives" --configure-on-demand --no-daemon
+        shell: bash
+        run: |
+          set -euo pipefail
+          # ModularUI's Outlands target generates the local net.minecraft transform
+          # consumed by the main Outlands build. Build it first so dependency
+          # resolution sees the locally generated artifact.
+          ./gradlew -PloaderTarget=otl -Dorg.gradle.jvmargs=-Xmx6G --max-workers=2 \
+            --project-cache-dir=.gradle/otl-project --configure-on-demand --no-daemon \
+            :modularui-otl:stageModularUiRelease
+          ./gradlew -PloaderTarget=otl -Dorg.gradle.jvmargs=-Xmx6G --max-workers=2 \
+            --project-cache-dir=.gradle/otl-project --configure-on-demand --no-daemon \
+            -PcosmicNativeBundleDir="${{ github.workspace }}/cosmic-natives" stageMainRelease
 
       - name: Verify staged main distributions
         shell: bash
