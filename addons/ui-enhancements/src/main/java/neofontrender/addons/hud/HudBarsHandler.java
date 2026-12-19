@@ -15,6 +15,7 @@ import neofontrender.addons.hud.api.HudBarSide;
 import neofontrender.addons.hud.api.HudBarValue;
 import neofontrender.addons.ui.NfrUiEnhancements;
 import neofontrender.addons.build.UiBuildFeatures;
+import neofontrender.addons.camera.CameraRuntime;
 
 final class HudBarsHandler {
     private final Arc3DHudBarRenderer renderer = new Arc3DHudBarRenderer();
@@ -26,6 +27,11 @@ final class HudBarsHandler {
     // Higher-priority HUD owners (including the flight HUD) can still cancel first.
     @SubscribeEvent(priority = EventPriority.NORMAL)
     public void render(RenderGameOverlayEvent.Pre event) {
+        if (event.getType() == RenderGameOverlayEvent.ElementType.EXPERIENCE
+                && CameraRuntime.isDroneActive()) {
+            event.setCanceled(true);
+            return;
+        }
         if (event.getType() == RenderGameOverlayEvent.ElementType.HEALTH)
             heartsY = event.getResolution().getScaledHeight() - GuiIngameForge.left_height;
         if (event.getType() != RenderGameOverlayEvent.ElementType.AIR) renderBars(event);
