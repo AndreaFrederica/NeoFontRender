@@ -269,10 +269,16 @@ jobs:
         run: |
           set -euo pipefail
           source_dir="${{ github.workspace }}/gradle/otl-maven/net/minecraft/minecraft_modularui-otl-outlands-2026.12.05/1.12.2"
-          cache_dir="$HOME/.gradle/caches/unimined/maven/net/minecraft/minecraft_modularui-otl-outlands-2026.12.05/1.12.2"
-          mkdir -p "$cache_dir"
-          cp "$source_dir"/* "$cache_dir"/
-          test -s "$cache_dir/minecraft_modularui-otl-outlands-2026.12.05-1.12.2.jar"
+          cache_dirs=(
+            "$HOME/.gradle/caches/unimined/maven/net/minecraft/minecraft_modularui-otl-outlands-2026.12.05/1.12.2"
+            "${{ github.workspace }}/.gradle/otl-project/unimined/maven/net/minecraft/minecraft_modularui-otl-outlands-2026.12.05/1.12.2"
+            "${{ github.workspace }}/.gradle/otl-main-project/unimined/maven/net/minecraft/minecraft_modularui-otl-outlands-2026.12.05/1.12.2"
+          )
+          for cache_dir in "${cache_dirs[@]}"; do
+            mkdir -p "$cache_dir"
+            cp "$source_dir"/* "$cache_dir"/
+            test -s "$cache_dir/minecraft_modularui-otl-outlands-2026.12.05-1.12.2.jar"
+          done
 
       - name: Build ModularUI submodule dependency
         id: modularui
@@ -437,10 +443,16 @@ jobs:
         run: |
           set -euo pipefail
           source_dir="${{ github.workspace }}/gradle/otl-maven/net/minecraft/minecraft_modularui-otl-outlands-2026.12.05/1.12.2"
-          cache_dir="$HOME/.gradle/caches/unimined/maven/net/minecraft/minecraft_modularui-otl-outlands-2026.12.05/1.12.2"
-          mkdir -p "$cache_dir"
-          cp "$source_dir"/* "$cache_dir"/
-          test -s "$cache_dir/minecraft_modularui-otl-outlands-2026.12.05-1.12.2.jar"
+          cache_dirs=(
+            "$HOME/.gradle/caches/unimined/maven/net/minecraft/minecraft_modularui-otl-outlands-2026.12.05/1.12.2"
+            "${{ github.workspace }}/.gradle/otl-project/unimined/maven/net/minecraft/minecraft_modularui-otl-outlands-2026.12.05/1.12.2"
+            "${{ github.workspace }}/.gradle/otl-main-project/unimined/maven/net/minecraft/minecraft_modularui-otl-outlands-2026.12.05/1.12.2"
+          )
+          for cache_dir in "${cache_dirs[@]}"; do
+            mkdir -p "$cache_dir"
+            cp "$source_dir"/* "$cache_dir"/
+            test -s "$cache_dir/minecraft_modularui-otl-outlands-2026.12.05-1.12.2.jar"
+          done
 
       - name: Build ModularUI submodule dependency
         id: modularui
