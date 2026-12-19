@@ -1,6 +1,9 @@
 package neofontrender.addons.camera;
 
+import net.minecraft.client.Minecraft;
+import net.minecraftforge.client.event.MouseEvent;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.fml.common.eventhandler.EventPriority;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 import net.minecraftforge.event.world.WorldEvent;
 import net.minecraftforge.fml.common.network.FMLNetworkEvent;
@@ -10,6 +13,7 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import neofontrender.addons.ui.UiEnhancementModule;
 import neofontrender.addons.api.camera.CameraApi;
 import neofontrender.addons.api.camera.CameraRigRequest;
+import neofontrender.addons.flight.network.FlightRollNetwork;
 import neofontrender.addons.input.VanillaInputBridge;
 import neofontrender.addons.input.PlayerMovementInputBridge;
 import neofontrender.addons.input.InputCommandEdges;
@@ -30,12 +34,14 @@ public final class CameraModule implements UiEnhancementModule {
         CursorLookConfig.load();
         DroneCameraConfig.load();
         CameraPerspectiveConfig.load();
+        OrthographicCameraConfig.load();
     }
 
     @Override public void init() {
         VanillaInputBridge.install();
         CameraApi.installBackend(new CameraApiBackend());
         ClientRegistry.registerKeyBinding(CameraKeyBindings.TOGGLE_DRONE);
+        ClientRegistry.registerKeyBinding(CameraKeyBindings.TOGGLE_ORTHOGRAPHIC);
         ClientRegistry.registerKeyBinding(CameraKeyBindings.TOGGLE_FREE_LOOK);
         ClientRegistry.registerKeyBinding(CameraKeyBindings.TOGGLE_CURSOR_LOOK);
         ClientRegistry.registerKeyBinding(CameraKeyBindings.TOGGLE_SHOULDER);
@@ -66,6 +72,25 @@ public final class CameraModule implements UiEnhancementModule {
         MinecraftForge.EVENT_BUS.register(this);
     }
 
+    /** Avoid owning Minecraft's hotbar redirect so inventory mods can compose with this gate. */
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public void mouseInput(MouseEvent event) {
+        if (event.getDwheel() == 0) return;
+        Minecraft minecraft = Minecraft.getMinecraft();
+        if (minecraft.player == null || minecraft.world == null
+                || minecraft.currentScreen != null || !minecraft.inGameHasFocus) return;
+        // Forge posts this before hotbar scrolling and BogoSorter's redirect. Cancel the
+        // wheel event instead of competing to redirect InventoryPlayer.changeCurrentItem.
+        if (InputApi.isBlocked(InputAction.PLAYER_HOTBAR)) event.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public void projectionTick(TickEvent.RenderTickEvent event) {
+        if (event.phase != TickEvent.Phase.START) return;
+        if (Minecraft.getMinecraft().world == null) OrthographicCameraConfig.reset();
+        else OrthographicCameraConfig.beginFrame();
+    }
+
     @SubscribeEvent
     public void clientTick(TickEvent.ClientTickEvent event) {
         if (event.phase == TickEvent.Phase.START) {
@@ -89,6 +114,10 @@ public final class CameraModule implements UiEnhancementModule {
             CameraRuntime.advanceCameraTick();
             return;
         }
+        if (CameraKeyBindings.TOGGLE_ORTHOGRAPHIC.isPressed()) {
+            OrthographicCameraConfig.enabled = !OrthographicCameraConfig.enabled;
+            OrthographicCameraConfig.save();
+        }
         boolean exitPressed = pressed(CameraKeyBindings.EXIT_CAMERA,
                 input, InputAction.CAMERA_EXIT_DRONE);
         boolean dronePressed = pressed(CameraKeyBindings.TOGGLE_DRONE,
@@ -105,6 +134,7 @@ public final class CameraModule implements UiEnhancementModule {
                 input, InputAction.CAMERA_TOGGLE_CURSOR_LOOK);
         if (exitPressed) closeInteractiveSession();
         if (dronePressed) {
+            if (!FlightRollNetwork.isDroneAllowed()) return;
             toggle(CameraRigRequest.drone(100));
         }
         if (FreeLookConfig.toggleMode) {
@@ -163,6 +193,7 @@ public final class CameraModule implements UiEnhancementModule {
     public void worldUnload(WorldEvent.Unload event) {
         if (event.getWorld() != null && event.getWorld().isRemote) {
             closeInteractiveSession();
+            OrthographicCameraConfig.reset();
             commandEdges.clear();
             CameraRuntime.releaseApiViewProxy();
             VanillaInputBridge.reset();
@@ -172,6 +203,7 @@ public final class CameraModule implements UiEnhancementModule {
 
     @SubscribeEvent
     public void disconnected(FMLNetworkEvent.ClientDisconnectionFromServerEvent event) {
+        FlightRollNetwork.resetClientPermissions();
         closeInteractiveSession();
         commandEdges.clear();
         CameraRuntime.releaseApiViewProxy();

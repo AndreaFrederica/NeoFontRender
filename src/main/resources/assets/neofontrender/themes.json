@@ -1,7 +1,3 @@
 {
-  "neofontrender_modern": "neofontrender:neofontrender_modern",
-  "screens": {
-    "neofontrender:font_config": "neofontrender_modern",
-    "neofontrender:font_config_advanced": "neofontrender_modern"
-  }
+  "neofontrender_modern": "neofontrender:neofontrender_modern"
 }

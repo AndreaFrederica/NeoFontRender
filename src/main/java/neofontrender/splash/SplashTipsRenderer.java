@@ -243,6 +243,7 @@ public final class SplashTipsRenderer {
     }
 
     private static int getTextWidth(Object fontRenderer, String text) {
+        if (text == null || text.isEmpty()) return 0;
         try {
             java.lang.reflect.Method m = fontRenderer.getClass().getDeclaredMethod(
                     "func_78256_a", String.class);

@@ -114,13 +114,13 @@ public final class CreateWorldScreen {
         }
 
         private String modeLabel() {
-            return I18n.format("selectWorld.gameMode") + ": "
-                    + I18n.format("selectWorld.gameMode." + access.nfrUi$getGameMode());
+            return optionLabel("selectWorld.gameMode",
+                    I18n.format("selectWorld.gameMode." + access.nfrUi$getGameMode()));
         }
 
         private String difficultyLabel() {
             EnumDifficulty shown = access.nfrUi$getHardCoreMode() ? EnumDifficulty.HARD : difficulty;
-            return I18n.format("options.difficulty") + ": " + I18n.format(shown.getTranslationKey());
+            return optionLabel("options.difficulty", I18n.format(shown.getTranslationKey()));
         }
 
         private void cycleDifficulty() {
@@ -129,14 +129,19 @@ public final class CreateWorldScreen {
 
         private String worldTypeLabel() {
             WorldType type = currentWorldType();
-            return I18n.format("selectWorld.mapType") + ": "
-                    + (type == null ? "?" : I18n.format(type.getTranslationKey()));
+            return optionLabel("selectWorld.mapType",
+                    type == null ? "?" : I18n.format(type.getTranslationKey()));
         }
 
         private WorldType currentWorldType() {
             int index = access.nfrUi$getSelectedIndex();
             return index >= 0 && index < WorldType.WORLD_TYPES.length ? WorldType.WORLD_TYPES[index] : null;
         }
+    }
+
+    private static String optionLabel(String key, String value) {
+        String label = I18n.format(key).stripTrailing();
+        return label + (label.endsWith(":") || label.endsWith("：") ? " " : ": ") + value;
     }
 
     private static final class Layout extends ParentWidget<Layout> implements ILayoutWidget {
@@ -183,8 +188,8 @@ public final class CreateWorldScreen {
             NfrTextButton difficulty = button(session::difficultyLabel, session::cycleDifficulty);
             difficulty.setEnabledIf(widget -> !session.access.nfrUi$getHardCoreMode());
             gamePage.add(difficulty, 20, 7);
-            NfrContentButton cheats = toggle(() -> I18n.format("selectWorld.allowCommands") + ": "
-                            + I18n.format(session.access.nfrUi$getAllowCheats() ? "options.on" : "options.off"),
+            NfrContentButton cheats = toggle(() -> optionLabel("selectWorld.allowCommands",
+                            I18n.format(session.access.nfrUi$getAllowCheats() ? "options.on" : "options.off")),
                     session.access::nfrUi$getAllowCheats, () -> session.action(6));
             cheats.setEnabledIf(widget -> !session.access.nfrUi$getHardCoreMode());
             gamePage.add(cheats, 20, 0);
@@ -199,11 +204,11 @@ public final class CreateWorldScreen {
             });
             worldPage.add(customize, 20, 8);
             worldPage.add(new NfrLabeledTextField(I18n.format("selectWorld.enterSeed"), seed), 52, 8);
-            worldPage.add(toggle(() -> I18n.format("selectWorld.mapFeatures") + ": "
-                            + I18n.format(session.access.nfrUi$getGenerateStructuresEnabled() ? "options.on" : "options.off"),
+            worldPage.add(toggle(() -> optionLabel("selectWorld.mapFeatures",
+                            I18n.format(session.access.nfrUi$getGenerateStructuresEnabled() ? "options.on" : "options.off")),
                     session.access::nfrUi$getGenerateStructuresEnabled, () -> session.action(4)), 20, 7);
-            NfrContentButton bonus = toggle(() -> I18n.format("selectWorld.bonusItems") + ": "
-                            + I18n.format(session.access.nfrUi$getBonusChestEnabled() ? "options.on" : "options.off"),
+            NfrContentButton bonus = toggle(() -> optionLabel("selectWorld.bonusItems",
+                            I18n.format(session.access.nfrUi$getBonusChestEnabled() ? "options.on" : "options.off")),
                     session.access::nfrUi$getBonusChestEnabled, () -> session.action(7));
             bonus.setEnabledIf(widget -> !session.access.nfrUi$getHardCoreMode());
             worldPage.add(bonus, 20, 0);

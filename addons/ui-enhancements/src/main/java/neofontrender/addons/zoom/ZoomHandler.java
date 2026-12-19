@@ -31,6 +31,7 @@ final class ZoomHandler {
         boolean requested = shouldZoom(minecraft);
         int duration = ZoomConfig.smoothTransition ? ZoomConfig.transitionDurationMillis : 0;
         float amount = transition.update(requested, System.nanoTime(), duration);
+        ZoomModule.projectionScale = ZoomMath.zoomedFov(1, ZoomConfig.magnification, amount);
         boolean active = amount > 0.0F;
         updateSmoothCamera(minecraft, active);
         if (active) {
@@ -104,6 +105,7 @@ final class ZoomHandler {
         if (smoothCamEnabled && minecraft != null && minecraft.gameSettings != null) {
             minecraft.gameSettings.smoothCamera = previousSmoothCamera;
         }
+        ZoomModule.projectionScale = 1;
         transition.reset();
         zooming = false;
         smoothCamEnabled = false;

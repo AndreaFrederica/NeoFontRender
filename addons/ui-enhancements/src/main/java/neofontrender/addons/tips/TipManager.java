@@ -9,6 +9,8 @@ import net.minecraft.client.resources.IResourceManager;
 import net.minecraft.client.resources.IResourceManagerReloadListener;
 import net.minecraft.util.ResourceLocation;
 import neofontrender.addons.ui.NfrUiEnhancements;
+import neofontrender.addons.build.UiBuildFeatures;
+import neofontrender.addons.loading.PackLoadingAssets;
 
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -32,6 +34,35 @@ public enum TipManager implements IResourceManagerReloadListener {
     private final Set<ResourceLocation> registeredFiles = new LinkedHashSet<>();
     private final List<Tip> allTips = new ArrayList<>();
     private final List<Tip> shuffled = new ArrayList<>();
+    private final List<Tip> packTips = new ArrayList<>();
+    private boolean packChecked;
+    private List<Tip> external;
+    private List<Tip> activePool;
+
+    public void invalidateExternal() { external = null; }
+
+    private List<Tip> externalTips() {
+        if (external != null) return external;
+        external = new ArrayList<>();
+        try {
+            // Tips 1.12 has no public list getter. Its reload hook already merged cfg, lang and providers.
+            java.lang.reflect.Field field = Class.forName("net.darkhax.tips.TipsAPI").getDeclaredField("loadedtips");
+            field.setAccessible(true);
+            if (field.get(null) instanceof List<?> entries) {
+                for (Object entry : entries) {
+                    if (!(entry instanceof String line)) continue;
+                    Tip tip = Tip.fromExternal(line, external.size());
+                    if (tip != null) external.add(tip);
+                }
+            }
+            Collections.shuffle(external);
+        } catch (ClassNotFoundException absent) {
+            // Optional mod.
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
+            NfrUiEnhancements.LOGGER.warn("Unable to import Tips resources", failure);
+        }
+        return external;
+    }
     private int cycleIndex;
     private long lastCycleNanos;
     private Tip currentTip;
@@ -55,9 +86,36 @@ public enum TipManager implements IResourceManagerReloadListener {
 
     /** Returns the next tip if enough time has elapsed, or null to keep the current one. */
     public Tip update(long nowNanos, int defaultCycleTime) {
-        if (shuffled.isEmpty()) return null;
+        return updateWorld(nowNanos, defaultCycleTime, false);
+    }
+
+    public Tip updateWorld(long nowNanos, int defaultCycleTime, boolean usePack) {
+        return updateWorld(nowNanos, defaultCycleTime, usePack, false);
+    }
+
+    public Tip updateWorld(long nowNanos, int defaultCycleTime, boolean usePack, boolean useExternal) {
+        if (usePack && !packChecked) {
+            packChecked = true;
+            try {
+                for (String line : PackLoadingAssets.readTips(PackLoadingAssets.directory().resolve("tips.txt"))) {
+                    ResourceLocation id = new ResourceLocation("neofontrender_ui_enhancements", "pack/" + packTips.size());
+                    packTips.add(new Tip(id, line, "", 0, "pack"));
+                }
+                Collections.shuffle(packTips);
+            } catch (java.io.IOException ex) {
+                NfrUiEnhancements.LOGGER.warn("Cannot read pack loading tips", ex);
+            }
+        }
+        List<Tip> pool = usePack && !packTips.isEmpty() ? packTips : shuffled;
+        if (useExternal && !externalTips().isEmpty()) pool = external;
+        if (activePool != pool) {
+            reset();
+            activePool = pool;
+            neofontrender.addons.loading.LoadingTrace.pool(pool == external ? "Tips" : pool == packTips ? "file" : "UIE", pool.size());
+        }
+        if (pool.isEmpty()) return null;
         if (currentTip == null) {
-            currentTip = shuffled.get(0);
+            currentTip = pool.get(0);
             lastCycleNanos = nowNanos;
             return currentTip;
         }
@@ -65,8 +123,8 @@ public enum TipManager implements IResourceManagerReloadListener {
                 ? currentTip.cycleTimeMillis() : defaultCycleTime;
         long elapsedMs = (nowNanos - lastCycleNanos) / 1_000_000L;
         if (elapsedMs >= cycleMs) {
-            cycleIndex = (cycleIndex + 1) % shuffled.size();
-            currentTip = shuffled.get(cycleIndex);
+            cycleIndex = (cycleIndex + 1) % pool.size();
+            currentTip = pool.get(cycleIndex);
             lastCycleNanos = nowNanos;
             return currentTip;
         }
@@ -84,16 +142,20 @@ public enum TipManager implements IResourceManagerReloadListener {
         allTips.clear();
         shuffled.clear();
 
-        for (ResourceLocation file : registeredFiles) {
-            loadTipFile(resourceManager, file);
-        }
+        PackLoadingAssets.invalidate();
+        packChecked = false;
+        invalidateExternal();
+        packTips.clear();
+        for (ResourceLocation file : registeredFiles) loadTipFile(resourceManager, file);
 
         shuffled.addAll(allTips);
         Collections.shuffle(shuffled);
         reset();
 
-        NfrUiEnhancements.LOGGER.info("Loaded {} tips from {} registered files",
-                allTips.size(), registeredFiles.size());
+        if (UiBuildFeatures.DIAGNOSTIC_LOGS) {
+            NfrUiEnhancements.LOGGER.info("Loaded {} tips from {} registered files",
+                    allTips.size(), registeredFiles.size());
+        }
     }
 
     private void loadTipFile(IResourceManager rm, ResourceLocation file) {
@@ -107,7 +169,9 @@ public enum TipManager implements IResourceManagerReloadListener {
                 }
             }
         } catch (Exception e) {
-            NfrUiEnhancements.LOGGER.debug("Could not load tip file {}: {}", file, e.getMessage());
+            if (UiBuildFeatures.DIAGNOSTIC_LOGS) {
+                NfrUiEnhancements.LOGGER.debug("Could not load tip file {}: {}", file, e.getMessage());
+            }
         }
     }
 

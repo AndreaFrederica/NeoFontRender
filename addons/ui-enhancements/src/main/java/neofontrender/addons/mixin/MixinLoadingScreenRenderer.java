@@ -24,7 +24,7 @@ public abstract class MixinLoadingScreenRenderer {
     @ModifyConstant(method = "setLoadingProgress", constant = @Constant(longValue = 100L))
     private long nfrUi$smoothIntegratedLoadingFrames(long original) {
         return WorldLoadingRenderer.INSTANCE.isLoadingScreenPresentationActive()
-                || ResourceReloadRenderer.INSTANCE.isActive() ? 16L : original;
+                ? WorldLoadingRenderer.frameMillis() : ResourceReloadRenderer.INSTANCE.isActive() ? 16L : original;
     }
 
     /**

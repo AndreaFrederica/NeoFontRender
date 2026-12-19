@@ -1,0 +1,34 @@
+{
+  "notifications": [
+    {
+      "modid": "modnametooltip",
+      "enabled": true,
+      "showOnce": true,
+      "priority": 100
+    },
+    {
+      "modid": "rgbchat",
+      "enabled": true,
+      "showOnce": true,
+      "priority": 90
+    },
+    {
+      "modid": "colouredtooltips",
+      "enabled": true,
+      "showOnce": true,
+      "priority": 110
+    },
+    {
+      "modid": "appleskin",
+      "enabled": true,
+      "showOnce": true,
+      "priority": 85
+    },
+    {
+      "modid": "lemonskin",
+      "enabled": true,
+      "showOnce": true,
+      "priority": 84
+    }
+  ]
+}

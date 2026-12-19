@@ -17,11 +17,17 @@ import java.util.List;
 /** About route. Its page-specific copy belongs here, not in the component library. */
 public final class NfrAboutSettingsView extends NfrContentView<NfrAboutSettingsView> {
     public NfrAboutSettingsView(NfrSettingsDraft draft) {
-        this(content(draft));
+        this(content(draft), draft.enableEasterEgg);
     }
 
-    private NfrAboutSettingsView(NfrTextInfoPanel content) {
-        super(section(content, width -> content.preferredHeight()));
+    private NfrAboutSettingsView(NfrTextInfoPanel content, boolean showElements) {
+        super(sections(content, showElements));
+    }
+
+    private static Section[] sections(NfrTextInfoPanel content, boolean showElements) {
+        Section about = section(content, width -> content.preferredHeight());
+        if (!showElements) return new Section[] { about };
+        return new Section[] { section(new NfrElementTable(), NfrElementTable::preferredHeight), about };
     }
 
     private static NfrTextInfoPanel content(NfrSettingsDraft draft) {

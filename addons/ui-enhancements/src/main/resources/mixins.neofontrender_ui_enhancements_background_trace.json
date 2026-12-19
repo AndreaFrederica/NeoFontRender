@@ -1,0 +1,7 @@
+{
+  "required": false,
+  "package": "neofontrender.addons.mixin",
+  "minVersion": "0.8.5",
+  "compatibilityLevel": "JAVA_25",
+  "client": ["compat.MixinLoadingBackgroundTrace"]
+}

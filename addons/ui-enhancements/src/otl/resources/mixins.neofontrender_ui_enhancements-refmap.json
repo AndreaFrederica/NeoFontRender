@@ -1,0 +1,73 @@
+{
+  "mappings": {
+    "neofontrender/addons/mixin/MixinEntityRendererZoomMouse": {
+      "Lnet/minecraft/client/settings/GameSettings;mouseSensitivity:F": "Lnet/minecraft/client/settings/GameSettings;field_74341_c:F"
+    },
+    "neofontrender/addons/mixin/MixinGuiButtonExtHover": {
+      "Lnet/minecraftforge/fml/client/config/GuiButtonExt;drawCenteredString(Lnet/minecraft/client/gui/FontRenderer;Ljava/lang/String;III)V": "Lnet/minecraftforge/fml/client/config/GuiButtonExt;func_73732_a(Lnet/minecraft/client/gui/FontRenderer;Ljava/lang/String;III)V"
+    },
+    "neofontrender/addons/mixin/MixinGuiButtonHover": {
+      "Lnet/minecraft/client/gui/GuiButton;drawTexturedModalRect(IIIIII)V": "Lnet/minecraft/client/gui/GuiButton;func_73729_b(IIIIII)V",
+      "Lnet/minecraft/client/gui/GuiButton;drawCenteredString(Lnet/minecraft/client/gui/FontRenderer;Ljava/lang/String;III)V": "Lnet/minecraft/client/gui/GuiButton;func_73732_a(Lnet/minecraft/client/gui/FontRenderer;Ljava/lang/String;III)V"
+    },
+    "neofontrender/addons/mixin/MixinGuiContainerSlotHover": {
+      "Lnet/minecraft/client/gui/inventory/GuiContainer;drawGradientRect(IIIIII)V": "Lnet/minecraft/client/gui/inventory/GuiContainer;func_73733_a(IIIIII)V"
+    },
+    "neofontrender/addons/mixin/MixinGuiIngameForgeCrosshair": {
+      "Lnet/minecraft/client/gui/GuiIngame;renderAttackIndicator(FLnet/minecraft/client/gui/ScaledResolution;)V": "Lnet/minecraft/client/gui/GuiIngame;func_184045_a(FLnet/minecraft/client/gui/ScaledResolution;)V"
+    },
+    "neofontrender/addons/mixin/MixinGuiNewChatFeatures": {
+      "Lnet/minecraft/client/gui/GuiNewChat;getChatWidth()I": "Lnet/minecraft/client/gui/GuiNewChat;func_146228_f()I",
+      "Lnet/minecraft/client/gui/GuiUtilRenderComponents;splitText(Lnet/minecraft/util/text/ITextComponent;ILnet/minecraft/client/gui/FontRenderer;ZZ)Ljava/util/List;": "Lnet/minecraft/client/gui/GuiUtilRenderComponents;func_178908_a(Lnet/minecraft/util/text/ITextComponent;ILnet/minecraft/client/gui/FontRenderer;ZZ)Ljava/util/List;",
+      "Lnet/minecraft/client/gui/ChatLine;getChatComponent()Lnet/minecraft/util/text/ITextComponent;": "Lnet/minecraft/client/gui/ChatLine;func_151461_a()Lnet/minecraft/util/text/ITextComponent;",
+      "Lnet/minecraft/client/gui/GuiNewChat;drawRect(IIIII)V": "Lnet/minecraft/client/gui/GuiNewChat;func_73734_a(IIIII)V",
+      "Lnet/minecraft/client/gui/FontRenderer;drawStringWithShadow(Ljava/lang/String;FFI)I": "Lnet/minecraft/client/gui/FontRenderer;func_175063_a(Ljava/lang/String;FFI)I"
+    },
+    "neofontrender/addons/mixin/MixinGuiNewChatSmoothScroll": {
+      "Lnet/minecraft/client/gui/GuiNewChat;getLineCount()I": "Lnet/minecraft/client/gui/GuiNewChat;func_146232_i()I"
+    },
+    "neofontrender/addons/mixin/MixinGuiScreenBookCjkTypography": {
+      "Lnet/minecraft/client/gui/GuiUtilRenderComponents;splitText(Lnet/minecraft/util/text/ITextComponent;ILnet/minecraft/client/gui/FontRenderer;ZZ)Ljava/util/List;": "Lnet/minecraft/client/gui/GuiUtilRenderComponents;func_178908_a(Lnet/minecraft/util/text/ITextComponent;ILnet/minecraft/client/gui/FontRenderer;ZZ)Ljava/util/List;",
+      "Lnet/minecraft/client/gui/FontRenderer;drawString(Ljava/lang/String;III)I": "Lnet/minecraft/client/gui/FontRenderer;func_78276_b(Ljava/lang/String;III)I"
+    },
+    "neofontrender/addons/mixin/MixinGuiScreenResourcePacksProgress": {
+      "Lnet/minecraft/client/Minecraft;refreshResources()V": "Lnet/minecraft/client/Minecraft;func_110436_a()V"
+    },
+    "neofontrender/addons/mixin/MixinGuiTextFieldChatCharacters": {
+      "Lnet/minecraft/util/ChatAllowedCharacters;isAllowedCharacter(C)Z": "Lnet/minecraft/util/ChatAllowedCharacters;func_71566_a(C)Z",
+      "Lnet/minecraft/util/ChatAllowedCharacters;filterAllowedCharacters(Ljava/lang/String;)Ljava/lang/String;": "Lnet/minecraft/util/ChatAllowedCharacters;func_71565_a(Ljava/lang/String;)Ljava/lang/String;"
+    },
+    "neofontrender/addons/mixin/MixinItemBoatCameraRayTrace": {
+      "Lnet/minecraft/world/World;rayTraceBlocks(Lnet/minecraft/util/math/Vec3d;Lnet/minecraft/util/math/Vec3d;Z)Lnet/minecraft/util/math/RayTraceResult;": "Lnet/minecraft/world/World;func_72901_a(Lnet/minecraft/util/math/Vec3d;Lnet/minecraft/util/math/Vec3d;Z)Lnet/minecraft/util/math/RayTraceResult;"
+    },
+    "neofontrender/addons/mixin/MixinMinecraftPerspectiveCycle": {
+      "Lnet/minecraft/client/settings/KeyBinding;isPressed()Z": "Lnet/minecraft/client/settings/KeyBinding;func_151468_f()Z"
+    },
+    "neofontrender/addons/mixin/MixinRenderGlobalBlockOutlines": {
+      "Lnet/minecraft/client/renderer/RenderGlobal;drawSelectionBoundingBox(Lnet/minecraft/util/math/AxisAlignedBB;FFFF)V": "Lnet/minecraft/client/renderer/RenderGlobal;func_189697_a(Lnet/minecraft/util/math/AxisAlignedBB;FFFF)V"
+    },
+    "neofontrender/addons/mixin/MixinRenderPlayerCameraTransparency": {
+      "Lnet/minecraft/client/entity/AbstractClientPlayer;isUser()Z": "Lnet/minecraft/client/entity/AbstractClientPlayer;func_175144_cb()Z"
+    },
+    "neofontrender/addons/mixin/MixinServerChatCharacters": {
+      "Lnet/minecraft/util/ChatAllowedCharacters;isAllowedCharacter(C)Z": "Lnet/minecraft/util/ChatAllowedCharacters;func_71566_a(C)Z"
+    },
+    "neofontrender/addons/mixin/compat/MixinBetterCombatShoulderCrosshair": {
+      "Lnet/minecraft/client/settings/GameSettings;thirdPersonView:I": "Lnet/minecraft/client/settings/GameSettings;field_74320_O:I"
+    },
+    "neofontrender/addons/mixin/compat/MixinCleanroomSuggestionUpdater": {
+      "Lnet/minecraft/client/network/NetHandlerPlayClient;sendPacket(Lnet/minecraft/network/Packet;)V": "Lnet/minecraft/client/network/NetHandlerPlayClient;func_147297_a(Lnet/minecraft/network/Packet;)V"
+    },
+    "neofontrender/addons/mixin/compat/MixinHeiCollapsedGroupTooltip": {
+      "Lnet/minecraft/client/gui/ScaledResolution;getScaledWidth()I": "Lnet/minecraft/client/gui/ScaledResolution;func_78326_a()I",
+      "Lnet/minecraft/client/gui/ScaledResolution;getScaledHeight()I": "Lnet/minecraft/client/gui/ScaledResolution;func_78328_b()I"
+    },
+    "neofontrender/addons/mixin/compat/MixinShoulderSurfingCrosshairMatrix": {
+      "Lnet/minecraft/client/renderer/GlStateManager;pushMatrix()V": "Lnet/minecraft/client/renderer/GlStateManager;func_179094_E()V",
+      "Lnet/minecraft/client/renderer/GlStateManager;translate(FFF)V": "Lnet/minecraft/client/renderer/GlStateManager;func_179109_b(FFF)V"
+    },
+    "neofontrender/addons/mixin/tabbychat/MixinGuiChat": {
+      "Lnet/minecraft/client/gui/GuiChat;drawRect(IIIII)V": "Lnet/minecraft/client/gui/GuiChat;func_73734_a(IIIII)V"
+    }
+  }
+}

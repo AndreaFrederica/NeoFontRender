@@ -1,20 +1,19 @@
 package mnm.mods.tabbychat;
 
+import net.minecraft.client.Minecraft;
+import java.net.SocketAddress;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.network.FMLNetworkEvent;
 
 public class PlayerLoginHandler {
     @SubscribeEvent
     public void onJoin(FMLNetworkEvent.ClientConnectedToServerEvent event) {
-        if (event.isLocal()) {
-            TabbyChat.getInstance().onJoin(null);
-        } else {
-            TabbyChat.getInstance().onJoin(event.getManager().getRemoteAddress());
-        }
+        SocketAddress address = event.isLocal() ? null : event.getManager().getRemoteAddress();
+        Minecraft.getMinecraft().addScheduledTask(() -> TabbyChat.getInstance().onJoin(address));
     }
 
     @SubscribeEvent
     public void onJoin(FMLNetworkEvent.ClientDisconnectionFromServerEvent event) {
-        TabbyChat.getInstance().onQuit();
+        Minecraft.getMinecraft().addScheduledTask(() -> TabbyChat.getInstance().onQuit());
     }
 }

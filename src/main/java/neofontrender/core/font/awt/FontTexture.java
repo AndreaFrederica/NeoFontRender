@@ -8,6 +8,7 @@ import neofontrender.core.font.support.FontRenderTuning;
 import neofontrender.core.font.support.ClientTextureDisposal;
 
 import javax.annotation.Nullable;
+import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -79,6 +80,28 @@ public class FontTexture implements AutoCloseable {
         for (Page page : pages) {
             page.flushIfDirty();
         }
+    }
+
+    BufferedImage glyphRaster(BakedGlyph glyph, int rgb) {
+        for (Page page : pages) {
+            if (!page.location.equals(glyph.getTextureLocation())) continue;
+            int x = Math.round(glyph.getU0() * page.width);
+            int y = Math.round(glyph.getV0() * page.height);
+            int width = Math.round(glyph.getU1() * page.width) - x;
+            int height = Math.round(glyph.getV1() * page.height) - y;
+            if (width <= 0 || height <= 0) return null;
+            int[] pixels = new int[width * height];
+            int[] source = page.texture.getTextureData();
+            for (int row = 0; row < height; row++) {
+                for (int column = 0; column < width; column++) {
+                    pixels[row * width + column] = (source[(y + row) * page.width + x + column] & 0xFF000000) | rgb;
+                }
+            }
+            BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+            image.setRGB(0, 0, width, height, pixels, 0, width);
+            return image;
+        }
+        return null;
     }
 
     @Override
@@ -167,7 +190,8 @@ public class FontTexture implements AutoCloseable {
                     this.location,
                     u0, u1, v0, v1,
                     left, right, up, down,
-                    this.rasterScale
+                    this.rasterScale,
+                    FontPixelUtils.visibleBounds(pixels, pw, ph, left, up, right, down)
             );
         }
 

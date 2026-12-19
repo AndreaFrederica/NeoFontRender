@@ -2,7 +2,7 @@ package neofontrender.addons.navigation;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
-import org.lwjgl.glfw.GLFW;
+import neofontrender.addons.cursor.NativeCursor;
 import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.Display;
 
@@ -29,15 +29,10 @@ public final class SyntheticMouseInput {
         if (!available(screen)) return false;
         NativePosition position = nativePosition(screen, x, y);
         if (Mouse.getX() == position.eventX && Mouse.getY() == position.eventY) return true;
-        long window = GLFW.glfwGetCurrentContext();
-        if (window == 0L) return false;
+        if (!NativeCursor.available()) return false;
         expect(ExpectedEvent.move(position.eventX, position.eventY));
         float scale = pixelScaleFactor();
-        // Keep GLFW's authoritative cursor position in sync. Display's installed cursor callback
-        // then enters Mouse.addMoveEvent exactly once through the normal LWJGLXX input path.
-        GLFW.glfwSetCursorPos(window,
-                (position.eventX + 0.25D) / scale,
-                (position.cursorY + 0.25D) / scale);
+        NativeCursor.move((position.eventX + 0.25D) / scale, (position.cursorY + 0.25D) / scale);
         return true;
     }
 

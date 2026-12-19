@@ -9,6 +9,7 @@ import java.util.EnumSet;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ControllerBindingsTest {
@@ -56,11 +57,11 @@ class ControllerBindingsTest {
     }
 
     @Test
-    void defaultsUseSignedLeftStickAxesForPlayerMovement() {
+    void defaultsUseExpectedLeftStickAxesForPlayerMovement() {
         ControllerBindingSpec forward = find(InputAction.PLAYER_MOVE_FORWARD.name() + ":0");
         ControllerBindingSpec strafe = find(InputAction.PLAYER_MOVE_STRAFE.name() + ":0");
         assertEquals(ControllerControls.LEFT_STICK_Y, forward.getControl());
-        assertTrue(forward.isInverted());
+        assertFalse(forward.isInverted());
         assertEquals(ControllerControls.LEFT_STICK_X, strafe.getControl());
         assertTrue(strafe.isInverted());
     }

@@ -1,15 +1,16 @@
 plugins {
     id 'java'
-    id 'xyz.wagyourtail.unimined' version '1.4.26-kappa'
 }
 
+apply from: rootProject.file('gradle/scripts/minecraft-target.gradle')
+
 group = 'neofontrender.addons'
-version = providers.gradleProperty('ui_enhancements_server_version').get()
+version = nfrVersion('ui_enhancements_server_version')
 
 base { archivesName = 'neofontrender-ui-enhancements-server' }
 
 java {
-    toolchain { languageVersion = JavaLanguageVersion.of(25) }
+    toolchain { languageVersion = JavaLanguageVersion.of(nfrVersion('java_version').toInteger()) }
 }
 
 repositories {
@@ -37,14 +38,11 @@ dependencies {
 }
 
 unimined.minecraft {
-    version '1.12.2'
-    mappings { mcp('stable', '39-1.12') }
-    cleanroom {
-        loader '0.6.1-alpha'
-        runs.off = true
-    }
+    version nfrVersion('minecraft_version')
+    mappings { mcp(nfrVersion('minecraft_mappings_channel'), nfrVersion('minecraft_mappings_version')) }
+    configureTargetLoader(delegate, [coreMod: 'neofontrender.addons.server.UiEnhancementsServerMixinLoader'])
     defaultRemapJar = false
-    remap(tasks.named('jar').get())
+    configureTargetRemap(delegate, 'jar')
 }
 
 processResources {
@@ -61,14 +59,14 @@ processResources {
 jar {
     archiveClassifier = 'dev'
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-    from(configurations.contain) { into '/' }
+    if (!outlands) from(configurations.contain) { into '/' }
     doFirst {
         def attributes = [
                 'ModType': 'CRL',
                 'FMLCorePlugin': 'neofontrender.addons.server.UiEnhancementsServerMixinLoader',
                 'FMLCorePluginContainsFMLMod': true
         ]
-        if (!configurations.contain.isEmpty()) {
+        if (!outlands && !configurations.contain.isEmpty()) {
             attributes['ContainedDeps'] = configurations.contain.collect { it.name }.join(' ')
             attributes['NonModDeps'] = true
         }
@@ -84,7 +82,7 @@ tasks.withType(JavaCompile).configureEach {
 
 test {
     useJUnitPlatform()
-    javaLauncher.set(javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) })
+    javaLauncher.set(javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(nfrVersion('java_version').toInteger()) })
 }
 
 tasks.named('genSources') {
@@ -102,3 +100,5 @@ tasks.register('stageUiEnhancementsServerRelease', Sync) {
     from(layout.buildDirectory.file("libs/neofontrender-ui-enhancements-server-${project.version}.jar"))
     into rootProject.layout.buildDirectory.dir('release/uie-server')
 }
+
+if (outlands) bundleOutlandsLibraries(configurations.contain)

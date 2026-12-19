@@ -78,6 +78,11 @@ public final class SplashProgressTransformer implements IClassTransformer {
         }
     }
 
+    // Outlands leaves the processMessages boolean on the stack under the tip call.
+    private static boolean displayUpdate(String descriptor) {
+        return "()V".equals(descriptor) || "(Z)V".equals(descriptor);
+    }
+
     private byte[] patchRenderThread(byte[] basicClass) {
         try {
             ClassReader reader = new ClassReader(basicClass);
@@ -97,7 +102,12 @@ public final class SplashProgressTransformer implements IClassTransformer {
         try {
             ClassReader reader = new ClassReader(basicClass);
             ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
-            reader.accept(new ForgeRenderThreadVisitor(writer), ClassReader.EXPAND_FRAMES);
+            ForgeRenderThreadVisitor visitor = new ForgeRenderThreadVisitor(writer);
+            reader.accept(visitor, ClassReader.EXPAND_FRAMES);
+            if (visitor.injections == 0) {
+                LOGGER.warn("No compatible Display.update in Forge splash; tips not injected");
+                return basicClass;
+            }
             LOGGER.info("Patched Forge vanilla rendering thread for tip display");
             return writer.toByteArray();
         } catch (Throwable t) {
@@ -225,6 +235,8 @@ public final class SplashProgressTransformer implements IClassTransformer {
     }
 
     private static final class ForgeRenderThreadVisitor extends ClassVisitor {
+        private int injections;
+
         ForgeRenderThreadVisitor(ClassVisitor delegate) {
             super(Opcodes.ASM9, delegate);
         }
@@ -241,7 +253,8 @@ public final class SplashProgressTransformer implements IClassTransformer {
                         if (opcode == Opcodes.INVOKESTATIC
                                 && "org/lwjgl/opengl/Display".equals(owner)
                                 && "update".equals(calledName)
-                                && "()V".equals(calledDescriptor)) {
+                                && displayUpdate(calledDescriptor)) {
+                            injections++;
                             mv.visitFieldInsn(Opcodes.GETSTATIC, SPLASH_PROGRESS_INTERNAL,
                                     "fontRenderer", "Lnet/minecraftforge/fml/client/SplashProgress$SplashFontRenderer;");
                             // Forge builds its ortho projection from the current framebuffer
@@ -281,7 +294,7 @@ public final class SplashProgressTransformer implements IClassTransformer {
             if (opcode == Opcodes.INVOKESTATIC
                     && "org/lwjgl/opengl/Display".equals(owner)
                     && "update".equals(name)
-                    && "()V".equals(descriptor)) {
+                    && displayUpdate(descriptor)) {
                 LOGGER.info("Injecting tip render before Display.update() at instruction #{}", methodInsnCount);
                 // Reuse ModernSplash's own startup string, display bounds, color and fade alpha.
                 mv.visitVarInsn(Opcodes.ALOAD, 0);

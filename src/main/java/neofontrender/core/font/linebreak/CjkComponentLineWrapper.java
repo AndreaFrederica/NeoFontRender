@@ -1,5 +1,9 @@
 package neofontrender.core.font.linebreak;
 
+import neofontrender.api.text.route.TextRenderRouteApi;
+import neofontrender.api.text.route.TextRenderRouteLayout;
+import neofontrender.core.font.pipeline.LayoutText;
+import neofontrender.core.font.support.ScopedFontRenderBypass;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.GuiUtilRenderComponents;
 import net.minecraft.util.text.ITextComponent;
@@ -15,105 +19,146 @@ public final class CjkComponentLineWrapper {
     private CjkComponentLineWrapper() {
     }
 
+    @FunctionalInterface
+    public interface WidthMeasurer {
+        int sizeToWidth(FontRenderer font, String text, int width);
+    }
+
     public static List<ITextComponent> wrap(ITextComponent text, int maxWidth,
                                             FontRenderer font, boolean removeLeadingSpace,
                                             boolean forceTextColor) {
-        int widthLimit = Math.max(1, maxWidth);
-        List<ITextComponent> pending = new ArrayList<>();
-        for (ITextComponent component : text) {
-            pending.add(component);
-        }
+        return wrap(text, maxWidth, font, removeLeadingSpace, forceTextColor,
+                (renderer, source, width) -> renderer.sizeStringToWidth(source, width));
+    }
 
+    public static List<ITextComponent> wrap(ITextComponent text, int maxWidth,
+                                            FontRenderer font, boolean removeLeadingSpace,
+                                            boolean forceTextColor, WidthMeasurer measurer) {
+        int widthLimit = Math.max(1, maxWidth);
         List<ITextComponent> lines = new ArrayList<>();
         ITextComponent line = new TextComponentString("");
         int lineWidth = 0;
 
-        for (int index = 0; index < pending.size(); index++) {
-            ITextComponent source = pending.get(index);
-            String sourceText = source.getUnformattedComponentText();
-            boolean endLine = false;
-
-            int newline = sourceText.indexOf('\n');
-            if (newline >= 0) {
-                ITextComponent remainder = copyWithText(
-                        source, sourceText.substring(newline + 1));
-                pending.add(index + 1, remainder);
-                sourceText = sourceText.substring(0, newline);
-                endLine = true;
-            }
-
+        for (ITextComponent source : text) {
             String formatted = GuiUtilRenderComponents.removeTextColorsIfConfigured(
-                    source.getStyle().getFormattingCode() + sourceText, forceTextColor);
-            int available = widthLimit - lineWidth;
-            int formattedWidth = font.getStringWidth(formatted);
-
-            if (formattedWidth > available) {
+                    source.getStyle().getFormattingCode() + source.getUnformattedComponentText(),
+                    forceTextColor);
+            // Resolve gradients before slicing; their colors belong to the original paragraph.
+            LayoutText parsed = LayoutText.process(FormattedColorWrapping.prepare(formatted));
+            String visible = parsed.visibleText();
+            if (visible.isEmpty()) {
+                if (!formatted.isEmpty()) line.appendSibling(copyWithText(source, formatted));
+                continue;
+            }
+            int cursor = 0;
+            int newline = visible.indexOf('\n');
+            while (cursor < visible.length()) {
+                int limit = newline < 0 ? visible.length() : newline;
+                if (cursor == limit) {
+                    lines.add(line);
+                    line = new TextComponentString("");
+                    lineWidth = 0;
+                    cursor++;
+                    newline = visible.indexOf('\n', cursor);
+                    continue;
+                }
+                int available = widthLimit - lineWidth;
                 if (lineWidth > 0 && available <= 0) {
                     lines.add(line);
                     line = new TextComponentString("");
                     lineWidth = 0;
-                    index--;
                     continue;
                 }
+                // Grow only the candidate for this row. Never measure or parse its entire tail.
+                int end = cursor;
+                int step = 1;
+                String candidate;
+                int candidateWidth;
+                do {
+                    for (int count = 0; count < step && end < limit; count++) {
+                        end += Character.charCount(visible.codePointAt(end));
+                    }
+                    candidate = range(parsed, cursor, end);
+                    candidateWidth = font.getStringWidth(candidate);
+                    step = Math.min(Integer.MAX_VALUE / 2, step) * 2;
+                } while (candidateWidth <= available && end < limit);
 
-                int cut = font.sizeStringToWidth(formatted, Math.max(1, available));
-                if (cut <= 0) {
-                    cut = firstSafeBoundary(formatted);
+                boolean softBreak = candidateWidth > available;
+                if (softBreak) {
+                    int rawCut = measurer.sizeToWidth(font, candidate, Math.max(1, available));
+                    int rawStart = parsed.rawStartBoundary(cursor);
+                    int prefixLength = candidate.length()
+                        - (rawBoundary(parsed, end) - rawStart);
+                    int absoluteCut = rawStart + Math.max(0, rawCut - prefixLength);
+                    int low = cursor;
+                    int high = end;
+                    while (low < high) {
+                        int middle = (low + high + 1) >>> 1;
+                        if (parsed.rawStartBoundary(middle) <= absoluteCut) low = middle;
+                        else high = middle - 1;
+                    }
+                    end = Math.max(cursor + Character.charCount(visible.codePointAt(cursor)), low);
+                    if (end < visible.length() && Character.isLowSurrogate(visible.charAt(end))
+                        && Character.isHighSurrogate(visible.charAt(end - 1))) end--;
+                    candidate = range(parsed, cursor, end);
+                    candidateWidth = font.getStringWidth(candidate);
+                    if (lineWidth > 0 && candidateWidth > available) {
+                        lines.add(line);
+                        line = new TextComponentString("");
+                        lineWidth = 0;
+                        continue;
+                    }
                 }
-                cut = Math.min(cut, formatted.length());
-                if (lineWidth > 0
-                        && font.getStringWidth(formatted.substring(0, cut)) > available) {
+                line.appendSibling(copyWithText(source, candidate));
+                lineWidth += candidateWidth;
+                cursor = end;
+                if (softBreak) {
+                    if (removeLeadingSpace && cursor < limit && visible.charAt(cursor) == ' ') cursor++;
                     lines.add(line);
                     line = new TextComponentString("");
                     lineWidth = 0;
-                    index--;
-                    continue;
                 }
-
-                String before = formatted.substring(0, cut);
-                String after = formatted.substring(cut);
-                if (removeLeadingSpace && !after.isEmpty() && after.charAt(0) == ' ') {
-                    after = after.substring(1);
+                // Consume the original mandatory break exactly once, after its final soft row.
+                if (newline >= 0 && cursor == limit) {
+                    if (!softBreak) lines.add(line);
+                    line = new TextComponentString("");
+                    lineWidth = 0;
+                    cursor++;
+                    newline = visible.indexOf('\n', cursor);
                 }
-                if (!after.isEmpty()) {
-                    pending.add(index + 1, copyWithText(source, after));
-                }
-                formatted = before;
-                formattedWidth = font.getStringWidth(formatted);
-                endLine = true;
-            }
-
-            if (!formatted.isEmpty()) {
-                line.appendSibling(copyWithText(source, formatted));
-                lineWidth += formattedWidth;
-            }
-
-            if (endLine) {
-                lines.add(line);
-                line = new TextComponentString("");
-                lineWidth = 0;
             }
         }
-
         lines.add(line);
         return lines;
+    }
+
+    private static int rawBoundary(LayoutText text, int end) {
+        return end == text.visibleText().length() ? text.rawText().length() : text.rawStartBoundary(end);
+    }
+
+    private static String range(LayoutText text, int start, int end) {
+        // A single complete state replaces accumulated legacy prefixes. Keep raw protocol and
+        // inline tokens inside the range instead of flattening them into plain text.
+        return "\u00a7r" + text.formattedDisplay(start, "")
+            + text.rawText().substring(text.rawStartBoundary(start), rawBoundary(text, end));
     }
 
     private static ITextComponent copyWithText(ITextComponent source, String text) {
         return new TextComponentString(text).setStyle(source.getStyle().createDeepCopy());
     }
 
-    private static int firstSafeBoundary(String text) {
-        if (text.isEmpty()) {
-            return 0;
+    /**
+     * Measures through the selected text route when the replacement font is active.
+     * The vanilla call is retained only for an explicitly unhandled route; otherwise
+     * calling FontRenderer.sizeStringToWidth here re-enters our own Mixin and causes
+     * the wrapping/measurement recursion seen during startup.
+     */
+    public static int routeSizeToWidth(FontRenderer font, String text, int width) {
+        TextRenderRouteLayout layout = TextRenderRouteApi.layout(font, text, 0xFFFFFFFF, false);
+        if (layout.handled()) {
+            return layout.sizeToWidth(Math.max(1, width), true);
         }
-        if (text.charAt(0) == '\u00A7' && text.length() > 1) {
-            return Math.min(text.length(), 2 + firstCodePointLength(text, 2));
-        }
-        return firstCodePointLength(text, 0);
-    }
-
-    private static int firstCodePointLength(String text, int index) {
-        return index >= text.length() ? 0 : Character.charCount(text.codePointAt(index));
+        return ScopedFontRenderBypass.call(
+                () -> font.sizeStringToWidth(text, Math.max(1, width)));
     }
 }

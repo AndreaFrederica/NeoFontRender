@@ -1,5 +1,6 @@
 package mnm.mods.tabbychat;
 
+import neofontrender.addons.chat.ChatTrace;
 import com.google.common.base.Strings;
 import com.google.common.collect.Lists;
 import mnm.mods.tabbychat.api.Channel;
@@ -10,11 +11,11 @@ import mnm.mods.tabbychat.gui.ChatArea;
 import mnm.mods.tabbychat.gui.settings.GuiSettingsChannel;
 import mnm.mods.tabbychat.util.ChannelPatterns;
 import mnm.mods.tabbychat.util.ChatTextUtils;
+import neofontrender.addons.chat.ChatMessageMetadataRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.StringUtils;
 import net.minecraft.util.text.ITextComponent;
 import net.minecraftforge.common.MinecraftForge;
-import neofontrender.addons.chat.ChatMessageMetadataRegistry;
 
 import java.util.Collections;
 import java.util.Iterator;
@@ -162,6 +163,7 @@ public class ChatChannel implements Channel {
         //TabbyChat.getInstance().getBus().post(event);
         MinecraftForge.EVENT_BUS.post(event);
         if (event.text == null) {
+            ChatTrace.stage(chat, "channel-filtered");
             return;
         }
         ChatMessageMetadataRegistry.copy(chat, event.text);
@@ -181,6 +183,7 @@ public class ChatChannel implements Channel {
         Message msg = new ChatMessage(uc, event.text, id, true);
         int addedPixelHeight = preserveScroll ? chatbox.measureMessagePixelHeight(msg) : 0;
         this.getMessages().add(0, msg);
+        ChatTrace.stage(event.text, getStatus() == ChannelStatus.ACTIVE ? "stored-active" : "stored-other");
 
         trim(TabbyChat.getInstance().settings.advanced.historyLen.get());
 
@@ -233,7 +236,7 @@ public class ChatChannel implements Channel {
 
     private void dirty() {
         if (this.getStatus() == ChannelStatus.ACTIVE)
-            getManager().getChatBox().getChatArea().markDirty();
+            getManager().getChatBox().getChatArea().markMessagesDirty();
     }
 
     private static ChatManager getManager() {
