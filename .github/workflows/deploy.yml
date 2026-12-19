@@ -264,8 +264,17 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build ModularUI submodule dependency
-        id: modularui
+      - name: Seed Outlands Unimined transform cache
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_dir="${{ github.workspace }}/gradle/otl-maven/net/minecraft/minecraft_modularui-otl-outlands-2026.12.05/1.12.2"
+          cache_dir="$HOME/.gradle/caches/unimined/maven/net/minecraft/minecraft_modularui-otl-outlands-2026.12.05/1.12.2"
+          mkdir -p "$cache_dir"
+          cp "$source_dir"/* "$cache_dir"/
+          test -s "$cache_dir/minecraft_modularui-otl-outlands-2026.12.05-1.12.2.jar"
+
+      - name: Build ModularUI submodule dependency        id: modularui
         uses: ./.github/actions/prepare-modularui
 
       - name: Setup Java 25
@@ -422,8 +431,17 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build ModularUI submodule dependency
-        id: modularui
+      - name: Seed Outlands Unimined transform cache
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_dir="${{ github.workspace }}/gradle/otl-maven/net/minecraft/minecraft_modularui-otl-outlands-2026.12.05/1.12.2"
+          cache_dir="$HOME/.gradle/caches/unimined/maven/net/minecraft/minecraft_modularui-otl-outlands-2026.12.05/1.12.2"
+          mkdir -p "$cache_dir"
+          cp "$source_dir"/* "$cache_dir"/
+          test -s "$cache_dir/minecraft_modularui-otl-outlands-2026.12.05-1.12.2.jar"
+
+      - name: Build ModularUI submodule dependency        id: modularui
         uses: ./.github/actions/prepare-modularui
 
       - name: Setup Java 25
