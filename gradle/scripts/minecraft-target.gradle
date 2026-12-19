@@ -2,6 +2,7 @@ apply plugin: outlands ? 'top.outlands.unimined' : 'xyz.wagyourtail.unimined'
 
 if (outlands) {
     repositories {
+        mavenLocal()
         // MCP stable mappings are ZIP-only. Avoid POM lookups on the Outlands mirror.
         exclusiveContent {
             forRepository {

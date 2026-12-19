@@ -318,7 +318,7 @@ jobs:
           # resolution sees the locally generated artifact.
           ./gradlew -PloaderTarget=otl -Dorg.gradle.jvmargs=-Xmx6G --max-workers=2 \
             --project-cache-dir=.gradle/otl-project --configure-on-demand --no-daemon \
-            :modularui-otl:stageModularUiRelease
+            :modularui-otl:publishToMavenLocal :modularui-otl:stageModularUiRelease
           ./gradlew -PloaderTarget=otl -Dorg.gradle.jvmargs=-Xmx6G --max-workers=2 \
             --project-cache-dir=.gradle/otl-project --configure-on-demand --no-daemon \
             -PcosmicNativeBundleDir="${{ github.workspace }}/cosmic-natives" stageMainRelease
