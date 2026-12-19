@@ -27,7 +27,7 @@ if (!(loaderTarget in ['cleanroom', 'otl'])) {
     throw new GradleException("Unknown loaderTarget '${loaderTarget}'. Use cleanroom or otl.")
 }
 gradle.ext.outlands = loaderTarget == 'otl'
-if (gradle.outlands && !gradle.startParameter.projectProperties.containsKey('outlands_modularui_jar')) {
+if (gradle.outlands && !System.getenv('NFR_OUTLANDS_MAIN_ONLY') && !gradle.startParameter.projectProperties.containsKey('outlands_modularui_jar')) {
     include 'modularui-otl'
     project(':modularui-otl').projectDir = file('gradle/modularui-otl')
 }
