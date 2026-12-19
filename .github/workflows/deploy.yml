@@ -319,7 +319,9 @@ jobs:
           ./gradlew -PloaderTarget=otl -Dorg.gradle.jvmargs=-Xmx6G --max-workers=2 \
             --project-cache-dir=.gradle/otl-project --configure-on-demand --no-daemon \
             :modularui-otl:publishToMavenLocal :modularui-otl:stageModularUiRelease
-          NFR_OUTLANDS_MAIN_ONLY=1 ./gradlew -PloaderTarget=otl -Dorg.gradle.jvmargs=-Xmx6G --max-workers=2 \\`n            --project-cache-dir=.gradle/otl-main-project --configure-on-demand --no-daemon \\`n            -PcosmicNativeBundleDir="${{ github.workspace }}/cosmic-natives" -Poutlands_modularui_jar="${{ github.workspace }}/build/release/modularui/modularui-${{ steps.modularui.outputs.version }}.jar" --offline stageMainRelease
+          NFR_OUTLANDS_MAIN_ONLY=1 ./gradlew -PloaderTarget=otl -Dorg.gradle.jvmargs=-Xmx6G --max-workers=2 \\
+            --project-cache-dir=.gradle/otl-main-project --configure-on-demand --no-daemon \\
+            -PcosmicNativeBundleDir="${{ github.workspace }}/cosmic-natives" -Poutlands_modularui_jar="${{ github.workspace }}/build/release/modularui/modularui-${{ steps.modularui.outputs.version }}.jar" --offline stageMainRelease
 
       - name: Verify staged main distributions
         shell: bash
