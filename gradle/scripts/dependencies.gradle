@@ -22,7 +22,13 @@ dependencies {
     // early Mixin configuration are available during the LaunchWrapper phase.
     def localModularUiPath = project.findProperty('local_modularui_jar')?.toString()?.trim()
     if (outlands) {
-        implementation project(':modularui-otl')
+        // Reuse the staged Outlands JAR during the main release build.
+        def outlandsModularUiPath = project.findProperty('outlands_modularui_jar')?.toString()?.trim()
+        if (outlandsModularUiPath) {
+            implementation files(file(outlandsModularUiPath))
+        } else {
+            implementation project(':modularui-otl')
+        }
     } else if (localModularUiPath) {
         modImplementation files(file(localModularUiPath))
     } else {
