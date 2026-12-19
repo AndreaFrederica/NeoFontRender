@@ -274,7 +274,8 @@ jobs:
           cp "$source_dir"/* "$cache_dir"/
           test -s "$cache_dir/minecraft_modularui-otl-outlands-2026.12.05-1.12.2.jar"
 
-      - name: Build ModularUI submodule dependency`r`n        id: modularui
+      - name: Build ModularUI submodule dependency
+        id: modularui
         uses: ./.github/actions/prepare-modularui
 
       - name: Setup Java 25
@@ -441,7 +442,8 @@ jobs:
           cp "$source_dir"/* "$cache_dir"/
           test -s "$cache_dir/minecraft_modularui-otl-outlands-2026.12.05-1.12.2.jar"
 
-      - name: Build ModularUI submodule dependency`r`n        id: modularui
+      - name: Build ModularUI submodule dependency
+        id: modularui
         uses: ./.github/actions/prepare-modularui
 
       - name: Setup Java 25
