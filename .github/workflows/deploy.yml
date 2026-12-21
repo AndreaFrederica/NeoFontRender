@@ -327,19 +327,23 @@ jobs:
 
       - name: Build and stage Outlands main distributions
         shell: bash
+        env:
+          LUNAPOST_PUBLISH_TOKEN: ${{ secrets.LUNAPOST_MUI_TOKEN }}
+          MODULARUI_VERSION: ${{ steps.modularui.outputs.version }}
         run: |
           set -euo pipefail
-          # Build ModularUI for Outlands first so downstream Outlands tasks compile
-          # against its unremapped dev JAR without including :modularui-otl again.
           ./gradlew -PloaderTarget=otl -Dorg.gradle.jvmargs=-Xmx6G --max-workers=2 \
             --project-cache-dir=.gradle/otl-project --configure-on-demand --no-daemon \
             :modularui-otl:jar :modularui-otl:stageModularUiRelease
-          outlands_mui_dev="${{ github.workspace }}/gradle/modularui-otl/build/otl/libs/modularui-${{ steps.modularui.outputs.version }}-dev.jar"
-          test -s "$outlands_mui_dev" || { echo "Missing Outlands ModularUI dev JAR: $outlands_mui_dev" >&2; exit 1; }
+          pom_url="https://lunapost.sirrus.cc/api/maven/releases/io/github/andreafrederica/modularui-otl/${MODULARUI_VERSION}/modularui-otl-${MODULARUI_VERSION}.pom"
+          if [[ -n "${LUNAPOST_PUBLISH_TOKEN:-}" ]] && ! curl -fsI "$pom_url" >/dev/null 2>&1; then
+            ./gradlew -PloaderTarget=otl -Dorg.gradle.jvmargs=-Xmx6G --max-workers=2 \
+              --project-cache-dir=.gradle/otl-project --configure-on-demand --no-daemon \
+              :modularui-otl:publishModularuiOtlPublicationToLunaPostRepository
+          fi
           ./gradlew -PloaderTarget=otl -Dorg.gradle.jvmargs=-Xmx6G --max-workers=2 \
             --project-cache-dir=.gradle/otl-main-project --configure-on-demand --no-daemon \
             -PcosmicNativeBundleDir="${{ github.workspace }}/cosmic-natives" \
-            -Poutlands_modularui_jar="$outlands_mui_dev" \
             stageMainRelease
 
       - name: Verify staged main distributions
@@ -490,13 +494,20 @@ jobs:
 
       - name: Build and stage Outlands Revo UI bundle
         shell: bash
+        env:
+          LUNAPOST_PUBLISH_TOKEN: ${{ secrets.LUNAPOST_MUI_TOKEN }}
+          MODULARUI_VERSION: ${{ steps.modularui.outputs.version }}
         run: |
           set -euo pipefail
           ./gradlew -PloaderTarget=otl -Dorg.gradle.jvmargs=-Xmx6G --max-workers=2 \
             --project-cache-dir=.gradle/otl-project --configure-on-demand --no-daemon \
             :modularui-otl:jar :modularui-otl:stageModularUiRelease
-          outlands_mui_dev="${{ github.workspace }}/gradle/modularui-otl/build/otl/libs/modularui-${{ steps.modularui.outputs.version }}-dev.jar"
-          test -s "$outlands_mui_dev" || { echo "Missing Outlands ModularUI dev JAR: $outlands_mui_dev" >&2; exit 1; }
+          pom_url="https://lunapost.sirrus.cc/api/maven/releases/io/github/andreafrederica/modularui-otl/${MODULARUI_VERSION}/modularui-otl-${MODULARUI_VERSION}.pom"
+          if [[ -n "${LUNAPOST_PUBLISH_TOKEN:-}" ]] && ! curl -fsI "$pom_url" >/dev/null 2>&1; then
+            ./gradlew -PloaderTarget=otl -Dorg.gradle.jvmargs=-Xmx6G --max-workers=2 \
+              --project-cache-dir=.gradle/otl-project --configure-on-demand --no-daemon \
+              :modularui-otl:publishModularuiOtlPublicationToLunaPostRepository
+          fi
           stages=(
             :addons:ui-enhancements:stageUiEnhancementsRelease
             :addons:ui-enhancements-controller:stageUiEnhancementsControllerRelease
@@ -507,7 +518,6 @@ jobs:
           for stage in "${stages[@]}"; do
             ./gradlew -PloaderTarget=otl -Dorg.gradle.jvmargs=-Xmx6G --max-workers=2 \
               --project-cache-dir=.gradle/otl-main-project --configure-on-demand --no-daemon \
-              -Poutlands_modularui_jar="$outlands_mui_dev" \
               "$stage"
           done
 

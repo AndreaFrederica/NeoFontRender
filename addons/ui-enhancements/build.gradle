@@ -114,8 +114,14 @@ dependencies {
     implementation uiTextProject
     uiTextEmbed uiTextProject
     if (outlands) {
-        compileOnly(project.findProperty('outlands_modularui_jar') ? files(file(project.findProperty('outlands_modularui_jar'))) : project(':modularui-otl'))
-        testImplementation(project.findProperty('outlands_modularui_jar') ? files(file(project.findProperty('outlands_modularui_jar'))) : project(':modularui-otl'))
+        def outlandsModularUiPath = project.findProperty('outlands_modularui_jar')?.toString()?.trim()
+        if (outlandsModularUiPath) {
+            compileOnly files(file(outlandsModularUiPath))
+            testImplementation files(file(outlandsModularUiPath))
+        } else {
+            compileOnly("io.github.andreafrederica:modularui-otl:${nfrVersion('modularui_version')}:dev") { transitive = false }
+            testImplementation("io.github.andreafrederica:modularui-otl:${nfrVersion('modularui_version')}:dev") { transitive = false }
+        }
     } else if (localModularUiPath) {
         compileOnly files(localModularUiPath)
     } else {

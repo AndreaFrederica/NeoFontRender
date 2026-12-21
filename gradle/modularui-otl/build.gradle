@@ -1,11 +1,12 @@
 plugins {
     id 'java-library'
+    id 'maven-publish'
     id 'com.gradleup.shadow'
 }
 
 apply from: rootProject.file('gradle/scripts/minecraft-target.gradle')
 
-group = 'com.cleanroommc'
+group = 'io.github.andreafrederica'
 version = nfrVersion('modularui_version')
 base { archivesName = 'modularui' }
 java {
@@ -116,4 +117,26 @@ def installable = tasks.named('remapShadowJar')
 tasks.register('stageModularUiRelease', Sync) {
     from(installable.flatMap { it.archiveFile })
     into rootProject.layout.buildDirectory.dir('release/modularui')
+}
+
+publishing {
+    publications {
+        modularuiOtl(MavenPublication) {
+            groupId = 'io.github.andreafrederica'
+            artifactId = 'modularui-otl'
+            version = project.version
+            artifact(installable)
+            artifact(tasks.named('jar')) { classifier = 'dev' }
+        }
+    }
+    repositories {
+        maven {
+            name = 'LunaPost'
+            url = uri('https://lunapost.sirrus.cc/api/maven/releases/')
+            credentials {
+                username = 'lunapost'
+                password = System.getenv('LUNAPOST_PUBLISH_TOKEN') ?: ''
+            }
+        }
+    }
 }

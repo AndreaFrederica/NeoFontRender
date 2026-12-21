@@ -27,12 +27,14 @@ dependencies {
     // early Mixin configuration are available during the LaunchWrapper phase.
     def localModularUiPath = project.findProperty('local_modularui_jar')?.toString()?.trim()
     if (outlands) {
-        // Reuse the staged Outlands JAR during the main release build.
+        // Prefer an explicit local JAR override; otherwise resolve from LunaPost public Maven.
         def outlandsModularUiPath = project.findProperty('outlands_modularui_jar')?.toString()?.trim()
         if (outlandsModularUiPath) {
             implementation files(file(outlandsModularUiPath))
         } else {
-            implementation project(':modularui-otl')
+            implementation("io.github.andreafrederica:modularui-otl:${nfrVersion('modularui_version')}:dev") {
+                transitive = false
+            }
         }
     } else if (localModularUiPath) {
         modImplementation files(file(localModularUiPath))
