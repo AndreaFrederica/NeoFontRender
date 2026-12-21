@@ -348,6 +348,9 @@ public final class ControlsScreen {
 
         boolean handleCapturedKey(int keyCode) {
             if (capturingKeyBinding != null) {
+                if (keyCode == Keyboard.KEY_NONE) {
+                    return true;
+                }
                 if (keyCode == Keyboard.KEY_ESCAPE) {
                     cancelAllCaptures();
                     return true;
@@ -366,6 +369,9 @@ public final class ControlsScreen {
                 return true;
             }
             if (capturingWheelProfile != null) {
+                if (keyCode == Keyboard.KEY_NONE) {
+                    return true;
+                }
                 if (keyCode == Keyboard.KEY_ESCAPE) {
                     cancelAllCaptures();
                     return true;
@@ -383,6 +389,9 @@ public final class ControlsScreen {
                 return true;
             }
             if (activeTab == Tab.KEYBOARD && model.isKeyLookupActive()) {
+                if (keyCode == Keyboard.KEY_NONE) {
+                    return true;
+                }
                 if (keyCode == Keyboard.KEY_ESCAPE) {
                     this.pendingModifierKeyCode = 0;
                     model.setKeyLookupActive(false);
@@ -443,6 +452,7 @@ public final class ControlsScreen {
             int encoded = mouseButton - 100;
             if (capturingKeyBinding != null) {
                 if (activeTab == Tab.KEYBOARD && keyboardTab.handleCapturedMouseClick(mouseButton)) {
+                    this.pendingModifierKeyCode = 0;
                     return true;
                 }
                 KeyModifier mod = KeyModifier.getActiveModifier();
