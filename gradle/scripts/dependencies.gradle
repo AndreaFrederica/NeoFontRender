@@ -27,13 +27,17 @@ dependencies {
     // early Mixin configuration are available during the LaunchWrapper phase.
     def localModularUiPath = project.findProperty('local_modularui_jar')?.toString()?.trim()
     if (outlands) {
-        // Prefer an explicit local JAR override; otherwise resolve from LunaPost public Maven.
-        def outlandsModularUiPath = project.findProperty('outlands_modularui_jar')?.toString()?.trim()
-        if (outlandsModularUiPath) {
-            implementation files(file(outlandsModularUiPath))
-        } else {
-            implementation("io.github.andreafrederica:modularui-otl:${nfrVersion('modularui_version')}:dev") {
-                transitive = false
+        // When building/publishing :modularui-otl itself, skip adding it to the root
+        // classpath so root configuration does not fail before :modularui-otl is published.
+        def buildingModularUiOtl = gradle.startParameter.taskNames.any { it.contains(':modularui-otl') }
+        if (!buildingModularUiOtl) {
+            def outlandsModularUiPath = project.findProperty('outlands_modularui_jar')?.toString()?.trim()
+            if (outlandsModularUiPath) {
+                implementation files(file(outlandsModularUiPath))
+            } else {
+                implementation("io.github.andreafrederica:modularui-otl:${nfrVersion('modularui_version')}:dev") {
+                    transitive = false
+                }
             }
         }
     } else if (localModularUiPath) {

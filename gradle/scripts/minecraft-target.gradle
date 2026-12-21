@@ -1,6 +1,15 @@
 apply plugin: outlands ? 'top.outlands.unimined' : 'xyz.wagyourtail.unimined'
 
 repositories {
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'LunaPost'
+                url = 'https://lunapost.sirrus.cc/api/maven/releases/'
+            }
+        }
+        filter { includeModule('io.github.andreafrederica', 'modularui-otl') }
+    }
     mavenLocal()
     maven {
         name = 'LunaPost'
