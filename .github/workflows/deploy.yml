@@ -194,14 +194,30 @@ jobs:
         with:
           targets: ${{ matrix.target }}
 
+      - name: Cache Cosmic native output
+        id: cosmic-native-cache
+        uses: actions/cache@v4
+        with:
+          path: dist/${{ matrix.resource }}
+          key: cosmic-native-v1-${{ matrix.resource }}-${{ matrix.target }}-${{ hashFiles('native/cosmic-text/**') }}
+
       - name: Cache Cargo build
+        if: steps.cosmic-native-cache.outputs.cache-hit != 'true'
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: native/cosmic-text
           key: ${{ matrix.target }}
 
+      - name: Cache cross binary
+        id: cross-cache
+        if: contains(matrix.target, 'linux') && steps.cosmic-native-cache.outputs.cache-hit != 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/cross
+          key: cross-bin-${{ runner.os }}-154b4ead7e639c7597d9e4e626b9c1c1e37608c0
+
       - name: Install cross
-        if: contains(matrix.target, 'linux')
+        if: contains(matrix.target, 'linux') && steps.cosmic-native-cache.outputs.cache-hit != 'true' && steps.cross-cache.outputs.cache-hit != 'true'
         run: >-
           cargo install cross
           --git https://github.com/cross-rs/cross
@@ -209,6 +225,7 @@ jobs:
           --locked
 
       - name: Build native library
+        if: steps.cosmic-native-cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
           set -euo pipefail
