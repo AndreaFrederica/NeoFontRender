@@ -62,7 +62,7 @@ $targets = @(
 $tokenBody = '{"name":"github-actions-release","scopes":["release:write","maven:publish"]}'
 foreach ($t in $targets) {
     $issued = Invoke-RestMethod -Method Post -Uri "$ApiBase/projects/$($t.slug)/publish-tokens" -Headers $headers -ContentType 'application/json' -Body $tokenBody
-    $issued.token | gh secret set $t.secret --repo $Repository
+    gh secret set $t.secret --repo $Repository --body $issued.token
     if ($LASTEXITCODE -ne 0) { throw "Failed to set GitHub secret $($t.secret)" }
     Write-Host "SECRET_SET: $($t.secret) -> $($t.slug) (tokenId=$($issued.tokenInfo.id))"
 }

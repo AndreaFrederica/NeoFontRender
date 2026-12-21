@@ -135,7 +135,10 @@ publishing {
             url = uri('https://lunapost.sirrus.cc/api/maven/releases/')
             credentials {
                 username = 'lunapost'
-                password = System.getenv('LUNAPOST_PUBLISH_TOKEN') ?: ''
+                password = (System.getenv('LUNAPOST_PUBLISH_TOKEN') ?: '').trim()
+            }
+            authentication {
+                basic(BasicAuthentication)
             }
         }
     }
