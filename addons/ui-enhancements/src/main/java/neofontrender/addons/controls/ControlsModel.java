@@ -372,7 +372,10 @@ public final class ControlsModel {
     }
 
     public void setBinding(KeyBinding binding, int keyCode, KeyModifier modifier) {
-        binding.setKeyModifierAndCode(modifier == null ? KeyModifier.NONE : modifier, keyCode);
+        KeyModifier effectiveModifier = KeyModifier.isKeyCodeModifier(keyCode) || modifier == null
+                ? KeyModifier.NONE
+                : modifier;
+        binding.setKeyModifierAndCode(effectiveModifier, keyCode);
         if (options != null) {
             options.setOptionKeyBinding(binding, keyCode);
         }

@@ -122,6 +122,14 @@ public final class ControlsScreen {
         }
 
         @Override
+        public boolean onKeyRelease(char typedChar, int keyCode, InputModifiers modifiers) {
+            if (!root.isItemPickerOpen() && root.handleCapturedKeyRelease(keyCode)) {
+                return true;
+            }
+            return super.onKeyRelease(typedChar, keyCode, modifiers);
+        }
+
+        @Override
         public void drawScreen() {
             Minecraft minecraft = Minecraft.getMinecraft();
             if (minecraft.world == null && parentScreen != null) {
@@ -187,6 +195,7 @@ public final class ControlsScreen {
         private KeyBinding capturingKeyBinding;
         @Nullable
         private ActionWheelProfile capturingWheelProfile;
+        private int pendingModifierKeyCode;
         @Nullable
         private ItemPickerOverlay itemPickerOverlay;
 
@@ -314,6 +323,7 @@ public final class ControlsScreen {
         void cancelAllCaptures() {
             this.capturingKeyBinding = null;
             this.capturingWheelProfile = null;
+            this.pendingModifierKeyCode = 0;
             keyboardTab.setCapturingBinding(null);
             wheelTab.setCapturingTriggerKey(false);
             ControlsControllerExtension ext = ControlsControllerExtensions.current();
@@ -343,9 +353,11 @@ public final class ControlsScreen {
                     return true;
                 }
                 if (KeyModifier.isKeyCodeModifier(keyCode)) {
-                    // Wait for a non-modifier key so combos like Ctrl+R or Shift+F can be captured cleanly.
+                    // Defer binding until release so standalone modifier keys and combos both work.
+                    this.pendingModifierKeyCode = keyCode;
                     return true;
                 }
+                this.pendingModifierKeyCode = 0;
                 KeyModifier mod = KeyModifier.getActiveModifier();
                 model.setBinding(capturingKeyBinding, keyCode, mod);
                 keyboardTab.highlightVisualKey(keyCode, mod);
@@ -359,8 +371,10 @@ public final class ControlsScreen {
                     return true;
                 }
                 if (KeyModifier.isKeyCodeModifier(keyCode)) {
+                    this.pendingModifierKeyCode = keyCode;
                     return true;
                 }
+                this.pendingModifierKeyCode = 0;
                 KeyModifier mod = KeyModifier.getActiveModifier();
                 capturingWheelProfile.triggerKeyCode = keyCode;
                 capturingWheelProfile.triggerModifier = mod == null ? "NONE" : mod.name();
@@ -370,13 +384,16 @@ public final class ControlsScreen {
             }
             if (activeTab == Tab.KEYBOARD && model.isKeyLookupActive()) {
                 if (keyCode == Keyboard.KEY_ESCAPE) {
+                    this.pendingModifierKeyCode = 0;
                     model.setKeyLookupActive(false);
                     keyboardTab.refreshAfterMutation();
                     return true;
                 }
                 if (KeyModifier.isKeyCodeModifier(keyCode)) {
+                    this.pendingModifierKeyCode = keyCode;
                     return true;
                 }
+                this.pendingModifierKeyCode = 0;
                 KeyModifier activeMod = KeyModifier.getActiveModifier();
                 model.setLookupKey(keyCode, activeMod);
                 keyboardTab.highlightVisualKey(keyCode, activeMod);
@@ -390,6 +407,34 @@ public final class ControlsScreen {
                 if (keyboardTab.handlePhysicalKeyHighlight(keyCode, KeyModifier.getActiveModifier())) {
                     return true;
                 }
+            }
+            return false;
+        }
+
+        boolean handleCapturedKeyRelease(int keyCode) {
+            if (pendingModifierKeyCode == 0 || keyCode != pendingModifierKeyCode) {
+                return false;
+            }
+            pendingModifierKeyCode = 0;
+            if (capturingKeyBinding != null) {
+                model.setBinding(capturingKeyBinding, keyCode, KeyModifier.NONE);
+                keyboardTab.highlightVisualKey(keyCode, KeyModifier.NONE);
+                cancelAllCaptures();
+                keyboardTab.refreshAfterMutation();
+                return true;
+            }
+            if (capturingWheelProfile != null) {
+                capturingWheelProfile.triggerKeyCode = keyCode;
+                capturingWheelProfile.triggerModifier = KeyModifier.NONE.name();
+                ActionWheelConfig.save();
+                cancelAllCaptures();
+                return true;
+            }
+            if (activeTab == Tab.KEYBOARD && model.isKeyLookupActive()) {
+                model.setLookupKey(keyCode, KeyModifier.NONE);
+                keyboardTab.highlightVisualKey(keyCode, KeyModifier.NONE);
+                keyboardTab.refreshAfterMutation();
+                return true;
             }
             return false;
         }
@@ -417,6 +462,7 @@ public final class ControlsScreen {
             }
             if (activeTab == Tab.KEYBOARD && model.isKeyLookupActive() && model.lookupKeyCode() == 0) {
                 if (mouseButton != 0) {
+                    this.pendingModifierKeyCode = 0;
                     model.setLookupKey(encoded, KeyModifier.getActiveModifier());
                     keyboardTab.refreshAfterMutation();
                     return true;

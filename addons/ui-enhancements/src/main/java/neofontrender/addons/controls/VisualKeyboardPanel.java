@@ -198,8 +198,11 @@ final class VisualKeyboardPanel extends ParentWidget<VisualKeyboardPanel> implem
             int localY = absY - canvas.getArea().y;
             VisualKeyboardLayout.KeyRect hit = canvas.hitTest(localX, localY);
             if (hit != null) {
-                highlightKey(hit.spec.keyCode, activeModifier);
-                onBindVirtualKey.accept(hit.spec.keyCode, activeModifier);
+                KeyModifier targetMod = KeyModifier.isKeyCodeModifier(hit.spec.keyCode)
+                        ? KeyModifier.NONE
+                        : activeModifier;
+                highlightKey(hit.spec.keyCode, targetMod);
+                onBindVirtualKey.accept(hit.spec.keyCode, targetMod);
                 return true;
             }
             return true;
