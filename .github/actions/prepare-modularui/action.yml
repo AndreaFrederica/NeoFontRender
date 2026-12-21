@@ -60,6 +60,8 @@ runs:
         if [[ -z "${LUNAPOST_PUBLISH_TOKEN:-}" ]]; then
           exit 0
         fi
+        token_trimmed="$(printf '%s' "$LUNAPOST_PUBLISH_TOKEN" | tr -d '\r\n' | xargs)"
+        echo "LUNAPOST_PUBLISH_TOKEN length: ${#token_trimmed}"
         pom_url="https://lunapost.sirrus.cc/api/maven/releases/io/github/andreafrederica/modularui/${VERSION}/modularui-${VERSION}.pom"
         if curl -fsI "$pom_url" >/dev/null 2>&1; then
           echo "ModularUI ${VERSION} already published on LunaPost Maven."
@@ -74,12 +76,12 @@ runs:
           "                maven {" \
           "                    name = 'LunaPost'" \
           "                    url = uri('https://lunapost.sirrus.cc/api/maven/releases/')" \
-          "                    credentials {" \
-          "                        username = 'lunapost'" \
-          "                        password = (System.getenv('LUNAPOST_PUBLISH_TOKEN') ?: '').trim()" \
+          "                    credentials(HttpHeaderCredentials) {" \
+          "                        name = 'Authorization'" \
+          "                        value = 'Bearer ' + (System.getenv('LUNAPOST_PUBLISH_TOKEN') ?: '').trim()" \
           "                    }" \
           "                    authentication {" \
-          "                        basic(BasicAuthentication)" \
+          "                        header(HttpHeaderAuthentication)" \
           "                    }" \
           "                }" \
           "            }" \
