@@ -283,6 +283,8 @@ jobs:
       - name: Build ModularUI submodule dependency
         id: modularui
         uses: ./.github/actions/prepare-modularui
+        with:
+          lunapost_token: ${{ secrets.LUNAPOST_MUI_TOKEN }}
 
       - name: Setup Java 25
         uses: actions/setup-java@v4
@@ -464,6 +466,8 @@ jobs:
       - name: Build ModularUI submodule dependency
         id: modularui
         uses: ./.github/actions/prepare-modularui
+        with:
+          lunapost_token: ${{ secrets.LUNAPOST_MUI_TOKEN }}
 
       - name: Setup Java 25
         uses: actions/setup-java@v4

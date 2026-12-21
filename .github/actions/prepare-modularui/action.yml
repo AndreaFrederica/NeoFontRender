@@ -1,5 +1,11 @@
 name: Prepare custom ModularUI
-description: Builds the ModularUI submodule, installs its development artifact, and stages its distributable JAR.
+description: Builds the ModularUI submodule, installs its development artifact, optionally publishes to LunaPost Maven, and stages its distributable JAR.
+
+inputs:
+  lunapost_token:
+    description: Optional LunaPost project publish token for io.github.andreafrederica:modularui
+    required: false
+    default: ''
 
 outputs:
   version:
@@ -41,6 +47,46 @@ runs:
         external/ModularUI/gradlew \
           -p external/ModularUI \
           build publishToMavenLocal \
+          --no-daemon
+
+    - name: Publish ModularUI to LunaPost public Maven if missing
+      shell: bash
+      env:
+        ARTIFACT_GROUP_ID: io.github.andreafrederica
+        LUNAPOST_PUBLISH_TOKEN: ${{ inputs.lunapost_token }}
+        VERSION: ${{ steps.coordinates.outputs.version }}
+      run: |
+        set -euo pipefail
+        if [[ -z "${LUNAPOST_PUBLISH_TOKEN:-}" ]]; then
+          exit 0
+        fi
+        pom_url="https://lunapost.sirrus.cc/api/maven/releases/io/github/andreafrederica/modularui/${VERSION}/modularui-${VERSION}.pom"
+        if curl -fsI "$pom_url" >/dev/null 2>&1; then
+          echo "ModularUI ${VERSION} already published on LunaPost Maven."
+          exit 0
+        fi
+        init_script="$RUNNER_TEMP/lunapost-mui-publish.gradle"
+        printf '%s\n' \
+          "allprojects {" \
+          "    plugins.withId('maven-publish') {" \
+          "        publishing {" \
+          "            repositories {" \
+          "                maven {" \
+          "                    name = 'LunaPost'" \
+          "                    url = uri('https://lunapost.sirrus.cc/api/maven/releases/')" \
+          "                    credentials {" \
+          "                        username = 'lunapost'" \
+          "                        password = System.getenv('LUNAPOST_PUBLISH_TOKEN') ?: ''" \
+          "                    }" \
+          "                }" \
+          "            }" \
+          "        }" \
+          "    }" \
+          "}" > "$init_script"
+        external/ModularUI/gradlew \
+          -p external/ModularUI \
+          --init-script "$init_script" \
+          publishMavenPublicationToLunaPostRepository \
           --no-daemon
 
     - name: Validate and stage ModularUI
