@@ -19,6 +19,20 @@ repositories {
 }
 
 if (outlands) {
+    // top.outlands.unimined dynamically injects https://nexus.jsdu.cn/repository/ (502 Bad Gateway)
+    // into project repositories. Block all lookups on it immediately and remove it afterEvaluate.
+    repositories.whenObjectAdded { repo ->
+        if (repo instanceof org.gradle.api.artifacts.repositories.MavenArtifactRepository
+                && repo.url?.toString()?.contains('nexus.jsdu.cn')) {
+            repo.content { excludeGroupByRegex('.*') }
+        }
+    }
+    afterEvaluate {
+        repositories.removeIf { repo ->
+            repo instanceof org.gradle.api.artifacts.repositories.MavenArtifactRepository
+                    && repo.url?.toString()?.contains('nexus.jsdu.cn')
+        }
+    }
     repositories {
         exclusiveContent {
             forRepository {

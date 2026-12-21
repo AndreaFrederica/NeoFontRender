@@ -126,7 +126,7 @@ publishing {
             artifactId = 'modularui-otl'
             version = project.version
             artifact(installable)
-            artifact(tasks.named('jar')) { classifier = 'dev' }
+            artifact(tasks.named('shadowJar')) { classifier = 'dev' }
         }
     }
     repositories {
