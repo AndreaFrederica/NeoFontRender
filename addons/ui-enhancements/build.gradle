@@ -59,7 +59,15 @@ repositories {
     mavenLocal()
     maven { url = 'https://cursemaven.com' }
     mavenCentral()
-    maven { url = 'https://repo.cleanroommc.com/releases' }
+    maven {
+        name = 'LunaPost'
+        url = 'https://lunapost.sirrus.cc/api/maven/releases/'
+        content { includeGroup('io.github.andreafrederica') }
+    }
+    maven {
+        url = 'https://repo.cleanroommc.com/releases'
+        content { includeGroup('com.cleanroommc') }
+    }
     maven { url = 'https://maven.minecraftforge.net/' }
 }
 

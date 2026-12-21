@@ -329,15 +329,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # ModularUI's Outlands target generates the local net.minecraft transform
-          # consumed by the main Outlands build. Build it first so dependency
-          # resolution sees the locally generated artifact.
+          # Build ModularUI for Outlands first so downstream Outlands tasks compile
+          # against its unremapped dev JAR without including :modularui-otl again.
           ./gradlew -PloaderTarget=otl -Dorg.gradle.jvmargs=-Xmx6G --max-workers=2 \
             --project-cache-dir=.gradle/otl-project --configure-on-demand --no-daemon \
-            :modularui-otl:publishToMavenLocal :modularui-otl:stageModularUiRelease
+            :modularui-otl:jar :modularui-otl:stageModularUiRelease
+          outlands_mui_dev="${{ github.workspace }}/gradle/modularui-otl/build/otl/libs/modularui-${{ steps.modularui.outputs.version }}-dev.jar"
+          test -s "$outlands_mui_dev" || { echo "Missing Outlands ModularUI dev JAR: $outlands_mui_dev" >&2; exit 1; }
           ./gradlew -PloaderTarget=otl -Dorg.gradle.jvmargs=-Xmx6G --max-workers=2 \
             --project-cache-dir=.gradle/otl-main-project --configure-on-demand --no-daemon \
-            -PcosmicNativeBundleDir="${{ github.workspace }}/cosmic-natives" -Poutlands_modularui_jar="${{ github.workspace }}/build/release/modularui/modularui-${{ steps.modularui.outputs.version }}.jar" --offline stageMainRelease
+            -PcosmicNativeBundleDir="${{ github.workspace }}/cosmic-natives" \
+            -Poutlands_modularui_jar="$outlands_mui_dev" \
+            stageMainRelease
 
       - name: Verify staged main distributions
         shell: bash
@@ -489,8 +492,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          ./gradlew -PloaderTarget=otl -Dorg.gradle.jvmargs=-Xmx6G --max-workers=2 \
+            --project-cache-dir=.gradle/otl-project --configure-on-demand --no-daemon \
+            :modularui-otl:jar :modularui-otl:stageModularUiRelease
+          outlands_mui_dev="${{ github.workspace }}/gradle/modularui-otl/build/otl/libs/modularui-${{ steps.modularui.outputs.version }}-dev.jar"
+          test -s "$outlands_mui_dev" || { echo "Missing Outlands ModularUI dev JAR: $outlands_mui_dev" >&2; exit 1; }
           stages=(
-            :modularui-otl:stageModularUiRelease
             :addons:ui-enhancements:stageUiEnhancementsRelease
             :addons:ui-enhancements-controller:stageUiEnhancementsControllerRelease
             :addons:ui-enhancements-server:stageUiEnhancementsServerRelease
@@ -499,7 +506,9 @@ jobs:
           )
           for stage in "${stages[@]}"; do
             ./gradlew -PloaderTarget=otl -Dorg.gradle.jvmargs=-Xmx6G --max-workers=2 \
-              --project-cache-dir=.gradle/otl-main-project --configure-on-demand --no-daemon "$stage"
+              --project-cache-dir=.gradle/otl-main-project --configure-on-demand --no-daemon \
+              -Poutlands_modularui_jar="$outlands_mui_dev" \
+              "$stage"
           done
 
       - name: Verify staged Revo UI bundle

@@ -2,7 +2,12 @@ apply plugin: outlands ? 'top.outlands.unimined' : 'xyz.wagyourtail.unimined'
 
 if (outlands) {
     repositories {
-        maven { url = project.rootProject.file("gradle/otl-maven") }
+        exclusiveContent {
+            forRepository {
+                maven { url = project.rootProject.file("gradle/otl-maven") }
+            }
+            filter { includeModuleByRegex('net\\.minecraft', 'minecraft_modularui-otl-outlands-.*') }
+        }
         mavenLocal()
         // MCP stable mappings are ZIP-only. Avoid POM lookups on the Outlands mirror.
         exclusiveContent {
@@ -19,8 +24,10 @@ if (outlands) {
             forRepository { mavenCentral() }
             filter { includeGroupByRegex('org[.]jetbrains[.]kotlin.*') }
         }
-        maven { url = 'https://maven.outlands.top/releases/' }
-        maven { url = 'https://nexus.jsdu.cn/repository/' }
+        maven {
+            url = 'https://maven.outlands.top/releases/'
+            content { excludeGroup('net.minecraft') }
+        }
     }
 
     // Outlands normally opens this package in its launcher. Unit tests run outside it.

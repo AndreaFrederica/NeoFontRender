@@ -2,7 +2,6 @@ buildscript {
     repositories {
         if (gradle.outlands) {
             maven { url = 'https://maven.outlands.top/releases/' }
-            maven { url = 'https://nexus.jsdu.cn/repository/' }
             maven { url = 'https://maven.minecraftforge.net/' }
             maven { url = 'https://maven.fabricmc.net/' }
         }

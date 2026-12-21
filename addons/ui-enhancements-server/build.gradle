@@ -15,7 +15,10 @@ java {
 
 repositories {
     mavenCentral()
-    maven { url = 'https://repo.cleanroommc.com/releases' }
+    maven {
+        url = 'https://repo.cleanroommc.com/releases'
+        content { includeGroup('com.cleanroommc') }
+    }
     maven { url = 'https://maven.minecraftforge.net/' }
 }
 
