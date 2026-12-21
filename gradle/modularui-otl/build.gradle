@@ -135,7 +135,7 @@ publishing {
             url = uri('https://lunapost.sirrus.cc/api/maven/releases/')
             credentials(HttpHeaderCredentials) {
                 name = 'Authorization'
-                value = 'Bearer ' + (System.getenv('LUNAPOST_PUBLISH_TOKEN') ?: '').trim()
+                value = 'Bearer ' + (System.getenv('LUNAPOST_PUBLISH_TOKEN') ?: '').replaceAll('[^A-Za-z0-9_.-]', '')
             }
             authentication {
                 header(HttpHeaderAuthentication)

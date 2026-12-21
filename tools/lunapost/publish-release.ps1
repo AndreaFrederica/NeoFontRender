@@ -39,7 +39,7 @@ $version = if ($Tag -match '^(?:uie|typst|electric-elytra|uie-server)/(.+)$') {
 }
 $versionId = "$slug-$version"
 
-$token = if ($null -eq $env:LUNAPOST_PUBLISH_TOKEN) { '' } else { $env:LUNAPOST_PUBLISH_TOKEN.Trim() }
+$token = if ($null -eq $env:LUNAPOST_PUBLISH_TOKEN) { '' } else { ($env:LUNAPOST_PUBLISH_TOKEN -replace '[^A-Za-z0-9_.-]', '') }
 if (-not $DryRun -and [string]::IsNullOrWhiteSpace($token)) {
     throw 'Missing LUNAPOST_PUBLISH_TOKEN environment variable.'
 }
