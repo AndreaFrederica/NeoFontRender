@@ -1,0 +1,48 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "net.minecraft",
+    "module": "minecraft_modularui-otl-outlands-2026.12.05",
+    "version": "1.12.2",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.6.1"
+    }
+  },
+  "variants": [
+    {
+      "name": "apiElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.usage": "java-api",
+        "org.gradle.libraryelements": "jar"
+      },
+      "files": [
+        {
+          "name": "minecraft_modularui-otl-outlands-2026.12.05-1.12.2.jar",
+          "url": "minecraft_modularui-otl-outlands-2026.12.05-1.12.2.jar"
+        }
+      ]
+    },
+    {
+      "name": "runtimeElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.usage": "java-runtime",
+        "org.gradle.libraryelements": "jar"
+      },
+      "files": [
+        {
+          "name": "minecraft_modularui-otl-outlands-2026.12.05-1.12.2.jar",
+          "url": "minecraft_modularui-otl-outlands-2026.12.05-1.12.2.jar"
+        }
+      ]
+    }
+  ]
+}

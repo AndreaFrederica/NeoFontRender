@@ -40,6 +40,12 @@ public enum ChatMessageProcessor {
                     .applyActivePrivateCommand(message);
             event.setMessage(message);
         }
+        if (!ClientChatPolicy.canSend(Minecraft.getMinecraft().getConnection() == null ? null
+                : Minecraft.getMinecraft().getConnection().getNetworkManager(), message)) {
+            event.setCanceled(true);
+            recentOutgoing = null;
+            return;
+        }
         recentOutgoing = ChatOutgoingMessage.parse(message,
                 EnhancedChatConfig.privateMessageCommand, System.currentTimeMillis());
         if (isUnsupportedSelfMessage(recentOutgoing)) {
@@ -51,12 +57,14 @@ public enum ChatMessageProcessor {
 
     @SubscribeEvent
     public void connected(FMLNetworkEvent.ClientConnectedToServerEvent event) {
+        ClientChatPolicy.connected(event.getManager());
         SelfMessageCapability.resetClient();
         Minecraft.getMinecraft().addScheduledTask(SelfMessageCapability::probeServer);
     }
 
     @SubscribeEvent
     public void disconnected(FMLNetworkEvent.ClientDisconnectionFromServerEvent event) {
+        ClientChatPolicy.disconnected(event.getManager());
         SelfMessageCapability.resetClient();
     }
 
@@ -64,6 +72,7 @@ public enum ChatMessageProcessor {
     public void received(ClientChatReceivedEvent event) {
         if (!EnhancedChatConfig.enabled || event.getType() == ChatType.GAME_INFO) return;
         ITextComponent component = event.getMessage();
+        if (ChatTrace.ENABLED) ChatTrace.stage(component, "received " + event.getType() + " siblings=" + component.getSiblings().size());
         UUID playerId = ChatHeadResolver.detectSender(component);
         String playerName = playerName(playerId);
         String text = component.getUnformattedText();
@@ -114,7 +123,9 @@ public enum ChatMessageProcessor {
                 outgoingMatch, privateBody, group);
         ChatMessageMetadataRegistry.put(component, metadata);
 
+        if (ChatTrace.ENABLED) ChatTrace.stage(component, "classified " + source);
         if (blocked(metadata, text)) {
+            ChatTrace.stage(component, "blocked");
             event.setCanceled(true);
             return;
         }

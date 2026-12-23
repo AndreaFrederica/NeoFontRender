@@ -1,6 +1,7 @@
 package neofontrender.client.gui.views;
 
 import com.cleanroommc.modularui.api.widget.IWidget;
+import neofontrender.build.BuildFeatures;
 import neofontrender.client.gui.component.base.NfrOptionsGrid;
 import neofontrender.client.gui.component.business.NfrSettingsControls;
 import neofontrender.client.gui.model.NfrSettingsDraft;
@@ -18,10 +19,12 @@ public final class NfrFixesSettingsView extends NfrContentView<NfrFixesSettingsV
 
     private static NfrOptionsGrid options(NfrSettingsDraft d, NfrSettingsControls c,
                                           Iterable<IWidget> contributedControls) {
-        NfrOptionsGrid grid = c.grid()
-                .add(c.toggle("neofontrender.gui.option.fix_ime", "neofontrender.tooltip.fix_ime",
-                        () -> d.fixImeInput, value -> d.fixImeInput = value))
-                .add(c.toggle("neofontrender.gui.option.fix_unicode_delete", "neofontrender.tooltip.fix_unicode_delete",
+        NfrOptionsGrid grid = c.grid();
+        if (!BuildFeatures.OUTLANDS) {
+            grid.add(c.toggle("neofontrender.gui.option.fix_ime", "neofontrender.tooltip.fix_ime",
+                    () -> d.fixImeInput, value -> d.fixImeInput = value));
+        }
+        grid.add(c.toggle("neofontrender.gui.option.fix_unicode_delete", "neofontrender.tooltip.fix_unicode_delete",
                         () -> d.fixUnicodeTextDeletion, value -> d.fixUnicodeTextDeletion = value))
                 .add(c.toggle("neofontrender.gui.option.fix_cjk_line_break", "neofontrender.tooltip.fix_cjk_line_break",
                         () -> d.fixCjkLineBreak, value -> d.fixCjkLineBreak = value))

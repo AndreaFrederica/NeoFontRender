@@ -10,6 +10,8 @@ import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.init.MobEffects;
 import neofontrender.addons.hud.api.HudBarSide;
 import neofontrender.addons.hud.api.HudBarValue;
 import org.lwjgl.opengl.GL11;
@@ -40,7 +42,7 @@ final class Arc3DHudBarRenderer {
         HudBarTheme theme = HudBarTheme.parse(HudBarsConfig.theme);
         float radius = radius(theme);
         float inset = theme == HudBarTheme.MINIMAL ? 0.0F : 1.0F;
-        int previewAlpha = sample.animatePreview ? HudBarPulseAnimation.alpha(System.nanoTime()) : 255;
+        int previewAlpha = sample.animatePreview ? HudBarPulseAnimation.previewAlpha() : 255;
 
         boolean lighting = GL11.glIsEnabled(GL11.GL_LIGHTING);
         boolean depth = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
@@ -67,38 +69,42 @@ final class Arc3DHudBarRenderer {
             float innerTop = top + inset;
             float innerBottom = bottom - inset;
             float span = Math.max(0.0F, innerRight - innerLeft);
-            if (ratio > 0.0F) {
-                if (side == HudBarSide.RIGHT) {
-                    fill(innerRight - span * ratio, innerTop, innerRight, innerBottom,
-                            Math.min(radius - inset, span * ratio * 0.5F), sample.primaryColor, theme);
+            float innerRadius = Math.max(0, radius - inset);
+            float primaryEnd = sample.preview > 0 ? Math.max(ratio, previewEnd) : ratio;
+            float accentEnd = sample.secondaryPreview > 0 ? Math.max(secondary, secondaryPreviewEnd) : secondary;
+            // All adjacent slices share one contour. The continuous theme keeps a flat leading
+            // edge until the fill reaches the rounded end of the track.
+            Track primary = new Track(innerLeft, innerTop, innerRight, innerBottom, side, innerRadius,
+                    theme == HudBarTheme.CONTINUOUS ? 1 : primaryEnd);
+            primary.slice(0, ratio, sample.primaryColor);
+            primary.slice(ratio, primaryEnd, multiplyAlpha(sample.previewColor, previewAlpha));
+            if (theme == HudBarTheme.GLASS && span * ratio > 2 && innerBottom - innerTop > 2) {
+                float x0 = side == HudBarSide.RIGHT ? innerRight - span * ratio : innerLeft;
+                rounded(x0 + 1, innerTop + .75F, x0 + span * ratio - 1,
+                        MathUtil.lerp(innerTop, innerBottom, .42F), innerRadius, 0x2AFFFFFF);
+            }
+            if (accentEnd > 0) {
+                int gainColor = multiplyAlpha(sample.secondaryColor, previewAlpha);
+                Track accent = new Track(innerLeft, innerTop, innerRight, innerBottom, side, innerRadius,
+                        theme == HudBarTheme.CONTINUOUS ? 1 : Math.max(primaryEnd, accentEnd));
+                if (NutritionOptions.BAR_INNER_OUTLINE.on() && ("neofontrender_ui_enhancements:food".equals(id)
+                        || "simpledifficulty:thirst".equals(id))) {
+                    accent.edge(0, secondary, innerTop, innerBottom, sample.secondaryColor);
+                    accent.edge(secondary, accentEnd, innerTop, innerBottom, gainColor);
                 } else {
-                    fill(innerLeft, innerTop, innerLeft + span * ratio, innerBottom,
-                            Math.min(radius - inset, span * ratio * 0.5F), sample.primaryColor, theme);
+                    accent.slice(0, secondary, sample.secondaryColor);
+                    accent.slice(secondary, accentEnd, gainColor);
                 }
             }
-            if (secondary > 0.0F) {
-                // Saturation is a value in its own right. Drawing it at full height makes its
-                // relationship to hunger immediately readable instead of looking like a clipped bar.
-                if (side == HudBarSide.RIGHT) fill(innerRight - span * secondary, innerTop,
-                        innerRight, innerBottom, Math.min(radius - inset, span * secondary * 0.5F),
-                        sample.secondaryColor, theme);
-                else fill(innerLeft, innerTop, innerLeft + span * secondary, innerBottom,
-                        Math.min(radius - inset, span * secondary * 0.5F), sample.secondaryColor, theme);
-            }
-            if (sample.preview > 0.0F) {
-                drawPreview(side, innerLeft, innerTop, innerRight, innerBottom, span,
-                        previewEnd, multiplyAlpha(sample.previewColor, previewAlpha));
-            }
-            if (sample.secondaryPreview > 0.0F) {
-                drawPreview(side, innerLeft, innerTop, innerRight, innerBottom, span,
-                        secondaryPreviewEnd, multiplyAlpha(sample.secondaryColor, previewAlpha));
-            }
-            if (depletion > 0.0F) {
+            if (depletion > 0 && NutritionOptions.BAR_DEPLETION.on()) {
+                float pad = Math.max(0, radius - inset);
+                float stripeLeft = innerLeft + pad, stripeRight = innerRight - pad;
+                float stripeWidth = Math.max(0, stripeRight - stripeLeft) * depletion;
                 float stripeBottom = Math.min(innerBottom, innerTop + 1.25F);
-                if (side == HudBarSide.RIGHT) quad(innerLeft, innerTop,
-                        innerLeft + span * depletion, stripeBottom, sample.depletionColor);
-                else quad(innerRight - span * depletion, innerTop,
-                        innerRight, stripeBottom, sample.depletionColor);
+                if (side == HudBarSide.RIGHT) quad(stripeLeft, innerTop,
+                        stripeLeft + stripeWidth, stripeBottom, sample.depletionColor);
+                else quad(stripeRight - stripeWidth, innerTop,
+                        stripeRight, stripeBottom, sample.depletionColor);
             }
             if (theme == HudBarTheme.SEGMENTED) {
                 int separator = withAlpha(HudBarsConfig.background, 190);
@@ -123,7 +129,7 @@ final class Arc3DHudBarRenderer {
             else GlStateManager.disableDepth();
             if (lighting) GlStateManager.enableLighting();
             else GlStateManager.disableLighting();
-            GL11.glBindTexture(GL11.GL_TEXTURE_2D, textureBinding);
+            GlStateManager.bindTexture(textureBinding);
         }
     }
 
@@ -134,16 +140,6 @@ final class Arc3DHudBarRenderer {
         return Math.min(3.5F, HudBarsConfig.height * 0.5F);
     }
 
-    private static void fill(float left, float top, float right, float bottom,
-                             float radius, int color, HudBarTheme theme) {
-        rounded(left, top, right, bottom, Math.max(0.01F, radius), color);
-        if (theme == HudBarTheme.GLASS && right - left > 2.0F && bottom - top > 2.0F) {
-            float highlightBottom = MathUtil.lerp(top, bottom, 0.42F);
-            quad(left + 1.0F, top + 0.75F, right - 1.0F, highlightBottom,
-                    withAlpha(0x00FFFFFF, 42));
-        }
-    }
-
     private static int withAlpha(int color, int alpha) {
         return color & 0x00FFFFFF | (Math.max(0, Math.min(255, alpha)) << 24);
     }
@@ -152,10 +148,83 @@ final class Arc3DHudBarRenderer {
         return withAlpha(color, Color.alpha(color) * Math.max(0, Math.min(255, alpha)) / 255);
     }
 
-    private static void drawPreview(HudBarSide side, float left, float top, float right, float bottom,
-                                    float span, float end, int color) {
-        if (side == HudBarSide.RIGHT) quad(right - span * end, top, right, bottom, color);
-        else quad(left, top, left + span * end, bottom, color);
+    private static final class Track {
+        final float origin, span;
+        final List<Point> outline;
+
+        Track(float left, float top, float right, float bottom, HudBarSide side, float radius, float end) {
+            origin = side == HudBarSide.RIGHT ? right : left;
+            span = side == HudBarSide.RIGHT ? left - right : right - left;
+            float tip = origin + span * end;
+            outline = contour(Math.min(origin, tip), top, Math.max(origin, tip), bottom, radius);
+        }
+
+        void edge(float start, float end, float top, float bottom, int color) {
+            if (end <= start || Color.alpha(color) == 0) return;
+            float a = origin + span * start, b = origin + span * end;
+            List<Point> section = clip(clip(outline, Math.min(a, b), true), Math.max(a, b), false);
+            polygon(clipAxis(section, top + 1, false, false), color);
+            polygon(clipAxis(section, bottom - 1, true, false), color);
+            if (Math.abs(span * start) < 1) {
+                List<Point> cap = clip(section, origin + Math.signum(span), span < 0);
+                polygon(clipAxis(clipAxis(cap, top + 1, true, false), bottom - 1, false, false), color);
+            }
+        }
+
+        void slice(float start, float end, int color) {
+            if (end <= start || Color.alpha(color) == 0) return;
+            float a = origin + span * start, b = origin + span * end;
+            polygon(clip(clip(outline, Math.min(a, b), true), Math.max(a, b), false), color);
+        }
+    }
+
+    private static List<Point> clip(List<Point> points, float edge, boolean keepRight) {
+        return clipAxis(points, edge, keepRight, true);
+    }
+
+    private static List<Point> clipAxis(List<Point> points, float edge, boolean greater, boolean xAxis) {
+        if (points.isEmpty()) return points;
+        List<Point> result = new ArrayList<>(points.size() + 2);
+        Point prev = points.get(points.size() - 1);
+        for (Point next : points) {
+            float from = xAxis ? prev.x : prev.y, to = xAxis ? next.x : next.y;
+            boolean inside = greater ? to >= edge : to <= edge;
+            if (inside != (greater ? from >= edge : from <= edge)) {
+                float t = (edge - from) / (to - from);
+                result.add(xAxis ? new Point(edge, MathUtil.lerp(prev.y, next.y, t))
+                        : new Point(MathUtil.lerp(prev.x, next.x, t), edge));
+            }
+            if (inside) result.add(next);
+            prev = next;
+        }
+        return result;
+    }
+
+    static void drawHeartGain(EntityPlayer player, float gain, int left, int bottom, int spacing) {
+        int start = (int) Math.ceil(player.getHealth());
+        int end = (int) Math.ceil(Math.min(player.getMaxHealth(), player.getHealth() + gain));
+        int u = player.isPotionActive(MobEffects.POISON) ? 88 : player.isPotionActive(MobEffects.WITHER) ? 124 : 52;
+        int v = player.world.getWorldInfo().isHardcoreModeEnabled() ? 45 : 0;
+        int texture = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+        boolean blend = GL11.glIsEnabled(GL11.GL_BLEND);
+        try {
+            GlStateManager.enableBlend();
+            Minecraft.getMinecraft().getTextureManager().bindTexture(VANILLA_ICONS);
+            GlStateManager.color(1, 1, 1, HudBarPulseAnimation.previewAlpha() / 255f);
+            for (int point = start & ~1; point < end; point += 2) {
+                int skip = point < start ? 5 : 0;
+                int x = left + point % 20 * 4;
+                int y = bottom - point / 20 * spacing;
+                if (NutritionOptions.ICON_MOTION.on() && player.getHealth() <= 4)
+                    y += (player.ticksExisted + point / 2) & 1;
+                Gui.drawModalRectWithCustomSizedTexture(x + skip, y, u + (point + 1 == end ? 9 : 0) + skip,
+                        v, 9 - skip, 9, 256, 256);
+            }
+        } finally {
+            GlStateManager.color(1, 1, 1, 1);
+            GlStateManager.bindTexture(texture);
+            if (!blend) GlStateManager.disableBlend();
+        }
     }
 
     private static void drawClassicBevel(float left, float top, float right, float bottom) {
@@ -174,15 +243,66 @@ final class Arc3DHudBarRenderer {
         else if (id.endsWith(":armor")) { u = 43; v = 9; }
         else if (id.endsWith(":toughness")) { u = 43; v = 9; }
         else if (id.endsWith(":food")) { u = 52; v = 27; backgroundU = 16; }
+        else if (id.endsWith(":thirst")) { u = 36; v = 0; backgroundU = 0; }
         else if (id.endsWith(":air")) { u = 16; v = 18; }
         else if (id.endsWith(":mount_health")) { u = 88; v = 9; backgroundU = 16; }
         else return;
         int iconX = side == HudBarSide.RIGHT ? x + HudBarsConfig.width + 1 : x - 10;
         int iconY = y + (HudBarsConfig.height - 9) / 2;
-        Minecraft.getMinecraft().getTextureManager().bindTexture(VANILLA_ICONS);
+        Minecraft.getMinecraft().getTextureManager().bindTexture(id.endsWith(":thirst") ? SimpleDifficultyHud.ICONS : VANILLA_ICONS);
         GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
         if (backgroundU >= 0) Gui.drawModalRectWithCustomSizedTexture(iconX, iconY, backgroundU, v, 9, 9, 256, 256);
         Gui.drawModalRectWithCustomSizedTexture(iconX, iconY, u, v, 9, 9, 256, 256);
+    }
+
+    /** Icon presentation of the same sample; positions are independent of bar width and theme. */
+    static void drawIcons(HudBarValue sample, int x, int y, boolean water) {
+        int texture = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+        boolean blend = GL11.glIsEnabled(GL11.GL_BLEND);
+        int v = water ? 0 : 27;
+        var mc = Minecraft.getMinecraft();
+        boolean hungry = !water && mc.player != null && mc.player.isPotionActive(net.minecraft.init.MobEffects.HUNGER);
+        int empty = water ? 0 : hungry ? 133 : 16;
+        int full = water ? 36 : hungry ? 88 : 52;
+        int ticks = mc.ingameGUI.getUpdateCounter();
+        boolean shake = NutritionOptions.ICON_MOTION.on() && sample.secondary <= 0
+                && ticks % (Math.max(0, (int) sample.current) * 3 + 1) == 0;
+        float unit = sample.maximum / 10.0F;
+        int alpha = HudBarPulseAnimation.previewAlpha();
+        try {
+            GlStateManager.enableBlend();
+            Minecraft.getMinecraft().getTextureManager().bindTexture(water ? SimpleDifficultyHud.ICONS : VANILLA_ICONS);
+            for (int i = 0; i < 10; i++) {
+                int left = x + 72 - i * 8;
+                int iconY = y + (shake ? Math.floorMod((ticks * 31 + i * 71) ^ (i << 2), 3) - 1 : 0);
+                float remaining = sample.current - i * unit;
+                GlStateManager.color(1, 1, 1, 1);
+                Gui.drawModalRectWithCustomSizedTexture(left, iconY, empty, v, 9, 9, 256, 256);
+                if (remaining > 0) Gui.drawModalRectWithCustomSizedTexture(left, iconY,
+                        remaining >= unit ? full : full + 9, v, 9, 9, 256, 256);
+                if (remaining < unit && remaining + sample.preview > 0 && sample.preview > 0) {
+                    int tint = sample.previewColor == NutritionOptions.dangerColor ? sample.previewColor : 0xFFFFFFFF;
+                    GlStateManager.color(((tint >> 16) & 255) / 255f, ((tint >> 8) & 255) / 255f,
+                            (tint & 255) / 255f, alpha / 255.0F);
+                    Gui.drawModalRectWithCustomSizedTexture(left, iconY,
+                            remaining + sample.preview >= unit ? full : full + 9, v, 9, 9, 256, 256);
+                }
+            }
+            for (int i = 0; i < 10; i++) {
+                int left = x + 72 - i * 8;
+                int iconY = y + (shake ? Math.floorMod((ticks * 31 + i * 71) ^ (i << 2), 3) - 1 : 0);
+                float current = sample.secondary / unit - i;
+                if (current < 1 && sample.secondaryPreview > 0)
+                    NutritionIcons.outline(left, iconY, water, current + sample.secondaryPreview / unit,
+                            multiplyAlpha(sample.secondaryColor, alpha));
+                NutritionIcons.outline(left, iconY, water, current, sample.secondaryColor);
+                NutritionIcons.outline(x + i * 8, iconY, water, sample.depletion / unit - i, sample.depletionColor);
+            }
+        } finally {
+            GlStateManager.color(1, 1, 1, 1);
+            GlStateManager.bindTexture(texture);
+            if (blend) GlStateManager.enableBlend(); else GlStateManager.disableBlend();
+        }
     }
 
     private float animated(String id, float target) {
@@ -220,6 +340,10 @@ final class Arc3DHudBarRenderer {
 
     private static void rounded(float left, float top, float right, float bottom, float requestedRadius, int color) {
         if (right <= left || bottom <= top) return;
+        polygon(contour(left, top, right, bottom, requestedRadius), color);
+    }
+
+    private static List<Point> contour(float left, float top, float right, float bottom, float requestedRadius) {
         float radius = Math.max(0.01F, Math.min(requestedRadius,
                 Math.min((right - left) * 0.5F, (bottom - top) * 0.5F)));
         List<Point> points = new ArrayList<>(24);
@@ -227,12 +351,15 @@ final class Arc3DHudBarRenderer {
         corner(points, right - radius, bottom - radius, radius, 0, 90);
         corner(points, left + radius, bottom - radius, radius, 90, 180);
         corner(points, left + radius, top + radius, radius, 180, 270);
+        return points;
+    }
+
+    private static void polygon(List<Point> points, int color) {
+        if (points.size() < 3) return;
         Tessellator tessellator = Tessellator.getInstance();
         BufferBuilder buffer = tessellator.getBuffer();
         buffer.begin(GL11.GL_TRIANGLE_FAN, DefaultVertexFormats.POSITION_COLOR);
-        vertex(buffer, (left + right) * 0.5F, (top + bottom) * 0.5F, color);
         for (Point point : points) vertex(buffer, point.x, point.y, color);
-        vertex(buffer, points.get(0).x, points.get(0).y, color);
         tessellator.draw();
     }
 

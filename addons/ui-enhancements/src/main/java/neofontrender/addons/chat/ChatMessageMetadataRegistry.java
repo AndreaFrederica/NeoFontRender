@@ -23,6 +23,7 @@ public final class ChatMessageMetadataRegistry {
     }
 
     public static void copy(ITextComponent from, ITextComponent to) {
+        ChatTrace.copy(from, to);
         ChatMessageMetadata metadata = get(from);
         if (metadata != null) put(to, metadata);
         if (from != null && to != null && TIMESTAMPED.containsKey(from)) TIMESTAMPED.put(to, Boolean.TRUE);

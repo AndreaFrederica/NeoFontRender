@@ -1,8 +1,28 @@
 package neofontrender.core.font.support;
 
+import neofontrender.api.text.TextVisualBounds;
+
 /** Builds a colored soft shadow under an existing ARGB glyph raster. */
 public final class ModernShadowRasterizer {
     private ModernShadowRasterizer() {}
+
+    /** Bounding rectangle of the foreground and finite shadow kernel, in logical pixels. */
+    public static TextVisualBounds layoutBounds(TextVisualBounds foreground, float scale,
+                                                 float sizeRatio, ShadowRenderSpec spec) {
+        if (foreground.isEmpty() || spec.opacity <= 0.0F) return foreground;
+        float offsetX = spec.offsetX * sizeRatio;
+        float offsetY = spec.offsetY * sizeRatio;
+        float radius = gaussianKernelRadius(spec.blurRadius * sizeRatio * scale) / scale;
+        // Sampled shadow fallbacks use unrounded offsets and a logical radius.
+        radius = Math.max(radius, spec.blurRadius * sizeRatio);
+        float pixelX = Math.round(offsetX * scale) / scale;
+        float pixelY = Math.round(offsetY * scale) / scale;
+        return foreground.union(new TextVisualBounds(
+                foreground.left + Math.min(offsetX, pixelX) - radius,
+                foreground.top + Math.min(offsetY, pixelY) - radius,
+                foreground.right + Math.max(offsetX, pixelX) + radius,
+                foreground.bottom + Math.max(offsetY, pixelY) + radius));
+    }
 
     public static Result compose(int[] foreground, int width, int height, float scale,
                                  float offsetX, float offsetY, float blurRadius,
@@ -63,7 +83,7 @@ public final class ModernShadowRasterizer {
         return new Result(output, outWidth, outHeight, left, top);
     }
 
-    private static int gaussianKernelRadius(float blurPixels) {
+    public static int gaussianKernelRadius(float blurPixels) {
         if (!(blurPixels > 0.0F) || !Float.isFinite(blurPixels)) return 0;
         float sigma = sigmaFor(blurPixels);
         return Math.max(1, (int) Math.ceil(3.0F * sigma));

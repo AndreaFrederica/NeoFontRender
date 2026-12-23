@@ -5,6 +5,7 @@ import org.lwjgl.input.Keyboard;
 
 /** Optional compatibility bindings; the normal entry point is the vanilla F5 cycle. */
 public final class CameraKeyBindings {
+    public static final KeyBinding TOGGLE_ORTHOGRAPHIC = binding("camera_orthographic", Keyboard.KEY_NONE);
     public static final KeyBinding TOGGLE_DRONE = binding("camera_drone", Keyboard.KEY_NONE);
     public static final KeyBinding TOGGLE_FREE_LOOK = binding("camera_free_look", Keyboard.KEY_NONE);
     public static final KeyBinding TOGGLE_CURSOR_LOOK = binding("camera_cursor_look", Keyboard.KEY_NONE);

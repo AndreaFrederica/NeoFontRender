@@ -2,7 +2,7 @@ package mnm.mods.tabbychat;
 
 import mnm.mods.tabbychat.api.ChannelStatus;
 import mnm.mods.tabbychat.core.GuiNewChatTC;
-import neofontrender.addons.mixin.tabbychat.IGuiIngame;
+import neofontrender.addons.chat.ChatRuntimeController;
 import mnm.mods.tabbychat.extra.ChatAddonAntiSpam;
 import mnm.mods.tabbychat.extra.ChatLogging;
 import mnm.mods.tabbychat.extra.filters.FilterAddon;
@@ -14,11 +14,9 @@ import mnm.mods.util.DefaultChatProxy;
 import mnm.mods.util.IChatProxy;
 import mnm.mods.util.gui.config.SettingPanel;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiIngame;
 import net.minecraft.client.resources.IReloadableResourceManager;
 import net.minecraftforge.common.MinecraftForge;
 import neofontrender.client.gui.NeofontrenderConfigScreen;
-import neofontrender.addons.chat.EnhancedChatConfigAccess;
 import neofontrender.addons.chat.ChatSourceChannels;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -133,13 +131,7 @@ public class TabbyChat {
         serverSettings.loadConfig();
         //LiteLoader.getInstance().registerExposable(serverSettings, null);
 
-        if (EnhancedChatConfigAccess.tabbedChatEnabled()) {
-            try {
-                hookIntoChat(Minecraft.getMinecraft().ingameGUI);
-            } catch (Exception e) {
-                LOGGER.fatal("Unable to hook into chat.  This is bad.", e);
-            }
-        }
+        ChatRuntimeController.onJoin();
         // load chat
         File conf = serverSettings.getFile().getParentFile();
         try {
@@ -156,6 +148,7 @@ public class TabbyChat {
     }
 
     public void onQuit() {
+        ChatRuntimeController.onQuit();
         settings.saveConfig();
         serverSettings.saveConfig();
         TabbyChat.getInstance().getChat().saveing();
@@ -163,13 +156,6 @@ public class TabbyChat {
 
     public void logRestoredMessage(net.minecraft.util.text.ITextComponent message) {
         if (chatLogging != null) chatLogging.log(message);
-    }
-
-    private void hookIntoChat(GuiIngame guiIngame) {
-        if (!GuiNewChatTC.class.isAssignableFrom(guiIngame.getChatGUI().getClass())) {
-            ((IGuiIngame) guiIngame).setPersistantChatGUI(chatGui);
-            LOGGER.info("Successfully hooked into chat.");
-        }
     }
 
 }

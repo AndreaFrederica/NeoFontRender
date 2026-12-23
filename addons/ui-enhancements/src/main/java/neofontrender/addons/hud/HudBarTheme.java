@@ -4,6 +4,7 @@ import java.util.Locale;
 
 enum HudBarTheme {
     MODERN("modern"),
+    CONTINUOUS("continuous"),
     FLAT("flat"),
     GLASS("glass"),
     SEGMENTED("segmented"),

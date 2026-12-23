@@ -15,13 +15,13 @@ import neofontrender.addons.electricelytra.network.ElectricElytraNetwork;
         modid = ElectricElytraMod.MOD_ID,
         name = ElectricElytraMod.MOD_NAME,
         version = ElectricElytraMod.VERSION,
-        dependencies = "required-after:neofontrender_ui_enhancements@[0.6.0,)",
+        dependencies = "required-after:neofontrender_ui_enhancements@[0.7.0,)",
         acceptedMinecraftVersions = "[1.12,1.13)"
 )
 public final class ElectricElytraMod {
     public static final String MOD_ID = "neofontrender_electric_elytra";
     public static final String MOD_NAME = "Revo Electric Elytra";
-    public static final String VERSION = "0.1.0";
+    public static final String VERSION = "0.1.1";
 
     @SidedProxy(
             clientSide = "neofontrender.addons.electricelytra.client.ClientProxy",

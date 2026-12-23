@@ -7,6 +7,9 @@ import net.minecraftforge.fml.relauncher.SideOnly;
 /** Screen-local lifecycle for an extension settings page. */
 @SideOnly(Side.CLIENT)
 public interface NfrSettingsPageSession {
+    /** Optional switches for the overview and first launch. Use the session's draft and apply/cancel hooks. */
+    default java.util.List<NfrFeature> features() { return java.util.List.of(); }
+
     IWidget createView(NfrSettingsPageContext context);
     /** Called for controls that request a live preview. */
     default void preview() {}

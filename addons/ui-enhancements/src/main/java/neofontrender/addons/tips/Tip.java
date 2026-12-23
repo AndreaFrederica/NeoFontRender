@@ -41,12 +41,24 @@ public final class Tip {
     public String titleKey() { return titleKey; }
 
     /** Returns the translated tip text, using the current game language. */
+    static Tip fromExternal(String line, int index) {
+        String[] parts = line.split("#SPLIT#", 2);
+        if (parts[0].isBlank()) return null;
+        return new Tip(new ResourceLocation("neofontrender_ui_enhancements", "external/" + index),
+                parts[0], parts.length == 2 ? parts[1] : "", 0, "darkhax");
+    }
+
     public String text() {
-        return TipsI18n.translate(textKey);
+        if ("darkhax".equals(category) && id.getPath().startsWith("external/")) return textKey;
+        return "pack".equals(category) && id.getPath().startsWith("pack/")
+                ? textKey : TipsI18n.translate(textKey);
     }
 
     /** Returns the translated title, or an empty string if none was defined. */
     public String title() {
+        if ("darkhax".equals(category) && id.getPath().startsWith("external/")) {
+            return titleKey.isEmpty() ? net.minecraft.client.resources.I18n.format("tips.gui.title") : titleKey;
+        }
         return titleKey.isEmpty() ? "" : TipsI18n.translate(titleKey);
     }
 

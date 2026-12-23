@@ -1,10 +1,10 @@
 package neofontrender.addons.zoom;
 
-final class ZoomTransition {
+public final class ZoomTransition {
     private float amount;
     private long lastUpdateNanos = Long.MIN_VALUE;
 
-    float update(boolean zoomRequested, long nowNanos, int durationMillis) {
+    public float update(boolean zoomRequested, long nowNanos, int durationMillis) {
         if (durationMillis <= 0) {
             amount = zoomRequested ? 1.0F : 0.0F;
             lastUpdateNanos = nowNanos;
@@ -24,7 +24,7 @@ final class ZoomTransition {
         return smoothStep(amount);
     }
 
-    void reset() {
+    public void reset() {
         amount = 0.0F;
         lastUpdateNanos = Long.MIN_VALUE;
     }

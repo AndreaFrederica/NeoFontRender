@@ -1,0 +1,62 @@
+name: Publish release to LunaPost
+run-name: LunaPost ${{ inputs.target }} ${{ inputs.release_tag }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: LunaPost project target
+        type: choice
+        options:
+          - font
+          - ui
+          - ui-extras
+          - ui-controller
+          - ui-server
+          - electric-elytra
+          - mui-xml-showcase
+          - mui
+          - typst
+        required: true
+      release_tag:
+        description: Existing GitHub Release tag (e.g. 0.9.4, uie/0.9.5, v3.5.1, typst/0.2.2)
+        type: string
+        required: true
+      replace:
+        description: Replace an existing LunaPost version with the same ID
+        type: boolean
+        default: false
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lunapost-${{ inputs.target }}-${{ inputs.release_tag }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish ${{ inputs.target }} (${{ inputs.release_tag }})
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Upload to LunaPost storage and publish dual-source release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LUNAPOST_PUBLISH_TOKEN: ${{ inputs.target == 'font' && secrets.LUNAPOST_FONT_TOKEN || inputs.target == 'ui' && secrets.LUNAPOST_UI_TOKEN || inputs.target == 'ui-extras' && secrets.LUNAPOST_UI_EXTRAS_TOKEN || inputs.target == 'ui-controller' && secrets.LUNAPOST_UI_CONTROLLER_TOKEN || inputs.target == 'ui-server' && secrets.LUNAPOST_UI_SERVER_TOKEN || inputs.target == 'electric-elytra' && secrets.LUNAPOST_ELECTRIC_ELYTRA_TOKEN || inputs.target == 'mui-xml-showcase' && secrets.LUNAPOST_MUI_XML_SHOWCASE_TOKEN || inputs.target == 'mui' && secrets.LUNAPOST_MUI_TOKEN || secrets.LUNAPOST_TYPST_TOKEN }}
+        run: |
+          $args = @{
+            Target = '${{ inputs.target }}'
+            Tag = '${{ inputs.release_tag }}'
+          }
+          if ('${{ inputs.target }}' -ne 'mui') {
+            $args.Repository = '${{ github.repository }}'
+          }
+          if ('${{ inputs.replace }}' -eq 'true') {
+            $args.Replace = $true
+          }
+          ./tools/lunapost/publish-release.ps1 @args

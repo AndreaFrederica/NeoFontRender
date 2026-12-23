@@ -19,6 +19,8 @@ public final class ThaumcraftTooltipCompat {
 
     private ThaumcraftTooltipCompat() {}
 
+    static final boolean TRACE = Boolean.getBoolean("uie.traceTcTooltip");
+
     public static boolean isEnabled() {
         return TooltipConfig.enabled && NeofontrenderConfig.compatThaumcraftTooltip()
                 && Arc3DRuntimeSupport.isAvailable();
@@ -43,13 +45,14 @@ public final class ThaumcraftTooltipCompat {
         List<String> eventLines = applySubTipColor(decoded.lines, color);
         // UtilsFX only applies its 0.5 scale in the non-Unicode font path. Unicode mode still
         // strips the marker, but uses ordinary line size and spacing.
-        Context context = new Context(x, y, color, right,
+        Context context = new Context(color, right, lines instanceof NodeLines,
                 font.getUnicodeFlag() ? new boolean[decoded.lines.size()] : decoded.compact);
+        // Forge transforms the GUI anchor and matrix together for both hover and fixed tips.
+        if (TRACE) org.apache.logging.log4j.LogManager.getLogger("UIE-TC").info(
+                "TC anchor={},{} screen={}x{}", x, y, screenWidth, screenHeight);
         CONTEXT.set(context);
         COMPACT_LINES.set(context.compact);
         try {
-            // Passing through Forge keeps other tooltip integrations observable while allowing
-            // the existing modern tooltip handler to replace the panel and text in one place.
             GuiUtils.drawHoveringText(ItemStack.EMPTY, eventLines, x, y, screenWidth, screenHeight,
                     240, font);
         } finally {
@@ -121,16 +124,18 @@ public final class ThaumcraftTooltipCompat {
         }
     }
 
+    public static final class NodeLines extends ArrayList<String> {
+        public NodeLines(List<String> lines) { super(lines); }
+    }
+
     static final class Context {
-        final int cursorX;
-        final int cursorY;
+        final boolean node;
         final int subTipColor;
         final boolean right;
         final boolean[] compact;
 
-        Context(int cursorX, int cursorY, int subTipColor, boolean right, boolean[] compact) {
-            this.cursorX = cursorX;
-            this.cursorY = cursorY;
+        Context(int subTipColor, boolean right, boolean node, boolean[] compact) {
+            this.node = node;
             this.subTipColor = subTipColor;
             this.right = right;
             this.compact = compact == null ? new boolean[0] : compact.clone();

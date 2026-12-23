@@ -3,6 +3,8 @@ package neofontrender.addons.effects;
 import com.cleanroommc.modularui.api.widget.IWidget;
 import neofontrender.addons.tooltips.AddonI18n;
 import neofontrender.addons.ui.NfrUiEnhancements;
+import neofontrender.addons.ui.UiFeatures;
+import neofontrender.api.client.settings.NfrFeature;
 import neofontrender.api.client.settings.NfrSettingsPage;
 import neofontrender.api.client.settings.NfrSettingsPageContext;
 import neofontrender.api.client.settings.NfrSettingsPageSession;
@@ -36,6 +38,12 @@ final class ScreenEffectsSettingsPage implements NfrSettingsPage {
         private final boolean gradientContainers = ScreenEffectsConfig.gradientContainers;
         private final boolean gradientChat = ScreenEffectsConfig.gradientChat;
         private final int[] colors = ScreenEffectsConfig.colors.clone();
+
+        @Override public java.util.List<NfrFeature> features() {
+            return java.util.List.of(
+                    UiFeatures.toggle(NfrFeature.Group.INTERFACE, "gui.effects.category", "tooltip.effects.enabled",
+                            () -> ScreenEffectsConfig.enabled, value -> ScreenEffectsConfig.enabled = value));
+        }
 
         @Override public IWidget createView(NfrSettingsPageContext context) {
             NfrSettingsControls c = context.controls();

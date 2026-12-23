@@ -7,7 +7,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import neofontrender.addons.chat.EnhancedChatConfigAccess;
+import neofontrender.addons.chat.ChatRuntimeController;
 
 @Mixin(ChatTabCompleter.class)
 public abstract class MixinChatTabCompleter extends TabCompleter {
@@ -23,7 +23,7 @@ public abstract class MixinChatTabCompleter extends TabCompleter {
     private void onComplete(CallbackInfo ci) {
         // UIE owns Tab handling and draws a scrollable popup. Continuing would
         // dump the completion list into chat history through vanilla GuiChat.
-        if (EnhancedChatConfigAccess.tabbedChatEnabled()) ci.cancel();
+        if (ChatRuntimeController.embeddedActive()) ci.cancel();
     }
 
 }

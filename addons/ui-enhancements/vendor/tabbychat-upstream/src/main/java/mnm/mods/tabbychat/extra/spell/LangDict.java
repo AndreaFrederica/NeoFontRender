@@ -69,7 +69,7 @@ public class LangDict {
         if (lang != null)
             code = lang.getLanguageCode();
         LangDict requested = new LangDict(code);
-        // Simplified Chinese is supplied by the embedded jieba-analysis dictionary.
+        // Simplified Chinese is supplied by the optional Jieba dictionary.
         // Other custom locale dictionaries still win, then unsupported languages
         // retain TabbyChat's original English fallback.
         return requested.isChinese() || requested.isClasspath() || requested.isConfig()

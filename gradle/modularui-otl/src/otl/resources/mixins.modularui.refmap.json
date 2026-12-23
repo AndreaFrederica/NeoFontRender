@@ -1,0 +1,10 @@
+{
+  "mappings": {
+    "com/cleanroommc/modularui/core/mixins/early/minecraft/GuiButtonMixin": {
+      "Lnet/minecraft/client/gui/GuiButton;getHoverState(Z)I": "Lnet/minecraft/client/gui/GuiButton;func_146114_a(Z)I"
+    },
+    "com/cleanroommc/modularui/core/mixins/early/minecraft/KeyBindAccess": {
+      "HASH": "field_74514_b:Lnet/minecraftforge/client/settings/KeyBindingMap;"
+    }
+  }
+}

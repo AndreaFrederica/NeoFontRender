@@ -3,6 +3,8 @@ package neofontrender.addons.scrolling;
 import com.cleanroommc.modularui.api.widget.IWidget;
 import neofontrender.addons.tooltips.AddonI18n;
 import neofontrender.addons.ui.NfrUiEnhancements;
+import neofontrender.addons.ui.UiFeatures;
+import neofontrender.api.client.settings.NfrFeature;
 import neofontrender.api.client.settings.NfrSettingsPage;
 import neofontrender.api.client.settings.NfrSettingsPageContext;
 import neofontrender.api.client.settings.NfrSettingsPageSession;
@@ -27,6 +29,12 @@ final class SmoothScrollingSettingsPage implements NfrSettingsPage {
         private final boolean originalChat = SmoothScrollConfig.chat;
         private final int originalDuration = SmoothScrollConfig.durationMillis;
         private final int originalStep = SmoothScrollConfig.wheelStep;
+
+        @Override public java.util.List<NfrFeature> features() {
+            return java.util.List.of(
+                    UiFeatures.toggle(NfrFeature.Group.INTERFACE, "gui.scrolling.category", "tooltip.scrolling.enabled",
+                            () -> SmoothScrollConfig.enabled, value -> SmoothScrollConfig.enabled = value));
+        }
 
         @Override public IWidget createView(NfrSettingsPageContext context) {
             NfrSettingsControls c = context.controls();

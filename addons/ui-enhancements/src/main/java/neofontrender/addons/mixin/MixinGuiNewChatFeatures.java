@@ -10,16 +10,18 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.util.text.ITextComponent;
 import net.minecraft.util.text.TextComponentString;
 import neofontrender.addons.chat.ChatHeadRenderer;
+import neofontrender.addons.chat.ChatPlayerLinks;
+import neofontrender.addons.chat.EnhancedChatConfigAccess;
 import neofontrender.addons.chat.ChatHeadResolver;
 import neofontrender.addons.chat.ChatItemIconRenderer;
 import neofontrender.addons.chat.ChatTimestampDecorator;
 import neofontrender.addons.chat.ChatInlineLayout;
 import neofontrender.addons.chat.EnhancedChatFeatures;
-import neofontrender.addons.api.inline.InlineTextEngine;
-import neofontrender.addons.api.inline.InlineTextLayout;
+import neofontrender.api.text.route.TextRenderRouteApi;
+import neofontrender.api.text.route.TextRenderRouteLayout;
 import neofontrender.addons.cjk.ChatTypographyRenderer;
 import neofontrender.addons.cjk.CjkTypographyRenderer;
-import neofontrender.api.text.CjkParagraphLayoutProvider;
+import neofontrender.api.text.paragraph.TextParagraphProvider;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -75,7 +77,7 @@ public abstract class MixinGuiNewChatFeatures {
         ITextComponent decorated = ChatItemIconRenderer.decorate(component);
         List<ITextComponent> positioned = CjkTypographyRenderer.splitComponents(
                 font, decorated, width, keepNewlines, forceTextColor,
-                CjkParagraphLayoutProvider.ComponentRequest.Surface.CHAT);
+                TextParagraphProvider.ComponentRequest.Surface.CHAT);
         return positioned != null ? positioned : GuiUtilRenderComponents.splitText(
                 decorated, width, font, keepNewlines, forceTextColor);
     }
@@ -116,10 +118,6 @@ public abstract class MixinGuiNewChatFeatures {
         if (EnhancedChatFeatures.inlineGlyphs()) {
             int row = Math.max(0, Math.round((-y - 8.0F) / 9.0F));
             drawY = ChatInlineLayout.contentY(drawnChatLines, scrollPos, row, font);
-            InlineTextLayout inline = InlineTextEngine.layout(font, text);
-            if (inline.hasGlyphs()) {
-                return inline.draw(font, drawX, drawY, color, true);
-            }
         }
         return ChatTypographyRenderer.isPositioned(component)
                 ? ChatTypographyRenderer.draw(font, component, drawX, drawY, color, true)
@@ -134,9 +132,9 @@ public abstract class MixinGuiNewChatFeatures {
         ScaledResolution resolution = new ScaledResolution(minecraft);
         int scaleFactor = resolution.getScaleFactor();
         float chatScale = getChatScale();
-        int panelX = (int) Math.floor((mouseX / scaleFactor - 2) / chatScale);
+        int panelX = ChatHeadRenderer.panelX(mouseX, scaleFactor, chatScale);
         int localX = panelX - ChatHeadRenderer.textOffset();
-        int localY = (int) Math.floor((mouseY / scaleFactor - 40) / chatScale);
+        int localY = ChatHeadRenderer.panelY(this, mouseY, scaleFactor, chatScale);
         int visible = Math.min(drawnChatLines.size() - Math.min(scrollPos, drawnChatLines.size()),
                 ChatInlineLayout.visibleLineCount(drawnChatLines, scrollPos,
                         getChatHeight(), minecraft.fontRenderer));
@@ -165,12 +163,13 @@ public abstract class MixinGuiNewChatFeatures {
         }
         ITextComponent line = drawnChatLines.get(index).getChatComponent();
         if (localX < 0) {
-            cir.setReturnValue(null);
+            cir.setReturnValue(EnhancedChatConfigAccess.tabbedChatEnabled() ? null : ChatPlayerLinks.avatarHover(
+                    ChatHeadRenderer.avatarAt(drawnChatLines, index, panelX, localY - before), line));
             return;
         }
-        InlineTextLayout inline = InlineTextEngine.layout(
+        TextRenderRouteLayout inline = TextRenderRouteApi.layout(
                 minecraft.fontRenderer, line.getFormattedText());
-        if (ChatTypographyRenderer.isPositioned(line) && !inline.hasGlyphs()) {
+        if (ChatTypographyRenderer.isPositioned(line) && !inline.hasInlineContent()) {
             cir.setReturnValue(ChatTypographyRenderer.componentAt(line, localX));
             return;
         }
@@ -179,7 +178,7 @@ public abstract class MixinGuiNewChatFeatures {
             if (!(component instanceof TextComponentString)) continue;
             String clean = GuiUtilRenderComponents.removeTextColorsIfConfigured(
                     ((TextComponentString) component).getText(), false);
-            right += InlineTextEngine.width(minecraft.fontRenderer, clean);
+            right += TextRenderRouteApi.width(minecraft.fontRenderer, clean);
             if (right > localX) {
                 cir.setReturnValue(component);
                 return;

@@ -12,6 +12,7 @@ public final class ScreenEffectsModule implements UiEnhancementModule {
     @Override public void init() {
         NfrSettingsPageRegistry.register(new ScreenEffectsSettingsPage());
         MinecraftForge.EVENT_BUS.register(ScreenEffectsRenderer.INSTANCE);
+        if (ScreenEffectsGlTrace.INSTANCE != null) MinecraftForge.EVENT_BUS.register(ScreenEffectsGlTrace.INSTANCE);
         if (Minecraft.getMinecraft().getResourceManager() instanceof IReloadableResourceManager) {
             ((IReloadableResourceManager) Minecraft.getMinecraft().getResourceManager())
                     .registerReloadListener(ScreenEffectsRenderer.INSTANCE);

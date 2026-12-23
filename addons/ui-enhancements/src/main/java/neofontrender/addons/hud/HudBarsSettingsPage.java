@@ -3,6 +3,8 @@ package neofontrender.addons.hud;
 import com.cleanroommc.modularui.api.widget.IWidget;
 import neofontrender.addons.tooltips.AddonI18n;
 import neofontrender.addons.ui.NfrUiEnhancements;
+import neofontrender.addons.ui.UiFeatures;
+import neofontrender.api.client.settings.NfrFeature;
 import neofontrender.api.client.settings.NfrSettingsPage;
 import neofontrender.api.client.settings.NfrSettingsPageContext;
 import neofontrender.api.client.settings.NfrSettingsPageSession;
@@ -24,6 +26,12 @@ final class HudBarsSettingsPage implements NfrSettingsPage {
     private static final class Session implements NfrSettingsPageSession {
         private final Snapshot original = new Snapshot();
 
+        @Override public java.util.List<NfrFeature> features() {
+            return java.util.List.of(
+                    UiFeatures.toggle(NfrFeature.Group.HUD, "gui.hud.category", "tooltip.hud.enabled",
+                            () -> HudBarsConfig.enabled, value -> HudBarsConfig.enabled = value));
+        }
+
         @Override public IWidget createView(NfrSettingsPageContext context) {
             NfrSettingsControls c = context.controls();
             NfrOptionsGrid grid = c.grid()
@@ -34,6 +42,7 @@ final class HudBarsSettingsPage implements NfrSettingsPage {
                     .add(toggle(c, "armor", () -> HudBarsConfig.armor, v -> HudBarsConfig.armor = v))
                     .add(toggle(c, "toughness", () -> HudBarsConfig.toughness, v -> HudBarsConfig.toughness = v))
                     .add(toggle(c, "food", () -> HudBarsConfig.food, v -> HudBarsConfig.food = v))
+                    .add(toggle(c, "thirst", () -> HudBarsConfig.thirst, v -> HudBarsConfig.thirst = v))
                     .add(toggle(c, "air", () -> HudBarsConfig.air, v -> HudBarsConfig.air = v))
                     .add(toggle(c, "mount", () -> HudBarsConfig.mountHealth, v -> HudBarsConfig.mountHealth = v))
                     .add(toggle(c, "numbers", () -> HudBarsConfig.showNumbers, v -> HudBarsConfig.showNumbers = v))
@@ -42,7 +51,7 @@ final class HudBarsSettingsPage implements NfrSettingsPage {
                     .add(toggle(c, "rounded", () -> HudBarsConfig.rounded, v -> HudBarsConfig.rounded = v))
                     .add(c.dropdownText("hud_bar_theme", () -> tr("gui.hud.theme"),
                             () -> HudBarsConfig.theme, v -> HudBarsConfig.theme = HudBarTheme.parse(v).id,
-                            Arrays.asList("modern", "flat", "glass", "segmented", "minimal", "classic"),
+                            Arrays.asList("modern", "continuous", "flat", "glass", "segmented", "minimal", "classic"),
                             v -> tr("gui.hud.theme." + v)).size(260, 24))
                     .add(c.dropdownText("hud_bar_width", () -> tr("gui.hud.width"),
                             () -> Integer.toString(HudBarsConfig.width), v -> HudBarsConfig.width = Integer.parseInt(v),
@@ -96,7 +105,7 @@ final class HudBarsSettingsPage implements NfrSettingsPage {
         private final boolean[] b = { HudBarsConfig.enabled, HudBarsConfig.yieldToClassicBar,
                 HudBarsConfig.health, HudBarsConfig.absorption, HudBarsConfig.armor, HudBarsConfig.toughness,
                 HudBarsConfig.food, HudBarsConfig.air, HudBarsConfig.mountHealth, HudBarsConfig.showNumbers,
-                HudBarsConfig.showIcons, HudBarsConfig.smoothValues, HudBarsConfig.rounded };
+                HudBarsConfig.showIcons, HudBarsConfig.smoothValues, HudBarsConfig.rounded, HudBarsConfig.thirst };
         private final int width = HudBarsConfig.width, height = HudBarsConfig.height, gap = HudBarsConfig.gap;
         private final int textScale = HudBarsConfig.textScale;
         private final String textPosition = HudBarsConfig.textPosition;
@@ -111,7 +120,7 @@ final class HudBarsSettingsPage implements NfrSettingsPage {
             HudBarsConfig.absorption=b[3]; HudBarsConfig.armor=b[4]; HudBarsConfig.toughness=b[5];
             HudBarsConfig.food=b[6]; HudBarsConfig.air=b[7]; HudBarsConfig.mountHealth=b[8];
             HudBarsConfig.showNumbers=b[9]; HudBarsConfig.showIcons=b[10];
-            HudBarsConfig.smoothValues=b[11]; HudBarsConfig.rounded=b[12];
+            HudBarsConfig.smoothValues=b[11]; HudBarsConfig.rounded=b[12]; HudBarsConfig.thirst=b[13];
             HudBarsConfig.theme=theme;
             HudBarsConfig.width=width; HudBarsConfig.height=height; HudBarsConfig.gap=gap;
             HudBarsConfig.textScale=textScale;

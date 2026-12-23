@@ -6,7 +6,6 @@ import net.minecraft.entity.Entity;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.RayTraceResult;
-import net.minecraft.util.math.Vec3d;
 import neofontrender.addons.api.camera.CameraAttitude;
 import neofontrender.addons.api.camera.CameraEulerAngles;
 import neofontrender.addons.api.camera.CameraFrame;
@@ -818,9 +817,7 @@ public final class CameraRuntime {
             CameraVector previous = droneMotion.position();
             droneMotion.move(x, y, z, seconds);
             dronePosition = resolveDroneCollision(previous, droneMotion.position());
-            if (dronePosition.subtract(droneMotion.position()).length() > 1.0E-7D)
-                droneMotion.stop();
-            droneMotion.setPosition(dronePosition);
+            droneMotion.applyCollision(dronePosition);
             droneAttitude = droneMotion.attitude();
         }
         invalidateSample();
@@ -943,34 +940,15 @@ public final class CameraRuntime {
 
     private static CameraVector resolveDroneCollision(CameraVector from, CameraVector to) {
         if (from == null || to == null) return to;
-        if (!DroneCameraConfig.collision || MC.world == null) {
-            CameraVector external = CameraApi.resolveCollision(
-                    new CameraCollisionQuery(from, to, 0.1D));
-            return external == null ? to : external;
+        CameraVector resolved = to;
+        if (DroneCameraConfig.collision && MC.world != null) {
+            if (from.x == to.x && from.y == to.y && from.z == to.z) return from;
+            AxisAlignedBB sweep = new AxisAlignedBB(from.x, from.y, from.z, to.x, to.y, to.z)
+                    .grow(DroneCollision.RADIUS + DroneCollision.MARGIN);
+            resolved = DroneCollision.slide(from, to, MC.world.getCollisionBoxes(null, sweep));
         }
-        Vec3d start = new Vec3d(from.x, from.y, from.z);
-        Vec3d end = new Vec3d(to.x, to.y, to.z);
-        Vec3d movement = end.subtract(start);
-        double length = Math.sqrt(movement.x * movement.x + movement.y * movement.y
-                + movement.z * movement.z);
-        if (length < 1.0E-8D) return from;
-        double allowed = length;
-        for (int i = 0; i < 8; i++) {
-            Vec3d corner = new Vec3d((i & 1) == 0 ? -0.1D : 0.1D,
-                    (i & 2) == 0 ? -0.1D : 0.1D,
-                    (i & 4) == 0 ? -0.1D : 0.1D);
-            Vec3d rayStart = start.add(corner);
-            RayTraceResult hit = MC.world.rayTraceBlocks(rayStart,
-                    rayStart.add(movement), false, true, false);
-            if (hit != null && hit.hitVec != null) {
-                allowed = Math.min(allowed,
-                        Math.max(0.0D, rayStart.distanceTo(hit.hitVec) - 0.01D));
-            }
-        }
-        Vec3d resolved = start.add(movement.scale(Math.min(1.0D, allowed / length)));
-        CameraVector vanilla = new CameraVector(resolved.x, resolved.y, resolved.z);
-        CameraVector external = CameraApi.resolveCollision(new CameraCollisionQuery(from, vanilla, 0.1D));
-        return external == null ? vanilla : external;
+        CameraVector external = CameraApi.resolveCollision(new CameraCollisionQuery(from, resolved, DroneCollision.RADIUS));
+        return external == null ? resolved : external;
     }
 
     /**

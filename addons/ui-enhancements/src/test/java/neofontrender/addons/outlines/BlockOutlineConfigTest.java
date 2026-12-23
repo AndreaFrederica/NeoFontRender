@@ -60,6 +60,14 @@ class BlockOutlineConfigTest {
     }
 
     @Test
+    void wideOutlineFollowsTheDepthOfEachFrontFacingAdjacentFace() {
+        assertEquals(-0.004D, BlockOutlineRenderer.transverseDepthOffset(20.0D, -0.02D, 4.0D), 1.0E-9D);
+        assertEquals(0.012D, BlockOutlineRenderer.transverseDepthOffset(-10.0D, 0.03D, -4.0D), 1.0E-9D);
+        assertEquals(0.0D, BlockOutlineRenderer.transverseDepthOffset(10.0D, -0.03D, -4.0D));
+        assertEquals(0.0D, BlockOutlineRenderer.transverseDepthOffset(0.0D, -0.03D, 4.0D));
+    }
+
+    @Test
     void outlineShaderPackagesRainbowAndGlowUniforms() throws Exception {
         String path = "/assets/neofontrender_ui_enhancements/shaders/block_outline.fsh";
         try (InputStream stream = getClass().getResourceAsStream(path)) {

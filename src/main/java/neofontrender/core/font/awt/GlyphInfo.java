@@ -1,5 +1,7 @@
 package neofontrender.core.font.awt;
 
+import neofontrender.api.text.TextVisualBounds;
+
 import javax.annotation.Nullable;
 
 /**
@@ -33,6 +35,11 @@ public interface GlyphInfo {
      */
     default float getShadowOffset() {
         return 1.0F;
+    }
+
+    /** Optional ink bounds before baking. */
+    default TextVisualBounds layoutBounds(float fontSize) {
+        return new TextVisualBounds(0, 0, getAdvance(), fontSize);
     }
 
     /**

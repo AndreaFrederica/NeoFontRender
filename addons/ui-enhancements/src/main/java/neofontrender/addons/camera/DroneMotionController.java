@@ -25,8 +25,14 @@ final class DroneMotionController {
 
     void move(double localX, double localY, double localZ, double frameSeconds) {
         double dt = Math.max(0.0D, Math.min(MAX_FRAME_SECONDS, frameSeconds));
-        CameraVector command = new CameraVector(localX, localY, localZ);
-        CameraVector targetVelocity = attitude.rotate(command.scale(DroneCameraConfig.speed));
+        boolean worldLift = DroneCameraConfig.worldVertical;
+        CameraVector direction = attitude.rotate(new CameraVector(localX, worldLift ? 0 : localY, localZ));
+        if (worldLift && localY != 0) {
+            // Full lift must still win over forward while looking straight down. Blend analog triggers.
+            double vertical = localY + direction.y * (1 - Math.min(1, Math.abs(localY)));
+            direction = new CameraVector(direction.x, vertical, direction.z);
+        }
+        CameraVector targetVelocity = direction.scale(DroneCameraConfig.speed);
         double blend = DroneCameraConfig.translationResponse <= 0.0D ? 1.0D
                 : 1.0D - Math.exp(-DroneCameraConfig.translationResponse * dt);
         velocity = velocity.scale(1.0D - blend).add(targetVelocity.scale(blend));
@@ -41,8 +47,15 @@ final class DroneMotionController {
                 axis * Math.toRadians(DroneCameraConfig.rollSpeedDegrees) * dt));
     }
 
-    void setPosition(CameraVector position) { this.position = position; }
-    void stop() { velocity = new CameraVector(0.0D, 0.0D, 0.0D); }
+    void applyCollision(CameraVector resolved) {
+        // A blocked component must not keep pushing against the surface on the next frame.
+        if (resolved != position) {
+            velocity = new CameraVector(resolved.x == position.x ? velocity.x : 0,
+                    resolved.y == position.y ? velocity.y : 0,
+                    resolved.z == position.z ? velocity.z : 0);
+            position = resolved;
+        }
+    }
 
     CameraVector position() { return position; }
     CameraAttitude attitude() { return attitude; }

@@ -18,10 +18,26 @@ layout.json
 # gradle
 build
 .gradle
+.gradle-brilliant/
 .dependencies/
+
+# local compiler/decompiler output and diagnostics
+.kotlin/
+.tmp-*/
+ref/
+*.log
+*.log.gz
+*.class
+*.pdb
+/ac-gl.txt
+/ot-gl.txt
+/com/cleanroommc/modularui/markup/MuiProtocolXmlParser.class
+/net/minecraft/
+.out-of-code-insights/
 
 # Rust native build output; Cargo.lock remains tracked for reproducible JNI binaries.
 native/**/target/
+/engine/typst-render/native/target/
 
 # other
 eclipse
@@ -30,11 +46,19 @@ hs_err_pid*.log
 src/main/java/io/
 /addons/ui-enhancements/logs
 /addons/ui-enhancements-controller/logs
+/addons/inline-content-showcase/logs
 /logs
 
 # local agent tooling
 .claude/
 .mimocode/
+
+# local Maven Central credentials and signing material
+.env
+.env.*
+!.env.example
+/tools/maven/local-gnupg/
+/tools/maven/central-token.txt
 
 # vendored arc3d scratch (not wired into any build; use the dev.icyllis:arc3d-core dependency)
 /icyllis/

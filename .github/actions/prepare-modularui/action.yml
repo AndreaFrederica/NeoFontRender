@@ -1,39 +1,32 @@
 name: Prepare custom ModularUI
-description: Builds the pinned ModularUI fork, installs its development artifact, and stages its distributable JAR.
+description: Builds the ModularUI submodule, installs its development artifact, optionally publishes to LunaPost Maven, and stages its distributable JAR.
+
+inputs:
+  lunapost_token:
+    description: Optional LunaPost project publish token for io.github.andreafrederica:modularui
+    required: false
+    default: ''
 
 outputs:
   version:
-    description: ModularUI version read from gradle.properties
+    description: ModularUI version read from gradle/versions.properties
     value: ${{ steps.coordinates.outputs.version }}
 
 runs:
   using: composite
   steps:
-    - name: Read pinned ModularUI coordinates
+    - name: Read ModularUI version
       id: coordinates
       shell: bash
       run: |
         set -euo pipefail
         read_property() {
-          sed -n "s/^$1[[:space:]]*=[[:space:]]*//p" gradle.properties | tr -d '\r' | xargs
+          sed -n "s/^$1[[:space:]]*=[[:space:]]*//p" gradle/versions.properties | tr -d '\r' | xargs
         }
 
-        repository="$(read_property modularui_repository)"
-        ref="$(read_property modularui_ref)"
         version="$(read_property modularui_version)"
-        test -n "$repository"
-        test -n "$ref"
         test -n "$version"
-        echo "repository=$repository" >> "$GITHUB_OUTPUT"
-        echo "ref=$ref" >> "$GITHUB_OUTPUT"
         echo "version=$version" >> "$GITHUB_OUTPUT"
-
-    - name: Checkout pinned ModularUI fork
-      uses: actions/checkout@v4
-      with:
-        repository: ${{ steps.coordinates.outputs.repository }}
-        ref: ${{ steps.coordinates.outputs.ref }}
-        path: .dependencies/modularui
 
     - name: Setup Java 21 for ModularUI
       uses: actions/setup-java@v4
@@ -41,15 +34,65 @@ runs:
         distribution: zulu
         java-version: '21'
 
-    - name: Build and install ModularUI
+    - name: Build and install ModularUI submodule
       shell: bash
+      env:
+        # buildscript.properties overrides -P properties; the publication supports this env override.
+        ARTIFACT_GROUP_ID: io.github.andreafrederica
       run: |
         set -euo pipefail
-        sed -i 's/\r$//' .dependencies/modularui/gradlew
-        chmod +x .dependencies/modularui/gradlew
-        .dependencies/modularui/gradlew \
-          -p .dependencies/modularui \
+        test -f external/ModularUI/gradlew
+        sed -i 's/\r$//' external/ModularUI/gradlew
+        chmod +x external/ModularUI/gradlew
+        external/ModularUI/gradlew \
+          -p external/ModularUI \
           build publishToMavenLocal \
+          --no-daemon
+
+    - name: Publish ModularUI to LunaPost public Maven if missing
+      shell: bash
+      env:
+        ARTIFACT_GROUP_ID: io.github.andreafrederica
+        LUNAPOST_PUBLISH_TOKEN: ${{ inputs.lunapost_token }}
+        VERSION: ${{ steps.coordinates.outputs.version }}
+      run: |
+        set -euo pipefail
+        if [[ -z "${LUNAPOST_PUBLISH_TOKEN:-}" ]]; then
+          exit 0
+        fi
+        token_trimmed="$(printf '%s' "$LUNAPOST_PUBLISH_TOKEN" | tr -cd 'A-Za-z0-9_.-')"
+        echo "LUNAPOST_PUBLISH_TOKEN length: ${#token_trimmed}"
+        export LUNAPOST_PUBLISH_TOKEN="$token_trimmed"
+        pom_url="https://lunapost.sirrus.cc/api/maven/releases/io/github/andreafrederica/modularui/${VERSION}/modularui-${VERSION}.pom"
+        if curl -fsI "$pom_url" >/dev/null 2>&1; then
+          echo "ModularUI ${VERSION} already published on LunaPost Maven."
+          exit 0
+        fi
+        init_script="$RUNNER_TEMP/lunapost-mui-publish.gradle"
+        printf '%s\n' \
+          "allprojects {" \
+          "    plugins.withId('maven-publish') {" \
+          "        publishing {" \
+          "            repositories {" \
+          "                maven {" \
+          "                    name = 'LunaPost'" \
+          "                    url = uri('https://lunapost.sirrus.cc/api/maven/releases/')" \
+          "                    credentials(HttpHeaderCredentials) {" \
+          "                        name = 'Authorization'" \
+          "                        value = 'Bearer ' + (System.getenv('LUNAPOST_PUBLISH_TOKEN') ?: '').replaceAll('[^A-Za-z0-9_.-]', '')" \
+          "                    }" \
+          "                    authentication {" \
+          "                        header(HttpHeaderAuthentication)" \
+          "                    }" \
+          "                }" \
+          "            }" \
+          "        }" \
+          "    }" \
+          "}" > "$init_script"
+        external/ModularUI/gradlew \
+          -p external/ModularUI \
+          --init-script "$init_script" \
+          publishMavenPublicationToLunaPostRepository \
           --no-daemon
 
     - name: Validate and stage ModularUI
@@ -58,12 +101,12 @@ runs:
         VERSION: ${{ steps.coordinates.outputs.version }}
       run: |
         set -euo pipefail
-        installable=".dependencies/modularui/build/libs/modularui-${VERSION}.jar"
-        local_pom="$HOME/.m2/repository/com/cleanroommc/modularui/${VERSION}/modularui-${VERSION}.pom"
-        local_development="$HOME/.m2/repository/com/cleanroommc/modularui/${VERSION}/modularui-${VERSION}-dev.jar"
-        test -s "$installable"
-        test -s "$local_pom"
-        test -s "$local_development"
+        installable="external/ModularUI/build/libs/modularui-${VERSION}.jar"
+        local_pom="$HOME/.m2/repository/io/github/andreafrederica/modularui/${VERSION}/modularui-${VERSION}.pom"
+        local_development="$HOME/.m2/repository/io/github/andreafrederica/modularui/${VERSION}/modularui-${VERSION}-dev.jar"
+        for artifact in "$installable" "$local_pom" "$local_development"; do
+          test -s "$artifact" || { echo "Missing ModularUI artifact: $artifact" >&2; exit 1; }
+        done
         entries="$(jar tf "$installable")"
         grep -Fxq 'mcmod.info' <<<"$entries"
         grep -q '^com/cleanroommc/modularui/' <<<"$entries"

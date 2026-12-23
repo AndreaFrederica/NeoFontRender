@@ -3,6 +3,8 @@ package neofontrender.addons.flight;
 import com.cleanroommc.modularui.api.widget.IWidget;
 import neofontrender.addons.tooltips.AddonI18n;
 import neofontrender.addons.ui.NfrUiEnhancements;
+import neofontrender.addons.ui.UiFeatures;
+import neofontrender.api.client.settings.NfrFeature;
 import neofontrender.api.client.settings.NfrSettingsPage;
 import neofontrender.api.client.settings.NfrSettingsPageContext;
 import neofontrender.api.client.settings.NfrSettingsPageSession;
@@ -23,6 +25,12 @@ final class CrosshairSettingsPage implements NfrSettingsPage {
         private final CrosshairConfig.Snapshot original = CrosshairConfig.snapshot();
         private boolean editingDrawnCrosshair;
 
+        @Override public java.util.List<NfrFeature> features() {
+            return java.util.List.of(
+                    UiFeatures.toggle(NfrFeature.Group.HUD, "gui.crosshair.category", "tooltip.crosshair.enabled",
+                            () -> CrosshairConfig.customEnabled, value -> CrosshairConfig.customEnabled = value));
+        }
+
         @Override public IWidget createView(NfrSettingsPageContext context) {
             if (editingDrawnCrosshair) {
                 return new CrosshairEditorView(
@@ -41,7 +49,6 @@ final class CrosshairSettingsPage implements NfrSettingsPage {
             grid.add(toggle(c, "prefer_mod", "prefer_mod", () -> CrosshairConfig.preferModCrosshair,
                     v -> CrosshairConfig.preferModCrosshair = v));
             grid.add(toggle(c, "hide_flight", "hide_flight", () -> CrosshairConfig.hideVanillaDuringFlightHud, v -> CrosshairConfig.hideVanillaDuringFlightHud = v));
-            grid.add(toggle(c, "hide_forge_flight", "hide_forge_flight", () -> CrosshairConfig.hideForgeLayerDuringFlightHud, v -> CrosshairConfig.hideForgeLayerDuringFlightHud = v));
             grid.add(c.dropdownText("crosshair_style", () -> tr("gui.crosshair.style"),
                     () -> CrosshairConfig.style, value -> CrosshairConfig.style = value,
                     Arrays.asList("vanilla", "vanilla_plus", "cross", "dot", "circle", "square", "triangle", "arrow", "chevron", "debug", "drawn"),

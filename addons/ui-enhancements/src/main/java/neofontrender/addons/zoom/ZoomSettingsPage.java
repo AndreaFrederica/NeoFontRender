@@ -4,6 +4,8 @@ import com.cleanroommc.modularui.api.widget.IWidget;
 import com.cleanroommc.modularui.screen.RichTooltip;
 import neofontrender.addons.tooltips.AddonI18n;
 import neofontrender.addons.ui.NfrUiEnhancements;
+import neofontrender.addons.ui.UiFeatures;
+import neofontrender.api.client.settings.NfrFeature;
 import neofontrender.api.client.settings.NfrSettingsPage;
 import neofontrender.api.client.settings.NfrSettingsPageContext;
 import neofontrender.api.client.settings.NfrSettingsPageSession;
@@ -31,6 +33,12 @@ final class ZoomSettingsPage implements NfrSettingsPage {
                 ZoomConfig.mouseSensitivityAdjustmentPercent;
         private final boolean originalSmoothTransition = ZoomConfig.smoothTransition;
         private final int originalTransitionDuration = ZoomConfig.transitionDurationMillis;
+
+        @Override public java.util.List<NfrFeature> features() {
+            return java.util.List.of(
+                    UiFeatures.toggle(NfrFeature.Group.CONTROLS, "gui.zoom.category", "tooltip.zoom.enabled",
+                            () -> ZoomConfig.enabled, value -> ZoomConfig.enabled = value));
+        }
 
         @Override public IWidget createView(NfrSettingsPageContext context) {
             NfrSettingsControls controls = context.controls();

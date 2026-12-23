@@ -1,0 +1,32 @@
+{
+  "boring": {
+    "url": "https://codeload.github.com/Losses/boring/tar.gz/bb39d055f39c28aa02ccee730134f9afe67475bc",
+    "revision": "bb39d055f39c28aa02ccee730134f9afe67475bc",
+    "sha256": "92980bbc7946ddebdc69685c48b6c24d313f9d21e57cfa7290bfc4c3307c7e16"
+  },
+  "reflaxe": {
+    "url": "https://codeload.github.com/SomeRanDev/reflaxe/tar.gz/9fa459a0b4436d1706db6495823b81f2947ff7a0",
+    "revision": "9fa459a0b4436d1706db6495823b81f2947ff7a0",
+    "sha256": "cd02aa031730bc1277a0529cd94b7976e085c2634d1293017e5817199221d64c"
+  },
+  "format": {
+    "url": "https://codeload.github.com/HaxeFoundation/format/tar.gz/6e41f83987139febbb078ca5056c9c2f395e99d9",
+    "revision": "6e41f83987139febbb078ca5056c9c2f395e99d9",
+    "sha256": "9c12d0d6c538bc7ddc7734ff4994396e92baf263e3232cfbe508fcec7754d6c7"
+  },
+  "formatter": {
+    "url": "https://codeload.github.com/HaxeCheckstyle/haxe-formatter/tar.gz/93ba289893d515614298f4ce7cee8619c31b420c",
+    "revision": "93ba289893d515614298f4ce7cee8619c31b420c",
+    "sha256": "69940ddf105dd022a0d94ddae1f1fb79d43d73d22ad6cf79b4ff15af733398ce"
+  },
+  "haxe": {
+    "url": "https://github.com/HaxeFoundation/haxe/releases/download/4.3.7/haxe-4.3.7-win64.zip",
+    "revision": "4.3.7",
+    "sha256": "29f7acb0fb9fc66a2b9f6bd9453af3474ccb14ebd9fd0142f351d7311c4010c9"
+  },
+  "neko": {
+    "url": "https://github.com/HaxeFoundation/neko/releases/download/v2-4-1/neko-2.4.1-win64.zip",
+    "revision": "2.4.1",
+    "sha256": "3902933da42320e8bc04dbee07959ee9ff09a7848e9af48072396400cc3618c9"
+  }
+}

@@ -15,6 +15,7 @@ import neofontrender.client.gui.component.base.NfrLabeledTextField;
 import neofontrender.client.gui.component.base.NfrLayout;
 import neofontrender.client.gui.component.base.NfrScrollablePane;
 import neofontrender.client.gui.component.base.NfrStringValue;
+import neofontrender.client.gui.component.base.NfrSettingsSearch;
 import neofontrender.client.gui.component.business.NfrFontForm;
 import neofontrender.client.gui.component.business.NfrFontList;
 import neofontrender.client.gui.component.business.NfrFontMetricsFields;
@@ -57,14 +58,14 @@ public final class NfrFontSettingsView extends ParentWidget<NfrFontSettingsView>
 
     private final IWidget selector;
     private final NfrScrollablePane form;
-    private final java.util.function.IntSupplier formHeight;
+    private final java.util.function.IntUnaryOperator formHeight;
 
     public NfrFontSettingsView(NfrSettingsDraft draft, NfrSettingsControls controls, Runnable preview,
                                Runnable reloadAfterFontSelection, Runnable openFontFolder) {
         NfrFontFieldRefs refs = new NfrFontFieldRefs();
         NfrFontList[] listRef = new NfrFontList[1];
         this.selector = selector(draft, controls, refs, listRef, reloadAfterFontSelection, openFontFolder);
-        NfrFontForm fontForm = form(draft, controls, refs, preview);
+        NfrFontForm fontForm = form(draft, controls, refs, preview).sodium(draft.sodiumSettings);
         this.form = new NfrScrollablePane(fontForm);
         this.formHeight = fontForm::preferredHeight;
         child(selector);
@@ -83,7 +84,7 @@ public final class NfrFontSettingsView extends ParentWidget<NfrFontSettingsView>
         int formWidth = Math.max(0, width - formX);
         NfrLayout.place(selector, 0, 0, selectorWidth, height);
         form.layout(formX, 0, formWidth, height, Math.max(0, formWidth - 6),
-                Math.max(height, formHeight.getAsInt()));
+                Math.max(height, formHeight.applyAsInt(Math.max(0, formWidth - 6))));
         return true;
     }
 
@@ -169,7 +170,8 @@ public final class NfrFontSettingsView extends ParentWidget<NfrFontSettingsView>
                 .bounds(1.0D, 16.0D);
         slider.tooltip(new RichTooltip().showUpTimer(8)
                 .addLine(tr("neofontrender.tooltip.oversample")));
-        return slider.size(260, 24);
+        return NfrSettingsSearch.register(slider.size(260, 24),
+                () -> tr("neofontrender.gui.label.oversample"), "oversample", "raster", "scale");
     }
 
     private static TextFieldWidget field(Supplier<String> getter, Consumer<String> setter, int maxLength) {
@@ -177,7 +179,8 @@ public final class NfrFontSettingsView extends ParentWidget<NfrFontSettingsView>
     }
 
     private static NfrLabeledTextField labeled(String key, TextFieldWidget field) {
-        return new NfrLabeledTextField(tr(key), field);
+        return NfrSettingsSearch.register(new NfrLabeledTextField(tr(key), field),
+                () -> tr(key), key, "text", "font");
     }
 
     private static TextWidget label(String text) {

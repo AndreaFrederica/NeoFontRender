@@ -6,11 +6,9 @@ import net.minecraft.entity.SharedMonsterAttributes;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.MobEffects;
-import net.minecraft.item.ItemFood;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.FoodStats;
 import net.minecraftforge.common.ISpecialArmor;
-import net.minecraftforge.fml.common.ObfuscationReflectionHelper;
 import neofontrender.addons.hud.api.HudBarElement;
 import neofontrender.addons.hud.api.HudBarProvider;
 import neofontrender.addons.hud.api.HudBarRegistry;
@@ -29,7 +27,9 @@ final class VanillaHudBarProviders {
                     int color = lerp(HudBarsConfig.healthColor, HudBarsConfig.healthyColor, ratio);
                     if (player.isPotionActive(MobEffects.POISON)) color = 0xFF4A9C38;
                     else if (player.isPotionActive(MobEffects.WITHER)) color = 0xFF5A5A5A;
-                    return value(player.getHealth(), max, color);
+                    float heal = FoodValues.healing(player);
+                    return new HudBarValue(player.getHealth(), max, 0, heal, 0, 0, color, color,
+                            0xFF72EF86, color, text(player.getHealth(), max), heal > 0);
                 }));
         HudBarRegistry.register(provider("absorption", HudBarElement.HEALTH, HudBarSide.LEFT, 110, false,
                 player -> HudBarsConfig.absorption && player.getAbsorptionAmount() > 0.0F,
@@ -47,7 +47,7 @@ final class VanillaHudBarProviders {
                 (player, partialTicks) -> value(toughness(player), Math.max(20.0F, toughness(player)),
                         HudBarsConfig.toughnessColor)));
         HudBarRegistry.register(provider("food", HudBarElement.FOOD, HudBarSide.RIGHT, 100, true,
-                player -> HudBarsConfig.food,
+                player -> (HudBarsConfig.enabled && HudBarsConfig.food) || NutritionOptions.ICON_OVERLAYS.on(),
                 (player, partialTicks) -> food(player)));
         HudBarRegistry.register(provider("air", HudBarElement.AIR, HudBarSide.RIGHT, 100, true,
                 player -> HudBarsConfig.air && player.getAir() < 300,
@@ -64,39 +64,22 @@ final class VanillaHudBarProviders {
         FoodStats stats = player.getFoodStats();
         float food = stats.getFoodLevel();
         float maximum = AppleCoreCompat.maximumHunger(player);
-        float saturation = stats.getSaturationLevel();
-        FoodBarPreview preview = foodPreview(player.getHeldItemMainhand(), player, food, maximum, saturation);
-        if (preview == null)
-            preview = foodPreview(player.getHeldItemOffhand(), player, food, maximum, saturation);
-        float exhaustion;
-        try {
-            exhaustion = ObfuscationReflectionHelper.getPrivateValue(FoodStats.class, stats, "field_75126_c");
-        } catch (RuntimeException ignored) {
-            exhaustion = 0.0F;
-        }
-        exhaustion = AppleCoreCompat.exhaustion(player, exhaustion);
+        float saturation = NutritionClient.saturation(player);
+        boolean showSaturation = NutritionOptions.SATURATION.on();
+        FoodValues held = NutritionOptions.PREVIEW.on() && player.canEat(false) ? FoodValues.held(player) : null;
+        FoodBarPreview preview = held == null ? null : FoodBarPreview.calculate(food, maximum, saturation,
+                held.hunger(), held.modifier());
+        float exhaustion = NutritionClient.exhaustion(player);
         float maximumExhaustion = AppleCoreCompat.maximumExhaustion(player);
         int primary = player.isPotionActive(MobEffects.HUNGER) ? 0xFF579A42 : HudBarsConfig.foodColor;
-        float depletion = Math.min(maximumExhaustion, exhaustion) / maximumExhaustion * maximum;
+        float depletion = !NutritionOptions.EXHAUSTION.on() ? 0 : Math.min(maximumExhaustion, exhaustion) / maximumExhaustion * maximum;
         float hungerPreview = preview == null ? 0.0F : preview.hunger;
-        float saturationPreview = preview == null ? 0.0F : preview.saturation;
-        return new HudBarValue(food, maximum, saturation, hungerPreview, saturationPreview, depletion,
-                primary, HudBarsConfig.saturationColor, primary, 0x90FFFFFF,
+        float saturationPreview = !showSaturation || preview == null ? 0.0F : preview.saturation;
+        return new HudBarValue(food, maximum, showSaturation ? saturation : 0, hungerPreview, saturationPreview, depletion,
+                primary, HudBarsConfig.saturationColor,
+                held != null && held.harmful() && NutritionOptions.DANGER.on() ? NutritionOptions.dangerColor
+                        : NutritionOptions.foodPreviewColor, 0x90FFFFFF,
                 text(food, maximum), preview != null);
-    }
-
-    private static FoodBarPreview foodPreview(ItemStack stack, EntityPlayer player, float food,
-                                              float maximum, float saturation) {
-        AppleCoreCompat.FoodValue appleCore = AppleCoreCompat.foodValue(stack, player);
-        if (appleCore != null)
-            return FoodBarPreview.calculate(food, maximum, saturation,
-                    appleCore.hunger, appleCore.saturationModifier);
-        if (!stack.isEmpty() && stack.getItem() instanceof ItemFood) {
-            ItemFood item = (ItemFood) stack.getItem();
-            return FoodBarPreview.calculate(food, maximum, saturation,
-                    item.getHealAmount(stack), item.getSaturationModifier(stack));
-        }
-        return null;
     }
 
     private static float armor(EntityPlayer player) {
@@ -117,7 +100,7 @@ final class VanillaHudBarProviders {
         return new HudBarValue(current, maximum, color, text(current, maximum));
     }
 
-    private static String text(float current, float maximum) {
+    static String text(float current, float maximum) {
         if (!HudBarsConfig.showNumbers) return "";
         return Math.round(current) + "/" + Math.round(maximum);
     }

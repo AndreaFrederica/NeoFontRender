@@ -26,9 +26,9 @@ controller tester, raw/dead-zone/mapped history and response curves, editable UI
 bindings, and every vanilla or Forge-registered `KeyBinding`. Stick clicks, face buttons,
 triggers, D-pad, paddles, touchpad, and generic joystick axes/buttons/hats can all be captured.
 
-Movement actions keep their sign: the default left-stick Y binding is inverted so pushing up
-produces positive `moveForward`, while left-stick X is inverted so left produces positive
-`moveStrafe`, matching Forge 1.12.2 `MovementInput`. A vanilla or Forge key binding can capture
+Movement actions keep their sign: the default left-stick Y binding follows SDL's gamepad axis
+direction so pushing up produces positive `moveForward`; left-stick X is inverted so left
+produces positive `moveStrafe`, matching Forge 1.12.2 `MovementInput`. A vanilla or Forge key binding can capture
 either half of an axis independently (`+` or `-` in the row label), so forward/back and
 left/right do not collapse into one undirected trigger.
 

@@ -4,8 +4,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.ScaledResolution;
 import neofontrender.addons.ui.NfrUiEnhancements;
-import org.lwjgl.glfw.GLFW;
-import org.lwjgl.glfw.GLFWImage;
 import org.lwjgl.input.Mouse;
 import org.lwjgl.BufferUtils;
 
@@ -99,10 +97,9 @@ public final class CursorManager {
 
     public static void dispose() {
         restoreDefault();
-        long window = GLFW.glfwGetCurrentContext();
-        if (window != 0L) {
+        if (NativeCursor.available()) {
             for (Long handle : STANDARD_HANDLES.values()) {
-                if (handle != null && handle != 0L) GLFW.glfwDestroyCursor(handle);
+                if (handle != null && handle != 0L) NativeCursor.destroy(handle);
             }
         }
         STANDARD_HANDLES.clear();
@@ -122,19 +119,14 @@ public final class CursorManager {
     }
 
     private static void applyHandle(long cursor) {
-        long window = GLFW.glfwGetCurrentContext();
-        if (window == 0L) return;
-        if (appliedCursor == cursor) return;
-        GLFW.glfwSetCursor(window, cursor);
-        appliedCursor = cursor;
+        if (appliedCursor != cursor && NativeCursor.apply(cursor)) appliedCursor = cursor;
     }
 
     private static long standardHandle(CursorType type) {
         if (type == CursorType.DEFAULT) return 0L;
-        if (type.glfwShape() < 0) return 0L;
         Long existing = STANDARD_HANDLES.get(type);
         if (existing != null) return existing;
-        long created = GLFW.glfwCreateStandardCursor(type.glfwShape());
+        long created = NativeCursor.createStandard(type);
         if (created != 0L) STANDARD_HANDLES.put(type, created);
         return created;
     }
@@ -155,9 +147,8 @@ public final class CursorManager {
             }
         }
         pixels.flip();
-        try (GLFWImage image = GLFWImage.malloc()) {
-            image.width(asset.width()).height(asset.height()).pixels(pixels);
-            long handle = GLFW.glfwCreateCursor(image, asset.hotspotX(), asset.hotspotY());
+        try {
+            long handle = NativeCursor.createImage(pixels, asset.width(), asset.height(), asset.hotspotX(), asset.hotspotY());
             if (handle != 0L) CUSTOM_HANDLES.put(id, handle);
             return handle;
         } catch (RuntimeException error) {
@@ -167,14 +158,13 @@ public final class CursorManager {
     }
 
     static void releaseCustomHandles() {
-        long window = GLFW.glfwGetCurrentContext();
-        if (window != 0L) {
+        if (NativeCursor.available()) {
             if (CUSTOM_HANDLES.containsValue(appliedCursor)) {
-                GLFW.glfwSetCursor(window, 0L);
+                NativeCursor.apply(0L);
                 appliedCursor = 0L;
             }
             for (Long handle : CUSTOM_HANDLES.values()) {
-                if (handle != null && handle != 0L) GLFW.glfwDestroyCursor(handle);
+                if (handle != null && handle != 0L) NativeCursor.destroy(handle);
             }
         }
         CUSTOM_HANDLES.clear();

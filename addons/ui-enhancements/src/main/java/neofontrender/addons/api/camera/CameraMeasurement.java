@@ -10,7 +10,6 @@ public final class CameraMeasurement {
     private final CameraFrame frame;
     private final int viewportWidth;
     private final int viewportHeight;
-    private final double verticalFovRadians;
     private final CameraLens lens;
 
     public CameraMeasurement(CameraFrame frame, int viewportWidth, int viewportHeight,
@@ -25,8 +24,6 @@ public final class CameraMeasurement {
         this.lens = lens == null ? new CameraLens(1, 1, 70.0D, 0.05D, 1024.0D) : lens;
         this.viewportWidth = this.lens.width();
         this.viewportHeight = this.lens.height();
-        double degrees = this.lens.verticalFovDegrees();
-        this.verticalFovRadians = Math.toRadians(Math.max(1.0D, Math.min(179.0D, degrees)));
     }
 
     public long sampleId() { return frame.sampleId(); }
@@ -42,20 +39,23 @@ public final class CameraMeasurement {
     public CameraRay screenRay(double pixelX, double pixelY) {
         double ndcX = (2.0D * pixelX / viewportWidth) - 1.0D;
         double ndcY = 1.0D - (2.0D * pixelY / viewportHeight);
-        double aspect = (double) viewportWidth / viewportHeight;
-        double tangent = Math.tan(verticalFovRadians * 0.5D);
-        CameraVector local = new CameraVector(-ndcX * aspect * tangent, ndcY * tangent, 1.0D);
-        return new CameraRay(frame.position(), frame.viewAttitude().rotate(local));
+        double x = -ndcX * lens.aspectRatio();
+        // Interaction reach starts at the eye plane even when rendering includes rear terrain.
+        double depth = 0;
+        double offset = lens.halfHeight(depth);
+        CameraVector origin = viewToWorld(new CameraVector(x * offset, ndcY * offset, depth));
+        double slope = lens.slope();
+        CameraVector direction = new CameraVector(x * slope, ndcY * slope, 1);
+        return new CameraRay(origin, frame.viewAttitude().rotate(direction));
     }
 
     public CameraProjection project(CameraVector world) {
         if (world == null) return new CameraProjection(CameraProjection.Visibility.INVALID, 0.0D, 0.0D, 0.0D);
         CameraVector local = worldToView(world);
-        if (local.z <= 1.0E-9D) return new CameraProjection(CameraProjection.Visibility.BEHIND_CAMERA, 0.0D, 0.0D, local.z);
-        double aspect = (double) viewportWidth / viewportHeight;
-        double tangent = Math.tan(verticalFovRadians * 0.5D);
-        double ndcX = -local.x / (local.z * aspect * tangent);
-        double ndcY = local.y / (local.z * tangent);
+        if (local.z <= 1.0E-9D && (local.z < lens.nearPlane() || lens.halfHeight(local.z) <= 0)) return new CameraProjection(CameraProjection.Visibility.BEHIND_CAMERA, 0.0D, 0.0D, local.z);
+        double halfHeight = lens.halfHeight(local.z);
+        double ndcX = -local.x / (halfHeight * lens.aspectRatio());
+        double ndcY = local.y / halfHeight;
         double pixelX = (ndcX + 1.0D) * viewportWidth * 0.5D;
         double pixelY = (1.0D - ndcY) * viewportHeight * 0.5D;
         CameraProjection.Visibility visibility;
@@ -108,14 +108,10 @@ public final class CameraMeasurement {
     public boolean isWithinFrustum(AxisAlignedBounds bounds) {
         if (bounds == null) return false;
         CameraVector[] corners = viewCorners(bounds);
-        double tangent = Math.tan(verticalFovRadians * 0.5D);
-        double horizontal = tangent * lens.aspectRatio();
-        if (allOutside(corners, 0, lens.nearPlane(), horizontal, tangent)) return false;
-        if (allOutside(corners, 1, lens.farPlane(), horizontal, tangent)) return false;
-        if (allOutside(corners, 2, 0.0D, horizontal, tangent)) return false;
-        if (allOutside(corners, 3, 0.0D, horizontal, tangent)) return false;
-        if (allOutside(corners, 4, 0.0D, horizontal, tangent)) return false;
-        return !allOutside(corners, 5, 0.0D, horizontal, tangent);
+        for (int plane = 0; plane < 6; plane++) {
+            if (allOutside(corners, plane)) return false;
+        }
+        return true;
     }
 
     /** Projects the visible portion of an AABB, including edges crossing near/far planes. */
@@ -152,9 +148,10 @@ public final class CameraMeasurement {
     public CameraHorizon horizon() {
         CameraVector localUp = frame.viewAttitude().conjugate()
                 .rotate(new CameraVector(0.0D, 1.0D, 0.0D));
-        double tangent = Math.tan(verticalFovRadians * 0.5D);
-        double a = -localUp.x * lens.aspectRatio() * tangent;
-        double b = localUp.y * tangent;
+        // Parallel rays have no finite vanishing line.
+        if (lens.isOrthographic()) return new CameraHorizon(false, 0, 0, 0, 0, 0);
+        double a = -localUp.x * lens.aspectRatio() * lens.slope();
+        double b = localUp.y * lens.slope();
         double c = localUp.z;
         java.util.List<double[]> points = new java.util.ArrayList<>();
         addLineIntersection(points, -1.0D, true, a, b, c);
@@ -194,18 +191,18 @@ public final class CameraMeasurement {
         return result;
     }
 
-    private static boolean allOutside(CameraVector[] points, int plane, double depth,
-                                      double horizontal, double vertical) {
+    private boolean allOutside(CameraVector[] points, int plane) {
         for (CameraVector point : points) {
-            boolean outside;
-            switch (plane) {
-                case 0: outside = point.z < depth; break;
-                case 1: outside = point.z > depth; break;
-                case 2: outside = point.x < -point.z * horizontal; break;
-                case 3: outside = point.x > point.z * horizontal; break;
-                case 4: outside = point.y < -point.z * vertical; break;
-                default: outside = point.y > point.z * vertical;
-            }
+            double vertical = lens.halfHeight(point.z);
+            double horizontal = vertical * lens.aspectRatio();
+            boolean outside = switch (plane) {
+                case 0 -> point.z < lens.nearPlane();
+                case 1 -> point.z > lens.farPlane();
+                case 2 -> point.x < -horizontal;
+                case 3 -> point.x > horizontal;
+                case 4 -> point.y < -vertical;
+                default -> point.y > vertical;
+            };
             if (!outside) return false;
         }
         return true;
@@ -223,9 +220,9 @@ public final class CameraMeasurement {
     }
 
     private CameraProjection projectLocal(CameraVector local) {
-        double tangent = Math.tan(verticalFovRadians * 0.5D);
-        double ndcX = -local.x / (local.z * lens.aspectRatio() * tangent);
-        double ndcY = local.y / (local.z * tangent);
+        double halfHeight = lens.halfHeight(local.z);
+        double ndcX = -local.x / (halfHeight * lens.aspectRatio());
+        double ndcY = local.y / halfHeight;
         return new CameraProjection(CameraProjection.Visibility.VISIBLE,
                 pixelX(ndcX), pixelY(ndcY), local.z);
     }
