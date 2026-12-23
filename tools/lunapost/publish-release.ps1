@@ -127,7 +127,7 @@ function Test-MatchesTarget([string]$FileName, [string]$TargetName) {
         'ui-server' { return $FileName -like 'neofontrender-ui-enhancements-server-*.jar' }
         'electric-elytra' { return $FileName -like 'neofontrender-electric-elytra-*.jar' }
         'mui-xml-showcase' { return $FileName -like 'neofontrender-mui-xml-showcase-*.jar' }
-        'mui' { return $FileName -like 'modularui-*.jar' }
+        'mui' { return $FileName -match '^modularui-[0-9]+\.[0-9]+\.[0-9]+(?:-otl)?\.jar$' }
         'typst' { return $FileName -like 'neofontrender-typst-renderer-*.jar' }
         default { return $true }
     }
