@@ -3,6 +3,8 @@ package neofontrender.addons.hover;
 import com.cleanroommc.modularui.api.widget.IWidget;
 import neofontrender.addons.tooltips.AddonI18n;
 import neofontrender.addons.ui.NfrUiEnhancements;
+import neofontrender.addons.ui.UiFeatures;
+import neofontrender.api.client.settings.NfrFeature;
 import neofontrender.api.client.settings.NfrSettingsPage;
 import neofontrender.api.client.settings.NfrSettingsPageContext;
 import neofontrender.api.client.settings.NfrSettingsPageSession;
@@ -34,6 +36,12 @@ final class HoverEffectsSettingsPage implements NfrSettingsPage {
         private final boolean jeiIngredientGrid = HoverEffectsConfig.jeiIngredientGrid;
         private final boolean modularUiSlots = HoverEffectsConfig.modularUiSlots;
         private final boolean modularUiThemeColor = HoverEffectsConfig.modularUiThemeColor;
+
+        @Override public java.util.List<NfrFeature> features() {
+            return java.util.List.of(
+                    UiFeatures.toggle(NfrFeature.Group.INTERFACE, "gui.hover.category", "tooltip.hover.enabled",
+                            () -> HoverEffectsConfig.enabled, value -> HoverEffectsConfig.enabled = value));
+        }
 
         @Override public IWidget createView(NfrSettingsPageContext context) {
             NfrSettingsControls c = context.controls();

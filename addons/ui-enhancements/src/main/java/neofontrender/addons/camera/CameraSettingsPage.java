@@ -4,6 +4,8 @@ import com.cleanroommc.modularui.api.widget.IWidget;
 import com.cleanroommc.modularui.widgets.textfield.TextFieldWidget;
 import neofontrender.addons.tooltips.AddonI18n;
 import neofontrender.addons.ui.NfrUiEnhancements;
+import neofontrender.addons.ui.UiFeatures;
+import neofontrender.api.client.settings.NfrFeature;
 import neofontrender.api.client.settings.NfrSettingsPage;
 import neofontrender.api.client.settings.NfrSettingsPageContext;
 import neofontrender.api.client.settings.NfrSettingsPageSession;
@@ -94,6 +96,12 @@ final class CameraSettingsPage implements NfrSettingsPage {
                 passengerX = ShoulderCameraConfig.passengerXMultiplier,
                 passengerY = ShoulderCameraConfig.passengerYMultiplier,
                 passengerZ = ShoulderCameraConfig.passengerZMultiplier;
+
+        @Override public java.util.List<NfrFeature> features() {
+            return java.util.List.of(
+                    UiFeatures.toggle(NfrFeature.Group.CONTROLS, "gui.camera.f5_enabled", "tooltip.camera.f5_enabled",
+                            () -> CameraPerspectiveConfig.f5CycleEnabled, value -> CameraPerspectiveConfig.f5CycleEnabled = value));
+        }
 
         @Override public IWidget createView(NfrSettingsPageContext context) {
             NfrSettingsControls c = context.controls();

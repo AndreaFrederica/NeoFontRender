@@ -3,6 +3,8 @@ package neofontrender.addons.chat;
 import com.cleanroommc.modularui.api.widget.IWidget;
 import neofontrender.addons.tooltips.AddonI18n;
 import neofontrender.addons.ui.NfrUiEnhancements;
+import neofontrender.addons.ui.UiFeatures;
+import neofontrender.api.client.settings.NfrFeature;
 import neofontrender.api.client.settings.NfrSettingsPage;
 import neofontrender.api.client.settings.NfrSettingsPageContext;
 import neofontrender.api.client.settings.NfrSettingsPageSession;
@@ -21,6 +23,12 @@ final class ChatStyleSettingsPage implements NfrSettingsPage {
 
     private static final class Session implements NfrSettingsPageSession {
         private final Snapshot original = new Snapshot();
+
+        @Override public java.util.List<NfrFeature> features() {
+            return java.util.List.of(
+                    UiFeatures.toggle(NfrFeature.Group.CHAT, "gui.chat_style.category", "gui.chat_style.enabled.tooltip",
+                            () -> ChatStyleConfig.enabled, value -> ChatStyleConfig.enabled = value));
+        }
 
         @Override public IWidget createView(NfrSettingsPageContext context) {
             NfrSettingsControls c = context.controls();

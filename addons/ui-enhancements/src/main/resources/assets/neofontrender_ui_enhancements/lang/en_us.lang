@@ -1535,3 +1535,9 @@ neofontrender_ui_enhancements.tooltip.camera.orthographic_enabled=Toggle paralle
 neofontrender_ui_enhancements.gui.camera.orthographic_height=Orthographic view height
 key.neofontrender_ui_enhancements.camera_orthographic=Toggle orthographic projection
 neofontrender_ui_enhancements.gui.camera.orthographic_transition=Projection transition (ms)
+
+neofontrender_ui_enhancements.feature.controls=Modern controls
+neofontrender_ui_enhancements.feature.controls.help=Manage key bindings with categories and search.
+neofontrender_ui_enhancements.feature.wheel=Action wheel
+neofontrender_ui_enhancements.feature.wheel.help=Trigger assigned actions from a radial menu in game.
+neofontrender_ui_enhancements.feature.nutrition.help=Show saturation, food previews and hydration information.

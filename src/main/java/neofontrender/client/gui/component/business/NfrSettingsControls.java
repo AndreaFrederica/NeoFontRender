@@ -5,6 +5,7 @@ import com.cleanroommc.modularui.screen.RichTooltip;
 import com.cleanroommc.modularui.widget.Widget;
 import com.cleanroommc.modularui.widgets.textfield.TextFieldWidget;
 import net.minecraft.client.resources.I18n;
+import neofontrender.api.client.settings.NfrFeature;
 import neofontrender.client.gui.component.base.NfrContentButton;
 import neofontrender.client.gui.component.base.NfrColorPickerButton;
 import neofontrender.client.gui.component.base.NfrDoubleValue;
@@ -42,6 +43,11 @@ public final class NfrSettingsControls {
     private final Runnable preview;
     private final IntConsumer reloadRoute;
     private String extension;
+    private NfrFeature reveal;
+
+    public void revealFeature(NfrFeature feature) {
+        reveal = feature;
+    }
 
     public NfrSettingsControls trackExtension(String id) {
         extension = id;
@@ -91,14 +97,21 @@ public final class NfrSettingsControls {
     public IWidget toggleText(Supplier<String> label, Supplier<String> tooltipText,
                               Supplier<Boolean> getter, Consumer<Boolean> setter, Runnable afterChange) {
         if (extension != null) track(label.get(), getter);
-        IWidget control = tooltipText(new NfrContentButton(label, false, new NfrToggleIndicator(getter))
-            .size(260, 24)
+        var button = new NfrContentButton(label, false, new NfrToggleIndicator(getter));
+        String help = tooltipText == null ? "" : tooltipText.get();
+        // Addons supply localized text. When a matching control exists, reveal it without filtering its siblings.
+        if (reveal != null && (tr(reveal.labelKey()).equals(label.get())
+                || (help != null && !help.isBlank() && help.equals(tr(reveal.tooltipKey()))))) {
+            button.revealOnOpen();
+            reveal = null;
+        }
+        IWidget control = tooltipText(button.size(260, 24)
             .onMousePressed(mouseButton -> {
                 setter.accept(!getter.get());
                 afterChange.run();
                 return true;
             }), tooltipText);
-        return NfrSettingsSearch.register(control, label, "toggle", "enabled", tooltipText == null ? "" : tooltipText.get());
+        return NfrSettingsSearch.register(control, label, "toggle", "enabled", help);
     }
 
     public NfrOptionDropdown dropdown(String name, String labelKey, Supplier<String> getter,

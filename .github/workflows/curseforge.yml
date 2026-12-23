@@ -17,7 +17,7 @@ jobs:
       fail-fast: false
       max-parallel: 2
       matrix:
-        include: ${{ fromJSON(inputs.target == 'mui' && '[{"group":"mui","loader":"Cleanroom","file":"modularui-3.5.1.jar","title":"modularui-3.5.1.jar"},{"group":"mui","loader":"Outlands","file":"modularui-3.5.1-otl.jar","title":"modularui-3.5.1-otl.jar"}]' || inputs.target == 'ui' && '[{"group":"ui","loader":"Cleanroom","file":"neofontrender-ui-enhancements-0.9.5.jar","title":"Revo UI-crl-0.9.5.jar"},{"group":"ui","loader":"Cleanroom","file":"neofontrender-ui-enhancements-controller-0.2.1.jar","title":"Revo UI-controller-crl-0.2.1.jar"},{"group":"ui","loader":"Outlands","file":"neofontrender-ui-enhancements-0.9.5-otl.jar","title":"Revo UI-0.9.5-otl.jar"},{"group":"ui","loader":"Outlands","file":"neofontrender-ui-enhancements-controller-0.2.1-otl.jar","title":"Revo UI-controller-0.2.1-otl.jar"},{"group":"ui","loader":"Outlands","file":"neofontrender-ui-enhancements-extras-0.9.5-otl.jar","title":"Revo UI-extras-0.9.5-otl.jar"}]' || '[{"group":"font","loader":"Cleanroom","file":"neofontrender-0.9.4-full.jar","title":"Revo Font 0.9.4 Full"},{"group":"font","loader":"Cleanroom","file":"neofontrender-0.9.4-core.jar","title":"Revo Font 0.9.4"},{"group":"font","loader":"Outlands","file":"neofontrender-0.9.4-full-otl.jar","title":"Revo Font-0.9.4-otl.jar"},{"group":"font","loader":"Outlands","file":"neofontrender-0.9.4-core-otl.jar","title":"Revo Font-core-0.9.4-otl.jar"}]') }}
+        include: ${{ fromJSON(inputs.target == 'mui' && '[{"group":"mui","loader":"Cleanroom","file":"modularui-3.5.1.jar","title":"modularui-3.5.1.jar"},{"group":"mui","loader":"Outlands","file":"modularui-3.5.1-otl.jar","title":"modularui-3.5.1-otl.jar"}]' || inputs.target == 'ui' && '[{"group":"ui","loader":"Cleanroom","file":"neofontrender-ui-enhancements-0.10.0.jar","title":"Revo UI-crl-0.10.0.jar"},{"group":"ui","loader":"Outlands","file":"neofontrender-ui-enhancements-0.10.0-otl.jar","title":"Revo UI-0.10.0-otl.jar"},{"group":"ui","loader":"Outlands","file":"neofontrender-ui-enhancements-extras-0.10.0-otl.jar","title":"Revo UI-extras-0.10.0-otl.jar"}]' || '[{"group":"font","loader":"Cleanroom","file":"neofontrender-0.10.0-full.jar","title":"Revo Font 0.10.0 Full"},{"group":"font","loader":"Cleanroom","file":"neofontrender-0.10.0-core.jar","title":"Revo Font 0.10.0"},{"group":"font","loader":"Outlands","file":"neofontrender-0.10.0-full-otl.jar","title":"Revo Font-0.10.0-otl.jar"},{"group":"font","loader":"Outlands","file":"neofontrender-0.10.0-core-otl.jar","title":"Revo Font-core-0.10.0-otl.jar"}]') }}
     steps:
       - name: Download and verify GitHub release asset
         env:
@@ -28,8 +28,8 @@ jobs:
           set -euo pipefail
           case "$GROUP" in
             mui) repo=AndreaFrederica/ModularUI; tag=v3.5.1; project=1663175 ;;
-            font) repo="$GITHUB_REPOSITORY"; tag=0.9.4; project=1617673 ;;
-            ui) repo="$GITHUB_REPOSITORY"; tag=uie/0.9.5; project=1620532 ;;
+            font) repo="$GITHUB_REPOSITORY"; tag=0.10.0; project=1617673 ;;
+            ui) repo="$GITHUB_REPOSITORY"; tag=uie/0.10.0; project=1620532 ;;
           esac
           digest=$(gh release view "$tag" -R "$repo" --json assets --jq ".assets[] | select(.name==\"$FILE\") | .digest")
           gh release download "$tag" -R "$repo" -p "$FILE"

@@ -4,6 +4,8 @@ import com.cleanroommc.modularui.api.widget.IWidget;
 import com.cleanroommc.modularui.screen.RichTooltip;
 import neofontrender.addons.tooltips.AddonI18n;
 import neofontrender.addons.ui.NfrUiEnhancements;
+import neofontrender.addons.ui.UiFeatures;
+import neofontrender.api.client.settings.NfrFeature;
 import neofontrender.api.client.settings.NfrSettingsPage;
 import neofontrender.api.client.settings.NfrSettingsPageContext;
 import neofontrender.api.client.settings.NfrSettingsPageSession;
@@ -60,6 +62,12 @@ final class FlightRollSettingsPage implements NfrSettingsPage {
         private final int originalHudMaskOpacity = FlightRollConfig.hudMaskOpacityPercent;
         private final boolean originalHideVanillaCrosshair =
                 CrosshairConfig.hideVanillaDuringFlightHud;
+
+        @Override public java.util.List<NfrFeature> features() {
+            return java.util.List.of(
+                    UiFeatures.toggle(NfrFeature.Group.CONTROLS, "gui.flight_roll.category", "tooltip.flight_roll.enabled",
+                            () -> FlightRollConfig.enabled, value -> FlightRollConfig.enabled = value));
+        }
 
         @Override public IWidget createView(NfrSettingsPageContext context) {
             NfrSettingsControls c = context.controls();

@@ -102,5 +102,6 @@ public class ClientProxy extends CommonProxy {
     public void postInit(FMLPostInitializationEvent event) {
         super.postInit(event);
         TypeMetal.initialize();
+        neofontrender.client.gui.NfrFirstRun.register();
     }
 }

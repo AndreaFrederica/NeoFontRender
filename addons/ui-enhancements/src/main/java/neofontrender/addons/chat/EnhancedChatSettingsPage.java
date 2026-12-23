@@ -3,6 +3,8 @@ package neofontrender.addons.chat;
 import com.cleanroommc.modularui.api.widget.IWidget;
 import neofontrender.addons.tooltips.AddonI18n;
 import neofontrender.addons.ui.NfrUiEnhancements;
+import neofontrender.addons.ui.UiFeatures;
+import neofontrender.api.client.settings.NfrFeature;
 import neofontrender.api.client.settings.NfrSettingsPage;
 import neofontrender.api.client.settings.NfrSettingsPageContext;
 import neofontrender.api.client.settings.NfrSettingsPageSession;
@@ -41,6 +43,19 @@ final class EnhancedChatSettingsPage implements NfrSettingsPage {
         private final boolean sourcePreview = EnhancedChatConfig.sourcePreview;
         private final boolean forceServerTranslations = EnhancedChatConfig.salutationForceServerTranslations;
         private final boolean disableSalutationOverride = EnhancedChatConfig.salutationDisableOverride;
+
+        @Override public java.util.List<NfrFeature> features() {
+            return java.util.List.of(
+                    UiFeatures.toggle(NfrFeature.Group.CHAT, "gui.chat.category", "tooltip.chat.enabled",
+                            () -> EnhancedChatConfig.enabled, value -> EnhancedChatConfig.enabled = value),
+                    UiFeatures.toggle(NfrFeature.Group.CHAT, "gui.tabby.category", "tooltip.chat.tabbed",
+                            () -> EnhancedChatConfig.tabbedChat, value -> EnhancedChatConfig.tabbedChat = value)
+                            .withDetailsPage(NfrUiEnhancements.MOD_ID + ":tabbed_chat"),
+                    UiFeatures.toggle(NfrFeature.Group.CHAT, "gui.chat.search", "tooltip.chat.search",
+                            () -> EnhancedChatConfig.messageSearch, value -> EnhancedChatConfig.messageSearch = value),
+                    UiFeatures.toggle(NfrFeature.Group.CHAT, "gui.chat.command_completion", "tooltip.chat.command_completion",
+                            () -> EnhancedChatConfig.commandCompletion, value -> EnhancedChatConfig.commandCompletion = value));
+        }
 
         @Override public IWidget createView(NfrSettingsPageContext context) {
             NfrSettingsControls c = context.controls();

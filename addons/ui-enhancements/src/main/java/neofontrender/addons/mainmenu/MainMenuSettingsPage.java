@@ -3,6 +3,8 @@ package neofontrender.addons.mainmenu;
 import com.cleanroommc.modularui.api.widget.IWidget;
 import neofontrender.addons.tooltips.AddonI18n;
 import neofontrender.addons.ui.NfrUiEnhancements;
+import neofontrender.addons.ui.UiFeatures;
+import neofontrender.api.client.settings.NfrFeature;
 import neofontrender.api.client.settings.NfrSettingsPage;
 import neofontrender.api.client.settings.NfrSettingsPageContext;
 import neofontrender.api.client.settings.NfrSettingsPageSession;
@@ -19,6 +21,12 @@ final class MainMenuSettingsPage implements NfrSettingsPage {
 
     private static final class Session implements NfrSettingsPageSession {
         private final boolean continueGame = MainMenuConfig.continueGame;
+
+        @Override public java.util.List<NfrFeature> features() {
+            return java.util.List.of(
+                    UiFeatures.toggle(NfrFeature.Group.LOADING, "gui.main_menu.continue_game", "tooltip.main_menu.continue_game",
+                            () -> MainMenuConfig.continueGame, value -> MainMenuConfig.continueGame = value));
+        }
 
         @Override public IWidget createView(NfrSettingsPageContext context) {
             NfrSettingsControls controls = context.controls();

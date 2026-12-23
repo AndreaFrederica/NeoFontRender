@@ -2,6 +2,8 @@ package neofontrender.addons.hud;
 
 import neofontrender.addons.tooltips.AddonI18n;
 import neofontrender.addons.ui.NfrUiEnhancements;
+import neofontrender.addons.ui.UiFeatures;
+import neofontrender.api.client.settings.NfrFeature;
 import neofontrender.api.client.settings.NfrSettingsPage;
 import neofontrender.api.client.settings.NfrSettingsPageContext;
 import neofontrender.api.client.settings.NfrSettingsPageSession;
@@ -27,6 +29,12 @@ final class NutritionSettingsPage implements NfrSettingsPage {
                 hydration = NutritionOptions.hydrationColor, foodPreview = NutritionOptions.foodPreviewColor,
                 waterPreview = NutritionOptions.waterPreviewColor, danger = NutritionOptions.dangerColor;
         Session() { for (var option : NutritionOptions.values()) if (option.enabled) original.add(option); }
+        @Override public java.util.List<NfrFeature> features() {
+            return java.util.List.of(
+                    UiFeatures.toggle(NfrFeature.Group.HUD, "gui.nutrition.category", "feature.nutrition.help",
+                            () -> NutritionOptions.ENABLED.enabled, value -> NutritionOptions.ENABLED.enabled = value));
+        }
+
         @Override public IWidget createView(NfrSettingsPageContext context) {
             var c = context.controls();
             var grid = c.grid();

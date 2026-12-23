@@ -6,6 +6,8 @@ import com.cleanroommc.modularui.widget.ParentWidget;
 import net.minecraft.client.Minecraft;
 import neofontrender.addons.tooltips.AddonI18n;
 import neofontrender.addons.ui.NfrUiEnhancements;
+import neofontrender.addons.ui.UiFeatures;
+import neofontrender.api.client.settings.NfrFeature;
 import neofontrender.api.client.settings.NfrSettingsPage;
 import neofontrender.api.client.settings.NfrSettingsPageContext;
 import neofontrender.api.client.settings.NfrSettingsPageSession;
@@ -46,6 +48,14 @@ final class ControlsSettingsPage implements NfrSettingsPage {
         private final boolean originalInlineController = ControlsConfig.showControllerColumnInKeyboardTab;
         private final boolean originalWheelEnabled = ControlsConfig.wheelEnabled;
         private final boolean originalVisualKeyboardEnabled = ControlsConfig.visualKeyboardEnabled;
+
+        @Override public java.util.List<NfrFeature> features() {
+            return java.util.List.of(
+                    UiFeatures.toggle(NfrFeature.Group.CONTROLS, "feature.controls", "feature.controls.help",
+                            () -> ControlsConfig.enabled, value -> ControlsConfig.enabled = value),
+                    UiFeatures.toggle(NfrFeature.Group.CONTROLS, "feature.wheel", "feature.wheel.help",
+                            () -> ControlsConfig.wheelEnabled, value -> ControlsConfig.wheelEnabled = value));
+        }
 
         @Override
         public IWidget createView(NfrSettingsPageContext context) {

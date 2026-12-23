@@ -3,6 +3,8 @@ package neofontrender.addons.chat;
 import com.cleanroommc.modularui.api.widget.IWidget;
 import neofontrender.addons.tooltips.AddonI18n;
 import neofontrender.addons.ui.NfrUiEnhancements;
+import neofontrender.addons.ui.UiFeatures;
+import neofontrender.api.client.settings.NfrFeature;
 import neofontrender.api.client.settings.NfrSettingsPage;
 import neofontrender.api.client.settings.NfrSettingsPageContext;
 import neofontrender.api.client.settings.NfrSettingsPageSession;
@@ -25,6 +27,12 @@ final class ChatLayoutMemorySettingsPage implements NfrSettingsPage {
         private final Set<ChatLayoutMemory.Viewport> deleted = new HashSet<>();
         private boolean clear;
         private boolean dirty;
+
+        @Override public java.util.List<NfrFeature> features() {
+            return java.util.List.of(
+                    UiFeatures.toggle(NfrFeature.Group.CHAT, "gui.chat_memory.category", "gui.chat_memory.help",
+                            () -> enabled, value -> { enabled = value; dirty = true; }));
+        }
 
         @Override public IWidget createView(NfrSettingsPageContext context) {
             var c = context.controls();

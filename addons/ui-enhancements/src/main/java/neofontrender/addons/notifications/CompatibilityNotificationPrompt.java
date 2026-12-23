@@ -37,6 +37,8 @@ public final class CompatibilityNotificationPrompt {
     public void draw(GuiScreenEvent.DrawScreenEvent.Post event) {
         GuiScreen screen = event.getGui();
         if (!isTitleScreen(screen) || screen == dismissedScreen) return;
+        // Defer the overlay until the player returns from the one-time feature chooser.
+        if (neofontrender.client.gui.NfrFirstRun.pending() || Minecraft.getMinecraft().currentScreen != screen) return;
         if (activeScreen != screen) open(screen);
         if (notices.isEmpty()) return;
 

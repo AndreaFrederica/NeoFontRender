@@ -1535,3 +1535,9 @@ neofontrender_ui_enhancements.tooltip.camera.orthographic_enabled=切换世界�
 neofontrender_ui_enhancements.gui.camera.orthographic_height=正交视野高度
 key.neofontrender_ui_enhancements.camera_orthographic=切换正交投影
 neofontrender_ui_enhancements.gui.camera.orthographic_transition=投影过渡时间（毫秒）
+
+neofontrender_ui_enhancements.feature.controls=现代按键设置
+neofontrender_ui_enhancements.feature.controls.help=用带搜索和分类的界面管理按键绑定。
+neofontrender_ui_enhancements.feature.wheel=快捷轮盘
+neofontrender_ui_enhancements.feature.wheel.help=在游戏中打开轮盘，触发已绑定的操作。
+neofontrender_ui_enhancements.feature.nutrition.help=显示饱和度、食物恢复预览和饮水信息。

@@ -3,6 +3,8 @@ package neofontrender.addons.flight;
 import com.cleanroommc.modularui.api.widget.IWidget;
 import neofontrender.addons.tooltips.AddonI18n;
 import neofontrender.addons.ui.NfrUiEnhancements;
+import neofontrender.addons.ui.UiFeatures;
+import neofontrender.api.client.settings.NfrFeature;
 import neofontrender.api.client.settings.NfrSettingsPage;
 import neofontrender.api.client.settings.NfrSettingsPageContext;
 import neofontrender.api.client.settings.NfrSettingsPageSession;
@@ -22,6 +24,12 @@ final class CrosshairSettingsPage implements NfrSettingsPage {
     private static final class Session implements NfrSettingsPageSession {
         private final CrosshairConfig.Snapshot original = CrosshairConfig.snapshot();
         private boolean editingDrawnCrosshair;
+
+        @Override public java.util.List<NfrFeature> features() {
+            return java.util.List.of(
+                    UiFeatures.toggle(NfrFeature.Group.HUD, "gui.crosshair.category", "tooltip.crosshair.enabled",
+                            () -> CrosshairConfig.customEnabled, value -> CrosshairConfig.customEnabled = value));
+        }
 
         @Override public IWidget createView(NfrSettingsPageContext context) {
             if (editingDrawnCrosshair) {

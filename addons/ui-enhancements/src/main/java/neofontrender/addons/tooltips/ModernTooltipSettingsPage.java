@@ -3,6 +3,8 @@ package neofontrender.addons.tooltips;
 import com.cleanroommc.modularui.api.layout.ILayoutWidget;
 import com.cleanroommc.modularui.api.widget.IWidget;
 import com.cleanroommc.modularui.widget.ParentWidget;
+import neofontrender.addons.ui.UiFeatures;
+import neofontrender.api.client.settings.NfrFeature;
 import neofontrender.api.client.settings.NfrSettingsPage;
 import neofontrender.api.client.settings.NfrSettingsPageContext;
 import neofontrender.api.client.settings.NfrSettingsPageSession;
@@ -35,6 +37,16 @@ final class ModernTooltipSettingsPage implements NfrSettingsPage {
         private final TooltipConfig.Snapshot original = TooltipConfig.snapshot();
         private String profileId = "vanilla";
         private String previewItemId = "minecraft:planks";
+
+        @Override public java.util.List<NfrFeature> features() {
+            return java.util.List.of(
+                    UiFeatures.toggle(NfrFeature.Group.INTERFACE, "gui.tooltips.category", "tooltip.enabled",
+                            () -> TooltipConfig.enabled, value -> TooltipConfig.enabled = value),
+                    UiFeatures.toggle(NfrFeature.Group.INTERFACE, "gui.preview_item_enabled", "tooltip.preview.item.enabled",
+                            () -> TooltipConfig.itemPreviewEnabled, value -> TooltipConfig.itemPreviewEnabled = value),
+                    UiFeatures.toggle(NfrFeature.Group.INTERFACE, "gui.zoom_overlay_enabled", "tooltip.zoom_overlay.enabled",
+                            () -> TooltipConfig.zoomOverlayEnabled, value -> TooltipConfig.zoomOverlayEnabled = value));
+        }
 
         @Override public IWidget createView(NfrSettingsPageContext context) {
             NfrSettingsControls c = context.controls();
